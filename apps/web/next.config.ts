@@ -12,7 +12,7 @@ const config: NextConfig = {
   ...(process.env.NEXT_OUTPUT === 'standalone' && { output: 'standalone' }),
   // Next always runs from apps/web, so the monorepo root is two levels up.
   outputFileTracingRoot: path.resolve(process.cwd(), '../..'),
-  transpilePackages: ['@tunnelma/shared'],
+  transpilePackages: ['@tunnelma/shared', '@tunnelma/tasks'],
   poweredByHeader: false,
   // Stop `next dev` and `next build` from writing an AGENTS.md into the project.
   agentRules: false,

@@ -30,3 +30,6 @@ __pycache__/
 .vscode/
 # Written by a VS Code extension
 .github/modernize/
+
+# Copied from node_modules by apps/web/scripts/copy-assets.mjs
+apps/web/public/pyodide/
