@@ -1,5 +1,5 @@
 import type { StoredEvent } from '@tunnelma/shared';
-import { SessionListResponse, newId } from '@tunnelma/shared';
+import { SessionListResponse, newId, testsOf } from '@tunnelma/shared';
 import { loadTasks } from '@tunnelma/tasks';
 import { installHarness, runWithHarness } from '@tunnelma/tasks/harness';
 import { loadPyodide } from 'pyodide';
@@ -59,7 +59,7 @@ describe('code', () => {
       }
       const logic = slip(task.solution, 'logic', random);
       expect(logic, task.id).not.toBeNull();
-      const result = run(logic ?? '', task.tests);
+      const result = run(logic ?? '', testsOf(task));
       expect(result.status === 'ok' && result.tests.every((t) => t.passed), task.id).toBe(false);
     }
   });
@@ -145,7 +145,7 @@ describe('buildDemo', () => {
         if (e.type !== 'code.run') continue;
         const task = tasks.get(e.payload.taskId);
         if (!task) throw new Error('Unknown task');
-        const result = run(snapshot, task.tests);
+        const result = run(snapshot, testsOf(task));
         expect(e.payload.status).toBe(result.status);
         const tests = events.find(
           (t) => t.type === 'test.result' && t.payload.runId === e.payload.runId,

@@ -12,7 +12,7 @@
  * check-in rules of apps/web/src/lib/checkins/scheduler.ts, mirrored below.
  */
 import type { CheckinConfig, EventType, PayloadOf } from '@tunnelma/shared';
-import { IDLE_THRESHOLD_MS, RUN_OUTPUT_LIMIT, newId } from '@tunnelma/shared';
+import { IDLE_THRESHOLD_MS, RUN_OUTPUT_LIMIT, newId, testsOf } from '@tunnelma/shared';
 import type { TaskSource } from '@tunnelma/tasks';
 import type { HarnessResult } from '@tunnelma/tasks/harness';
 
@@ -397,7 +397,7 @@ class Session {
     this.#emit('code.snapshot', { taskId, docVersion, reason: 'run', code: this.#code });
     this.#snapshotVersion = docVersion;
 
-    const result = this.#in.run(this.#code, task.tests);
+    const result = this.#in.run(this.#code, testsOf(task));
     const durationMs = round3(this.#random.between(5, 35));
     this.#pass(durationMs + this.#random.between(1, 5));
     const cut = (text: string): { text: string; truncated: boolean } => ({

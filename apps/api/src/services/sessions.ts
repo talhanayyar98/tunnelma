@@ -1,11 +1,11 @@
 import type { SessionClient, StartSessionResponse } from '@tunnelma/shared';
 import { newId } from '@tunnelma/shared';
-import { toPublicTask } from '@tunnelma/tasks';
 
 import type { AppContext } from '../context';
 import type { Collections, ParticipantDoc, SessionDoc } from '../db';
 import { toSession } from '../db/mappers';
 import { HttpError } from '../http';
+import { toPublicTask } from './tasks';
 
 /**
  * Starts a session, or continues the participant's active one (after a reload, for example).

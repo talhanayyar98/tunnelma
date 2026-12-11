@@ -16,7 +16,9 @@ const TASKS: Task[] = ['py-a', 'py-b'].map((id) => ({
   tags: [],
   prompt: 'Do it.',
   starterCode: `# ${id}\n`,
+  exampleTests: '',
   tests: 'def test_x():\n    pass\n',
+  revision: 1,
 }));
 
 const PASS: RunResult = {

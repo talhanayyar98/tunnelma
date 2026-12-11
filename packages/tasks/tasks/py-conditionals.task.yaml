@@ -1,0 +1,65 @@
+format: tunnelma-task/1
+id: py-conditionals
+title: Grading points
+language: python
+difficulty: easy
+tags: [conditionals, functions]
+prompt: |
+  # Grading points
+
+  Write a function `grade(points)` that turns exam points (0–100) into a result:
+
+  | Points     | Result        |
+  | ---------- | ------------- |
+  | below 50   | `"fail"`      |
+  | 50 to 79   | `"pass"`      |
+  | 80 or more | `"excellent"` |
+
+  ```python
+  grade(49)  # "fail"
+  grade(50)  # "pass"
+  grade(80)  # "excellent"
+  ```
+
+  Watch the boundaries: 50 is a pass and 80 is excellent.
+starterCode: |
+  def grade(points):
+      # Return "fail", "pass" or "excellent".
+      pass
+
+
+  print(grade(65))
+exampleTests: ''
+tests: |
+  def check(points, expected):
+      got = grade(points)
+      assert got == expected, f"grade({points}) returned {got!r}, expected {expected!r}."
+
+
+  def test_fail():
+      check(0, "fail")
+      check(49, "fail")
+
+
+  def test_pass():
+      check(50, "pass")
+      check(79, "pass")
+
+
+  def test_excellent():
+      check(80, "excellent")
+      check(100, "excellent")
+hints:
+  - 'Start with the lowest range: what should `grade` return when `points` is below 50?'
+  - Each `if` can `return` straight away, so the next check only runs for higher points.
+  - 'Try the boundaries yourself: what does your function give for 49, 50, 79 and 80?'
+solution: |
+  def grade(points):
+      if points < 50:
+          return "fail"
+      if points < 80:
+          return "pass"
+      return "excellent"
+
+
+  print(grade(65))

@@ -103,7 +103,7 @@ function taskRows(
     const task = ctx.tasks.get(id);
     if (!task || seen.has(`${id}@${version}`)) return;
     const { title, language, difficulty, tags } = task;
-    seen.set(`${id}@${version}`, { id, version, title, language, difficulty, tags });
+    seen.set(`${id}@${version}`, { id, version, revision: 1, title, language, difficulty, tags });
   };
   for (const session of sessions) for (const t of session.tasks) add(t.id, t.version);
   for (const id of study.taskIds) {

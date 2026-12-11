@@ -5,7 +5,6 @@ import type {
   TaskListResponse,
 } from '@tunnelma/shared';
 import { StudyCreate, StudyUpdate } from '@tunnelma/shared';
-import { toPublicTask } from '@tunnelma/tasks';
 import { Router } from 'express';
 import type { z } from 'zod';
 
@@ -14,6 +13,7 @@ import { toStudy } from '../db/mappers';
 import { param, parse } from '../http';
 import { requireResearcher, researcherOf } from '../middleware/auth';
 import { createStudy, findStudy, newJoinCode, studyCounts, updateStudy } from '../services/studies';
+import { toPublicTask } from '../services/tasks';
 
 export function studyRoutes(ctx: AppContext): Router {
   const router = Router();
@@ -68,7 +68,8 @@ export function studyRoutes(ctx: AppContext): Router {
 
   router.get('/tasks', viewer, (_req, res) => {
     const tasks = [...ctx.tasks.values()].map((task) => {
-      const { prompt: _p, starterCode: _s, tests: _t, ...summary } = toPublicTask(task);
+      const { id, version, revision, title, language, difficulty, tags } = toPublicTask(task);
+      const summary = { id, version, revision, title, language, difficulty, tags };
       return summary;
     });
     const body: z.infer<typeof TaskListResponse> = { tasks };

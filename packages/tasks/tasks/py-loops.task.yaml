@@ -1,0 +1,58 @@
+format: tunnelma-task/1
+id: py-loops
+title: Adding up numbers
+language: python
+difficulty: easy
+tags: [loops, functions]
+prompt: |
+  # Adding up numbers
+
+  Write a function `sum_to(n)` that returns the sum 1 + 2 + … + n. Use a loop.
+
+  ```python
+  sum_to(3)   # 6, because 1 + 2 + 3 = 6
+  sum_to(10)  # 55
+  sum_to(0)   # 0
+  ```
+
+  Try not to use Python's built-in `sum` here: the point is to practise loops.
+starterCode: |
+  def sum_to(n):
+      total = 0
+      # Add the numbers 1 to n to total.
+      return total
+
+
+  print(sum_to(10))
+exampleTests: ''
+tests: |
+  def check(n, expected):
+      got = sum_to(n)
+      assert got == expected, f"sum_to({n}) returned {got!r}, expected {expected}."
+
+
+  def test_small():
+      check(1, 1)
+      check(3, 6)
+
+
+  def test_larger():
+      check(10, 55)
+      check(100, 5050)
+
+
+  def test_zero():
+      check(0, 0)
+hints:
+  - '`range(1, n + 1)` gives the numbers 1, 2, …, n. How could you add each one to `total`?'
+  - Is the `return` inside the loop? Then the function stops after the first number.
+  - What should happen when `n` is 0? Does your loop run at all then?
+solution: |
+  def sum_to(n):
+      total = 0
+      for number in range(1, n + 1):
+          total += number
+      return total
+
+
+  print(sum_to(10))

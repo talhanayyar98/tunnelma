@@ -309,6 +309,7 @@ One row per task version used in the study.
 | --- | --- | --- | --- | --- |
 | `id` | text |  | yes | Task id, such as py-loops. |
 | `version` | text |  | yes | Version of the task: a hash of its content, so any change gives a new version. |
+| `revision` | integer |  | yes | Revision of the task, counting from 1: the same version as a number people can read. |
 | `title` | text |  | yes | Task title. |
 | `language` | text |  | yes | Programming language of the task. Values: `python`. |
 | `difficulty` | text |  | yes | Rough difficulty. Values: `easy`, `medium`, `hard`. |

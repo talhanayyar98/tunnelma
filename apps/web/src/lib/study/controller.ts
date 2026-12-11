@@ -3,7 +3,7 @@
  * the events they produce. The page renders its state and passes on what the student does.
  */
 import type { CheckinConfig, EventType, PayloadOf, Task } from '@tunnelma/shared';
-import { IDLE_THRESHOLD_MS, newId } from '@tunnelma/shared';
+import { IDLE_THRESHOLD_MS, newId, testsOf } from '@tunnelma/shared';
 
 import { CheckinScheduler } from '../checkins/scheduler';
 import type { CheckinCue } from '../checkins/scheduler';
@@ -228,7 +228,7 @@ export class StudyController {
     const runId = newId();
     let result: RunResult;
     try {
-      result = await this.#o.runner.run(code, task.tests);
+      result = await this.#o.runner.run(code, testsOf(task));
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       result = {
