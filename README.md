@@ -1,103 +1,137 @@
 # Tunnelma
 
-An open research platform for studying emotions in collaborative programming.
+**An open research platform for studying emotions in collaborative programming.**
 
-Students solve programming tasks, alone or in pairs, in a browser-based code editor. Tunnelma records coding activity, short emotion check-ins, collaboration and, in lab studies with consent, webcam and mouse features on one synchronized timeline. Researchers create studies, watch sessions and export clean, documented datasets.
+_Tunnelma_ is Finnish for the mood or atmosphere in a room: the feeling a group shares while working together. The name fits what this platform measures.
 
-> **Status: Phase 1 (core research tool) is built and awaiting review, with a refreshed interface.** Students join with a code, give consent, solve Python tasks in the browser and answer emotion check-ins; researchers manage studies, see each session on a timeline and download a documented export. See [docs/PROGRESS.md](docs/PROGRESS.md).
+Students solve programming tasks alone or in pairs in a browser-based code editor. Meanwhile, Tunnelma records what happens on one synchronized timeline: coding activity, errors, short self-reported emotion check-ins and (optionally, with consent) webcam and mouse signals. An AI assistant can give adaptive hints and collaboration prompts. Researchers set up studies and conditions, follow sessions on a dashboard and export clean, labeled datasets.
 
-## Principles
+> **Status:** in active development. See the [Roadmap](#roadmap).
 
-- Works fully without a camera; coding events and self-reports are the core.
-- Two modes: `course` mode never loads biometric modules and the API rejects biometric events; `lab` mode allows webcam and mouse signals where the study enables them and the participant consents.
-- No raw video leaves the browser, only computed features.
-- Pseudonymous by design: participants join with a study code, never with a name or email.
-- Every hint or prompt shows why it appeared.
-- Research-grade data: timestamped, versioned, deduplicated and documented in a data dictionary.
+---
 
-## Quick start with Docker
+## Why
 
-Needs Docker with Compose v2.
+Many students struggle with, and drop out of, introductory programming courses, and emotions such as frustration, confusion and boredom play a large part in that. Researchers in learning sciences need tools that:
 
-```sh
-docker compose up --build
+- capture **what students do and how they feel** while programming, not only their final grades
+- work for **pairs and groups**, not just individual learners
+- support **comparing conditions** (for example, no AI help vs. AI hints vs. structured group prompts) over **weeks and courses**
+- are **ethical and transparent by design**, in line with GDPR and the EU AI Act
+
+Tunnelma is built to be that tool.
+
+---
+
+## How it works
+
+### A typical session
+
+1. **Consent.** The student reads a plain-language consent screen and chooses what to share. The webcam is always optional.
+2. **Task.** The student (or pair) gets a programming exercise in the in-browser editor.
+3. **Logging.** Every meaningful action is timestamped: edits, pauses, code runs, errors, test results, hints shown and chat messages.
+4. **Check-ins.** A one-click pop-up asks _"How are you feeling?"_ (confused / frustrated / bored / focused / fine) every few minutes and after notable moments, such as several failed runs in a row.
+5. **Support.** Depending on the study condition, the AI assistant may offer a hint or a collaboration prompt (for example, _"Explain your idea to your partner before running it"_). Every hint shows **why** it appeared.
+6. **Wrap-up.** A short post-session questionnaire (learning, workload, technology acceptance).
+
+### What researchers get
+
+- **Study setup:** create studies, define conditions and assign participants
+- **Live and past sessions:** a per-student or per-group timeline of code events, check-ins, signals and hints
+- **Export:** one-click CSV/JSON export with pseudonymous IDs, ready for analysis
+- **Long-term tracking:** one pseudonymous ID per participant links sessions across weeks and courses
+
+---
+
+## What gets recorded
+
+| Source | Examples | Needs camera? | Default |
+| --- | --- | --- | --- |
+| Coding events | edits, pauses, runs, compile/runtime errors, test results | No | On |
+| Self-reports | emotion check-ins, post-session questionnaires | No | On |
+| Collaboration | shared-editor turns, chat messages (group mode) | No | On in group mode |
+| Mouse | movement, clicks (lab studies only) | No | **Off** |
+| Webcam | face and gaze landmarks (computed in the browser; no video stored) | Yes | **Off** |
+| AI support | hints shown, why they were triggered, student ratings | No | Per condition |
+
+All events share one clock, so every source lines up on the same timeline.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Browser
+    E[Code editor + runner]
+    C[Check-ins & questionnaires]
+    S[Optional signals: mouse, webcam landmarks]
+  end
+  E & C & S -->|timestamped event batches| API[API server<br/>Node.js + TypeScript]
+  API <--> DB[(MongoDB)]
+  API <-->|realtime| RT[Group sessions<br/>shared editor + chat]
+  API --> ML[ML service<br/>Python + FastAPI]
+  ML -->|state estimate| API
+  API --> LLM[AI hint service]
+  LLM -->|hint + reason| E
+  API --> D[Researcher dashboard<br/>+ export]
 ```
 
-Open <http://localhost:3000>. The page should say "Connected: the API and the database are running."
+- **Frontend:** Next.js, React, TypeScript; Monaco editor (the editor inside VS Code)
+- **Code runner:** pluggable; Python in the browser via Pyodide first, more languages later
+- **API:** Node.js, Express, TypeScript, WebSockets for live group sessions
+- **ML service:** Python, FastAPI; sequence model estimating learner states from event and signal streams
+- **Database:** MongoDB (EU region)
+- **AI hints:** an LLM called only from the server, with the minimum needed context and no raw biometric data
 
-`docker compose down` stops the stack; add `-v` to delete the database as well. All ports are bound to 127.0.0.1, and MongoDB is on host port 27018 so it does not clash with a local MongoDB on 27017.
+---
 
-To log in as a researcher you need an account: run `pnpm seed` or `create-researcher` (below) from a checkout. They use the same database as the Docker stack.
+## Ethics and the EU AI Act
 
-## Development
+Tunnelma is a **research instrument**, and it is designed to stay on the right side of the rules:
 
-Needs Node 24 (see `.nvmrc`) and Docker for MongoDB.
+- **Camera-optional by design.** Everything works without a webcam. Webcam-based signals are off by default and meant only for consented research studies.
+- **Non-biometric first.** In real courses, use non-biometric signals only: self-reports and task-level coding events (runs, errors, test results). The EU AI Act prohibits AI that infers emotions from biometric data in education institutions, apart from medical or safety uses, and the European Commission's guidelines count keystroke and movement patterns as biometric too. So mouse capture and typing-rhythm features are lab-only, like the webcam.
+- **No video stored.** Face and gaze landmarks are computed in the browser. Raw video never leaves the device.
+- **Transparent support.** Every hint shows the reason it appeared. Students can rate or dismiss it.
+- **Pseudonymous data.** Exports use pseudonymous IDs, and participants can withdraw and have their data deleted.
+- **EU data residency.** Data is stored in the EU.
 
-```sh
-corepack enable              # provides the pnpm version pinned in package.json
-pnpm install
-docker compose up -d mongo   # MongoDB on 127.0.0.1:27018
-pnpm dev                     # web on 127.0.0.1:3000, API on 127.0.0.1:4000; both reload
-```
+---
 
-Settings are optional: copy `.env.example` to `.env` to change them.
+## Roadmap
 
-### Try it
+**Phase 1: Core research tool**
 
-```sh
-pnpm seed                    # admin account + demo study with 12 made-up sessions
-```
+- [ ] Programming tasks in Monaco with detailed event logging
+- [ ] Emotion self-report check-ins (timed and event-triggered)
+- [ ] Consent flow, camera-optional mode, hint explanations
+- [ ] Researcher dashboard with session timelines and CSV/JSON export
 
-`pnpm seed` creates the account `admin@example.org` and prints its password once (set `RESEARCHER_PASSWORD` to choose it). Then:
+**Phase 2: Studies over time**
 
-- **Researcher:** open <http://localhost:3000/researcher>, log in, and open "Demo: introductory Python" to see its sessions, each session's timeline, and the export.
-- **Student:** open <http://localhost:3000/join> and enter the code `TRYME2`. Fail a run three times within two minutes to see a check-in. Your session then appears in the demo study.
+- [ ] Study and condition builder (beyond A/B) with participant assignment
+- [ ] Persistent pseudonymous participant IDs across sessions and courses
+- [ ] Post-session questionnaires (learning gain, workload, technology acceptance)
 
-The demo data is marked synthetic. `pnpm seed --reset` makes it again and `pnpm seed --remove` deletes it; both also delete sessions people made in the demo study, and neither touches other studies or accounts.
+**Phase 3: Collaboration**
 
-Other accounts: `pnpm --filter @tunnelma/api create-researcher --email ana@example.org --name Ana --role researcher` (roles: `admin`, `researcher`, `viewer`). There is no sign-up page.
+- [ ] Pair/group mode: shared editor, chat, group timeline
+- [ ] Group-level prompts and collaboration scripts
+- [ ] Group-level emotion and engagement views on the dashboard
 
-| Command | What it does |
-| --- | --- |
-| `pnpm dev` | Runs the web app and the API in watch mode |
-| `pnpm seed` | Adds the demo data (`--reset` makes it again, `--remove` deletes it) |
-| `pnpm build` | Builds every package |
-| `pnpm test` | Unit tests (Vitest) in every package |
-| `pnpm test:e2e` | End-to-end tests (Playwright); needs MongoDB, and `pnpm dev` stopped |
-| `pnpm lint` | ESLint |
-| `pnpm typecheck` | TypeScript in every package |
-| `pnpm dictionary` | Regenerates `docs/DATA_DICTIONARY.md` from the schemas |
-| `pnpm format` / `pnpm format:check` | Prettier |
-| `pnpm check` | Format check, lint, type-check, data dictionary check and unit tests |
+---
 
-The end-to-end tests start their own servers on the database `tunnelma_e2e`, so they never touch dev data. They refuse to run while `pnpm dev` holds ports 3000 and 4000. Before the first run, install the browser: `pnpm --filter @tunnelma/web exec playwright install chromium`.
+## Getting started
 
-## Layout
+_Setup instructions will be added once Phase 1 is in place._
 
-```
-apps/
-  web/          Next.js (App Router): student app and researcher dashboard
-  api/          Express: REST API (and WebSocket server later)
-services/
-  ml/           Python + FastAPI state-estimation models (Phase 4)
-packages/
-  shared/       Zod schemas and types shared by web and API
-  tasks/        Programming tasks: YAML + Markdown with hidden tests
-docs/
-  adr/          Architecture decision records
-  plans/        One plan per phase
-```
+---
 
-The browser only talks to the web server, which forwards `/api/*` to the API ([ADR 0002](docs/adr/0002-same-origin-api.md)).
+## Background
 
-## Documentation
+Tunnelma builds on earlier work on a multimodal adaptive AI tutor and an open-source browser toolkit for collecting synchronized multimodal study data. It extends that work from individual learners to collaborative programming.
 
-- [docs/CONVENTIONS.md](docs/CONVENTIONS.md): how to work on the code: stack, commands, coding and git rules
-- [docs/PROGRESS.md](docs/PROGRESS.md): what is done, what is not and known issues
-- [docs/DATA_DICTIONARY.md](docs/DATA_DICTIONARY.md): every event and export column, generated from the schemas
-- [docs/REUSE_PLAN.md](docs/REUSE_PLAN.md): what is reused from earlier projects, and why
-- [docs/adr/](docs/adr/README.md): architecture decisions
-
-## Licence
+## License
 
 [MIT](LICENSE) © Talha Bin Nayyar
