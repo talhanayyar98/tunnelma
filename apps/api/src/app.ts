@@ -12,6 +12,8 @@ import { authRoutes } from './routes/auth';
 import { participantRoutes } from './routes/participants';
 import { researchRoutes } from './routes/research';
 import { studyRoutes } from './routes/studies';
+import { taskSetRoutes } from './routes/task-sets';
+import { taskRoutes } from './routes/tasks';
 
 export interface AppDependencies {
   database: Database;
@@ -73,6 +75,8 @@ export function createApp(deps: AppDependencies): Express {
   app.use('/api', participantRoutes(ctx, deps.config.SESSION_TIMEOUT_MINUTES));
   app.use('/api', studyRoutes(ctx));
   app.use('/api', researchRoutes(ctx));
+  app.use('/api', taskRoutes(ctx));
+  app.use('/api', taskSetRoutes(ctx));
 
   app.use(notFound);
   app.use(errorHandler);

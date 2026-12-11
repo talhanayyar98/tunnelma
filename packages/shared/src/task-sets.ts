@@ -29,3 +29,14 @@ export const TaskSetInput = z.object({
   taskIds,
 });
 export type TaskSetInput = z.input<typeof TaskSetInput>;
+
+export const TaskSetListItem = TaskSet.extend({
+  studies: z.number().int().min(0).describe('Studies whose schedule uses the set.'),
+});
+export type TaskSetListItem = z.infer<typeof TaskSetListItem>;
+
+export const TaskSetListResponse = z.object({ taskSets: z.array(TaskSetListItem) });
+export type TaskSetListResponse = z.infer<typeof TaskSetListResponse>;
+
+export const TaskSetResponse = z.object({ taskSet: TaskSetListItem });
+export type TaskSetResponse = z.infer<typeof TaskSetResponse>;

@@ -1,9 +1,4 @@
-import type {
-  StudySummary,
-  StudyListResponse,
-  StudyResponse,
-  TaskListResponse,
-} from '@tunnelma/shared';
+import type { StudySummary, StudyListResponse, StudyResponse } from '@tunnelma/shared';
 import { StudyCreate, StudyUpdate } from '@tunnelma/shared';
 import { Router } from 'express';
 import type { z } from 'zod';
@@ -13,7 +8,6 @@ import { toStudy } from '../db/mappers';
 import { param, parse } from '../http';
 import { requireResearcher, researcherOf } from '../middleware/auth';
 import { createStudy, findStudy, newJoinCode, studyCounts, updateStudy } from '../services/studies';
-import { latestVersions, toPublicTask } from '../services/tasks';
 
 export function studyRoutes(ctx: AppContext): Router {
   const router = Router();
@@ -63,22 +57,6 @@ export function studyRoutes(ctx: AppContext): Router {
   router.post('/studies/:id/join-code', researcher, async (req, res) => {
     const study = await newJoinCode(ctx, param(req.params, 'id'));
     const body: z.infer<typeof StudyResponse> = { study: toStudy(study) };
-    res.json(body);
-  });
-
-  router.get('/tasks', viewer, async (_req, res) => {
-    const heads = await ctx.c.tasks.find({ status: 'active' }).sort({ _id: 1 }).toArray();
-    const latest = await latestVersions(
-      ctx.c,
-      heads.map((h) => h._id),
-    );
-    const tasks = heads.flatMap((head) => {
-      const doc = latest.get(head._id);
-      if (!doc) return [];
-      const { id, version, revision, title, language, difficulty, tags } = toPublicTask(doc);
-      return [{ id, version, revision, title, language, difficulty, tags }];
-    });
-    const body: z.infer<typeof TaskListResponse> = { tasks };
     res.json(body);
   });
 

@@ -151,3 +151,70 @@ export function testsOf(content: Pick<TaskContent, 'exampleTests' | 'tests'>): s
     ? content.tests
     : `${content.exampleTests.trimEnd()}\n\n\n${content.tests}`;
 }
+
+// API bodies (researchers).
+
+export const TaskListItem = TaskSummary.extend({
+  status: TaskStatus,
+  source: TaskSource,
+  hints: z.number().int().min(0),
+  testedVersion: TaskVersion.nullable(),
+  updatedAt: IsoDateTime,
+  studies: z.number().int().min(0).describe('Studies that use or used the task.'),
+  taskSets: z.number().int().min(0).describe('Task sets that contain the task.'),
+});
+export type TaskListItem = z.infer<typeof TaskListItem>;
+
+export const TaskListResponse = z.object({ tasks: z.array(TaskListItem) });
+export type TaskListResponse = z.infer<typeof TaskListResponse>;
+
+export const TaskVersionSummary = z.object({
+  version: TaskVersion,
+  revision: TaskRevision,
+  createdAt: IsoDateTime,
+  createdBy: z.string().nullable().describe('Name of the researcher who saved it.'),
+});
+export type TaskVersionSummary = z.infer<typeof TaskVersionSummary>;
+
+export const TaskUsage = z.object({
+  sessions: z.number().int().min(0),
+  studies: z.number().int().min(0),
+  taskSets: z.number().int().min(0),
+});
+export type TaskUsage = z.infer<typeof TaskUsage>;
+
+export const TaskDetailResponse = z.object({
+  task: TaskDetail,
+  versions: z.array(TaskVersionSummary).describe('Newest first.'),
+  usage: TaskUsage,
+});
+export type TaskDetailResponse = z.infer<typeof TaskDetailResponse>;
+
+export const TaskVersionResponse = z.object({ version: TaskVersionRecord });
+
+export const TaskTestedRequest = z.object({ version: TaskVersion });
+
+export const TaskImportRequest = z.object({
+  yaml: z.string().min(1).max(900_000),
+  /** Only report what would happen. */
+  dryRun: z.boolean().default(false),
+});
+export type TaskImportRequest = z.input<typeof TaskImportRequest>;
+
+export const TaskImportOutcome = z.enum(['new_task', 'new_version', 'unchanged']);
+export type TaskImportOutcome = z.infer<typeof TaskImportOutcome>;
+
+export const TaskImportResponse = z.object({
+  tasks: z.array(
+    z.object({
+      id: TaskId,
+      title: z.string(),
+      outcome: TaskImportOutcome,
+      revision: TaskRevision.nullable().describe('Revision after the import; empty in a dry run.'),
+    }),
+  ),
+  taskSet: z
+    .object({ id: Id.nullable().describe('Empty in a dry run.'), title: z.string() })
+    .nullable(),
+});
+export type TaskImportResponse = z.infer<typeof TaskImportResponse>;

@@ -16,7 +16,7 @@ import {
 import type { StoredEvent } from './events';
 import { Id, IsoDateTime } from './ids';
 import { BATCH_MAX_EVENTS } from './limits';
-import { Task, TaskId, TaskSummary } from './tasks';
+import { Task, TaskId } from './tasks';
 
 // Researcher authentication
 
@@ -74,7 +74,6 @@ export type StudySummary = z.infer<typeof StudySummary>;
 
 export const StudyListResponse = z.object({ studies: z.array(StudySummary) });
 export const StudyResponse = z.object({ study: Study });
-export const TaskListResponse = z.object({ tasks: z.array(TaskSummary) });
 
 // Joining and sessions (participants)
 
