@@ -12,15 +12,12 @@
  * a late question would no longer be about that moment.
  */
 import type { CheckinConfig } from '@tunnelma/shared';
+import { formatSeconds } from '@tunnelma/shared';
 
 export interface CheckinCue {
   trigger: 'timer' | 'failed_runs' | 'idle_after_error';
   /** Plain-language reason, shown on the card and logged with it. */
   reason: string;
-}
-
-export function formatSeconds(sec: number): string {
-  return sec % 60 === 0 ? `${String(sec / 60)} min` : `${String(sec)} s`;
 }
 
 export class CheckinScheduler {

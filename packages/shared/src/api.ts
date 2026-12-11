@@ -19,6 +19,7 @@ import {
   StudyStatus,
 } from './entities';
 import type { StoredEvent } from './events';
+import { HintShownPayload } from './events';
 import { Id, IsoDateTime } from './ids';
 import { BATCH_MAX_EVENTS } from './limits';
 import { ScheduleInput } from './schedule';
@@ -248,6 +249,19 @@ export type StartSessionResponse = z.infer<typeof StartSessionResponse>;
 
 export const EndSessionRequest = z.object({ reason: z.enum(['finished', 'left']) });
 export type EndSessionRequest = z.infer<typeof EndSessionRequest>;
+
+/** Body of `POST /sessions/:id/support`, sent every few seconds while the tasks are on screen. */
+export const SupportPollRequest = z.object({
+  sessionMs: z.number().min(0).describe('Session time now, as clientMono.'),
+});
+export type SupportPollRequest = z.infer<typeof SupportPollRequest>;
+
+/**
+ * Hints given for the task on screen and not shown yet. Every condition polls the same way; in a
+ * condition without support the list is always empty.
+ */
+export const SupportPollResponse = z.object({ hints: z.array(HintShownPayload) });
+export type SupportPollResponse = z.infer<typeof SupportPollResponse>;
 
 // Events
 

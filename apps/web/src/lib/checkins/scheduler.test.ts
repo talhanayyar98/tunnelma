@@ -3,7 +3,7 @@ import { DEFAULT_CHECKIN_CONFIG } from '@tunnelma/shared';
 import { describe, expect, it } from 'vitest';
 
 import type { CheckinCue } from './scheduler';
-import { CheckinScheduler, formatSeconds } from './scheduler';
+import { CheckinScheduler } from './scheduler';
 
 const SEC = 1000;
 
@@ -121,12 +121,5 @@ describe('CheckinScheduler: idle after an error', () => {
     s.runFinished(true);
     s.runFinished(false);
     expect(runUntilCue(s, 600)).toBeNull();
-  });
-});
-
-describe('formatSeconds', () => {
-  it('uses minutes when whole', () => {
-    expect(formatSeconds(120)).toBe('2 min');
-    expect(formatSeconds(90)).toBe('90 s');
   });
 });

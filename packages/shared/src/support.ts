@@ -91,3 +91,23 @@ export const TriggerOutcome = z
     'delivered: a hint was given. logged_only: the condition gives no support. cooldown: too soon after the last hint. too_early: the task had only just opened. task_limit: the most hints for this task were given. no_hint_left: no scripted hint was left to give.',
   );
 export type TriggerOutcome = z.infer<typeof TriggerOutcome>;
+
+/** A number of seconds for people: "2 min", or "45 s" if not whole minutes. */
+export function formatSeconds(sec: number): string {
+  return sec % 60 === 0 ? `${String(sec / 60)} min` : `${String(sec)} s`;
+}
+
+/**
+ * Why a rule fired, in plain language: logged with the trigger and shown under a hint as "Why am
+ * I seeing this?". `answer` is the label of the check-in answer, for that rule.
+ */
+export function supportReason(rule: SupportRule, answer?: string): string {
+  switch (rule.kind) {
+    case 'failed_runs':
+      return `${String(rule.count)} failed runs in ${formatSeconds(rule.windowSec)}`;
+    case 'idle_after_error':
+      return `No editing for ${formatSeconds(rule.idleSec)} after a failed run`;
+    case 'checkin_answer':
+      return `You answered “${answer ?? 'a chosen answer'}” in a check-in`;
+  }
+}

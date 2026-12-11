@@ -4,6 +4,7 @@ import type {
   PersonalLoginResponse,
   ProgressResponse,
   StartSessionResponse,
+  SupportPollResponse,
 } from '@tunnelma/shared';
 import {
   EndSessionRequest,
@@ -11,6 +12,7 @@ import {
   JoinRequest,
   PersonalLoginRequest,
   StartSessionRequest,
+  SupportPollRequest,
 } from '@tunnelma/shared';
 import type { Request } from 'express';
 import { Router } from 'express';
@@ -29,6 +31,7 @@ import {
 } from '../services/participants';
 import { FailureLimiter } from '../services/rate-limit';
 import { endSession, startSession } from '../services/sessions';
+import { pollSupport } from '../services/support/engine';
 
 /**
  * Wrong personal codes per address before a pause. A class behind one address mistypes now and
@@ -101,6 +104,17 @@ export function participantRoutes(ctx: AppContext, sessionTimeoutMinutes: number
     const { reason } = parse(EndSessionRequest, req.body);
     const session = await endSession(ctx, participantOf(res), param(req.params, 'id'), reason);
     res.json({ session: toSession(session) });
+  });
+
+  router.post('/sessions/:id/support', participant, async (req, res) => {
+    const { sessionMs } = parse(SupportPollRequest, req.body);
+    const body: SupportPollResponse = await pollSupport(
+      ctx,
+      participantOf(res),
+      param(req.params, 'id'),
+      sessionMs,
+    );
+    res.json(body);
   });
 
   router.post('/events', participant, async (req, res) => {
