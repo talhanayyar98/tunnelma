@@ -1,7 +1,19 @@
 'use client';
 
-import type { CheckinConfig, Study, StudyMode, StudyStatus, StudyUpdate } from '@tunnelma/shared';
-import { StudyResponse, TaskListResponse } from '@tunnelma/shared';
+import type {
+  CheckinConfig,
+  ScheduledSessionInput,
+  Study,
+  StudyMode,
+  StudyStatus,
+  StudyUpdate,
+} from '@tunnelma/shared';
+import {
+  StudyResponse,
+  TaskListResponse,
+  TaskSetListResponse,
+  TaskVersionsResponse,
+} from '@tunnelma/shared';
 import Link from 'next/link';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
@@ -17,6 +29,7 @@ import type { IconName } from '../ui/icons';
 import { Loading, Spinner } from '../ui/spinner';
 import { useToast } from '../ui/toast';
 import { useCanEdit } from './shell';
+import { ScheduleEditor, scheduleInput, untestedTasks } from './study/schedule-editor';
 
 interface Draft {
   title: string;
@@ -25,7 +38,7 @@ interface Draft {
   status: StudyStatus;
   consentText: string;
   checkins: CheckinConfig;
-  taskIds: string[];
+  schedule: ScheduledSessionInput[];
   retentionDays: number | null;
 }
 
@@ -37,7 +50,7 @@ function draftOf(study: Study): Draft {
     status: study.status,
     consentText: study.consentVersions.at(-1)?.text ?? '',
     checkins: study.checkins,
-    taskIds: study.taskIds,
+    schedule: scheduleInput(study.schedule),
     retentionDays: study.retentionDays,
   };
 }
@@ -54,7 +67,7 @@ function changes(before: Draft, after: Draft): StudyUpdate {
 }
 
 /** Things that are hard to take back, and so are asked about first. */
-type Question = 'new-code' | 'open' | 'close' | 'discard';
+type Question = 'new-code' | 'open' | 'close' | 'discard' | 'newer-versions';
 
 export function StudyEditor({ id }: { id: string }): ReactNode {
   const { data, error } = useApi(`/studies/${id}`, StudyResponse);
@@ -67,6 +80,7 @@ function Editor({ initial }: { initial: Study }): ReactNode {
   const canEdit = useCanEdit();
   const toast = useToast();
   const tasks = useApi('/tasks', TaskListResponse);
+  const taskSets = useApi('/task-sets', TaskSetListResponse);
   const [study, setStudy] = useState(initial);
   const [draft, setDraft] = useState(() => draftOf(initial));
   const [saving, setSaving] = useState(false);
@@ -126,20 +140,33 @@ function Editor({ initial }: { initial: Study }): ReactNode {
     }
   };
 
+  const newerVersions = async (): Promise<void> => {
+    try {
+      const { study: saved, changed } = await api(`/studies/${study.id}/task-versions`, {
+        method: 'POST',
+        schema: TaskVersionsResponse,
+      });
+      setStudy(saved);
+      toast(
+        changed.length === 0
+          ? 'Every task already has its newest version'
+          : `${String(changed.length)} ${changed.length === 1 ? 'task uses its' : 'tasks use their'} newest version now`,
+      );
+    } catch (e) {
+      setProblem(problemText(e));
+    } finally {
+      setQuestion(null);
+    }
+  };
+
   const consentVersion = study.consentVersions.at(-1)?.version ?? 1;
   const joinUrl =
     typeof window === 'undefined' ? '' : `${window.location.origin}/join/${study.joinCode}`;
-  const selected = draft.taskIds;
-  const available = tasks.data?.tasks ?? [];
-  const titleOf = (taskId: string): string =>
-    available.find((t) => t.id === taskId)?.title ?? taskId;
-  const move = (index: number, by: number): void => {
-    const next = [...selected];
-    const [item] = next.splice(index, 1);
-    if (item === undefined) return;
-    next.splice(index + by, 0, item);
-    set('taskIds', next);
-  };
+  const untested = untestedTasks(
+    draft.schedule,
+    taskSets.data?.taskSets ?? [],
+    tasks.data?.tasks ?? [],
+  );
   const locked = !canEdit || saving;
 
   return (
@@ -303,89 +330,24 @@ function Editor({ initial }: { initial: Study }): ReactNode {
           </Section>
 
           <Section
-            icon="list"
-            title="Tasks"
-            hint={`${String(selected.length)} in this study, shown in this order`}
+            icon="layers"
+            title="Schedule"
+            hint={`${String(draft.schedule.length)} ${draft.schedule.length === 1 ? 'session' : 'sessions'}, the same for every condition`}
           >
             <fieldset disabled={locked} className="section-body">
-              {selected.length === 0 && (
-                <Alert tone="warning">No tasks yet: add some from the library below.</Alert>
-              )}
-              {selected.length > 0 && (
-                <ol className="task-order">
-                  {selected.map((taskId, i) => (
-                    <li key={taskId}>
-                      <span className="task-index" aria-hidden="true">
-                        {i + 1}
-                      </span>
-                      <span className="task-name">
-                        {titleOf(taskId)} <code className="code-chip">{taskId}</code>
-                      </span>
-                      <span className="task-actions">
-                        <button
-                          type="button"
-                          className="ghost icon-only"
-                          aria-label="Move up"
-                          disabled={i === 0}
-                          onClick={() => {
-                            move(i, -1);
-                          }}
-                        >
-                          <Icon name="arrow-up" size={16} />
-                        </button>
-                        <button
-                          type="button"
-                          className="ghost icon-only"
-                          aria-label="Move down"
-                          disabled={i === selected.length - 1}
-                          onClick={() => {
-                            move(i, 1);
-                          }}
-                        >
-                          <Icon name="arrow-down" size={16} />
-                        </button>
-                        <button
-                          type="button"
-                          className="ghost icon-only remove"
-                          aria-label={`Remove ${titleOf(taskId)}`}
-                          onClick={() => {
-                            set(
-                              'taskIds',
-                              selected.filter((t) => t !== taskId),
-                            );
-                          }}
-                        >
-                          <Icon name="trash" size={16} />
-                        </button>
-                      </span>
-                    </li>
-                  ))}
-                </ol>
-              )}
-              {available.some((t) => !selected.includes(t.id)) && (
-                <div className="subsection">
-                  <p className="subsection-title">Task library</p>
-                  <div className="task-library">
-                    {available
-                      .filter((t) => !selected.includes(t.id))
-                      .map((t) => (
-                        <button
-                          key={t.id}
-                          type="button"
-                          className="add-chip"
-                          onClick={() => {
-                            set('taskIds', [...selected, t.id]);
-                          }}
-                        >
-                          <Icon name="plus" size={14} /> {t.title}{' '}
-                          <span className="chip" data-difficulty={t.difficulty}>
-                            {t.difficulty}
-                          </span>
-                        </button>
-                      ))}
-                  </div>
-                </div>
-              )}
+              <ScheduleEditor
+                value={draft.schedule}
+                saved={study.schedule}
+                opened={study.openedAt !== null}
+                taskSets={taskSets.data?.taskSets ?? []}
+                tasks={tasks.data?.tasks ?? []}
+                onChange={(next) => {
+                  set('schedule', next);
+                }}
+                onNewerVersions={() => {
+                  setQuestion('newer-versions');
+                }}
+              />
             </fieldset>
           </Section>
 
@@ -645,7 +607,30 @@ function Editor({ initial }: { initial: Study }): ReactNode {
       >
         <p>
           Participants can join with the code <strong>{study.joinCode}</strong> as soon as you save.
-          The mode (<strong>{draft.mode}</strong>) can’t be changed after that.
+          The mode (<strong>{draft.mode}</strong>) can’t be changed after that, and each session
+          keeps the task versions it has now.
+        </p>
+        {untested.length > 0 && (
+          <Alert tone="warning">
+            Not tested in their current version: {untested.map((t) => t.title).join(', ')}. Use
+            “Test this task” on each task’s page to check that its reference solution passes.
+          </Alert>
+        )}
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={question === 'newer-versions'}
+        title="Use the newer task versions?"
+        icon="refresh"
+        confirmLabel="Use newer versions"
+        onConfirm={() => void newerVersions()}
+        onCancel={() => {
+          setQuestion(null);
+        }}
+      >
+        <p>
+          Sessions that start from now on get the newest version of each task. Sessions that already
+          ran keep the version they had, and the export lists both. This is recorded in the study’s
+          log.
         </p>
       </ConfirmDialog>
       <ConfirmDialog

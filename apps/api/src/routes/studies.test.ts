@@ -1,46 +1,72 @@
 import { createHash } from 'node:crypto';
 
+import type { ScheduledSessionInput, TaskInput } from '@tunnelma/shared';
 import {
   ApiError,
+  ConditionListResponse,
+  ConditionResponse,
   DEFAULT_CHECKIN_CONFIG,
   DEFAULT_CONSENT_TEXT,
+  DEFAULT_SUPPORT,
   JoinCode,
   StudyListResponse,
   StudyResponse,
   TaskListResponse,
+  TaskVersionsResponse,
 } from '@tunnelma/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { auditEntries } from '../services/audit';
 import type { TestApp } from '../test/app';
 import { startTestApp } from '../test/app';
 
 let app: TestApp;
 let cookie: string;
+let setId: string;
 beforeAll(async () => {
   app = await startTestApp();
   ({ cookie } = await app.login('researcher'));
+  setId = await app.taskSet(cookie, ['py-variables', 'py-loops']);
 });
 afterAll(() => app.close());
 
-const newStudy = {
+const session = (overrides: Partial<ScheduledSessionInput> = {}): ScheduledSessionInput => ({
+  title: 'Week 1',
+  taskSetId: setId,
+  opensAt: null,
+  minGapHours: null,
+  ...overrides,
+});
+
+const newStudy = (schedule: ScheduledSessionInput[] = [session()]) => ({
   title: 'Intro Python, autumn',
   mode: 'course',
   consentText: DEFAULT_CONSENT_TEXT,
-  taskIds: ['py-variables', 'py-loops'],
-};
+  schedule,
+});
 
-async function create(body: object = newStudy) {
+async function create(body: object = newStudy()) {
   const res = await app.request('POST', '/api/studies', { cookie, body });
   expect(res.status).toBe(201);
   return StudyResponse.parse(res.body).study;
 }
+
+const patch = (id: string, body: object) =>
+  app.request('PATCH', `/api/studies/${id}`, { cookie, body });
 
 const code = (body: unknown) => ApiError.parse(body).error.code;
 
 describe('studies', () => {
   it('creates a draft with a join code, consent version 1, default check-ins and a condition', async () => {
     const study = await create();
-    expect(study).toMatchObject({ status: 'draft', mode: 'course', taskIds: newStudy.taskIds });
+    expect(study).toMatchObject({
+      status: 'draft',
+      mode: 'course',
+      schedule: [{ title: 'Week 1', taskSetId: setId, tasks: [] }],
+      assignment: { method: 'block', blockSize: null },
+      openedAt: null,
+      closedAt: null,
+    });
     expect(JoinCode.safeParse(study.joinCode).success).toBe(true);
     expect(study.consentVersions).toHaveLength(1);
     expect(study.consentVersions[0]?.sha256).toBe(
@@ -51,42 +77,132 @@ describe('studies', () => {
       .find({ studyId: study.id })
       .toArray();
     expect(conditions).toMatchObject([
-      { name: 'Default', support: { type: 'none' }, groupSize: 1 },
+      { name: 'No support', support: { ...DEFAULT_SUPPORT, type: 'none' }, groupSize: 1 },
     ]);
   });
 
-  it('rejects unknown and repeated tasks', async () => {
+  it('starts with one empty session, and refuses unknown task sets', async () => {
+    const { schedule: _schedule, ...plain } = newStudy();
+    const study = await create(plain);
+    expect(study.schedule).toEqual([
+      { title: 'Session 1', taskSetId: null, opensAt: null, minGapHours: null, tasks: [] },
+    ]);
     const unknown = await app.request('POST', '/api/studies', {
       cookie,
-      body: { ...newStudy, taskIds: ['py-nope'] },
+      body: newStudy([session({ taskSetId: '01938f7e-8c1a-7b3e-9f2a-1c2d3e4f5a6b' })]),
     });
-    expect([unknown.status, code(unknown.body)]).toEqual([400, 'unknown_task']);
-    const repeated = await app.request('POST', '/api/studies', {
-      cookie,
-      body: { ...newStudy, taskIds: ['py-loops', 'py-loops'] },
-    });
-    expect(code(repeated.body)).toBe('duplicate_task');
+    expect([unknown.status, code(unknown.body)]).toEqual([400, 'unknown_task_set']);
   });
 
   it('keeps every consent version and adds one only when the text changes', async () => {
     const study = await create();
-    const patch = (body: object) =>
-      app.request('PATCH', `/api/studies/${study.id}`, { cookie, body });
-    await patch({ consentText: DEFAULT_CONSENT_TEXT, title: 'Renamed' });
-    const changed = StudyResponse.parse((await patch({ consentText: 'New text.' })).body).study;
+    await patch(study.id, { consentText: DEFAULT_CONSENT_TEXT, title: 'Renamed' });
+    const changed = StudyResponse.parse(
+      (await patch(study.id, { consentText: 'New text.' })).body,
+    ).study;
     expect(changed.title).toBe('Renamed');
     expect(changed.consentVersions.map((v) => v.version)).toEqual([1, 2]);
     expect(changed.consentVersions[0]?.text).toBe(DEFAULT_CONSENT_TEXT);
     expect(changed.consentVersions[1]?.text).toBe('New text.');
   });
 
-  it('locks the mode once the study leaves draft', async () => {
+  it('locks the mode and the assignment once the study opens', async () => {
     const study = await create();
-    const path = `/api/studies/${study.id}`;
-    expect((await app.request('PATCH', path, { cookie, body: { mode: 'lab' } })).status).toBe(200);
-    await app.request('PATCH', path, { cookie, body: { status: 'active' } });
-    const locked = await app.request('PATCH', path, { cookie, body: { mode: 'course' } });
-    expect([locked.status, code(locked.body)]).toEqual([409, 'mode_locked']);
+    expect((await patch(study.id, { mode: 'lab' })).status).toBe(200);
+    await patch(study.id, { status: 'active' });
+    const mode = await patch(study.id, { mode: 'course' });
+    expect([mode.status, code(mode.body)]).toEqual([409, 'mode_locked']);
+    const assignment = await patch(study.id, { assignment: { method: 'random', blockSize: null } });
+    expect([assignment.status, code(assignment.body)]).toEqual([409, 'assignment_locked']);
+  });
+
+  it('opens only with tasks in every session, and fixes their versions then', async () => {
+    const study = await create(
+      newStudy([session(), session({ title: 'Week 2', taskSetId: null })]),
+    );
+    const early = await patch(study.id, { status: 'active' });
+    expect([early.status, code(early.body)]).toEqual([409, 'not_ready']);
+    expect(ApiError.parse(early.body).error.message).toContain('session 2');
+
+    await patch(study.id, { schedule: [session(), session({ title: 'Week 2' })] });
+    const opened = StudyResponse.parse((await patch(study.id, { status: 'active' })).body).study;
+    const { tasks } = TaskListResponse.parse(
+      (await app.request('GET', '/api/tasks', { cookie })).body,
+    );
+    const latest = (id: string) => tasks.find((t) => t.id === id)?.version;
+    expect(opened.openedAt).not.toBeNull();
+    expect(opened.schedule[1]?.tasks).toEqual([
+      { id: 'py-variables', version: latest('py-variables') },
+      { id: 'py-loops', version: latest('py-loops') },
+    ]);
+  });
+
+  it('keeps an open study’s sessions, but lets it add sessions and change their rules', async () => {
+    const study = await create();
+    await patch(study.id, { status: 'active' });
+    const otherSet = await app.taskSet(cookie, ['py-lists']);
+    const swap = await patch(study.id, { schedule: [session({ taskSetId: otherSet })] });
+    expect([swap.status, code(swap.body)]).toEqual([409, 'schedule_locked']);
+    const remove = await patch(study.id, { schedule: [] });
+    expect(remove.status).toBe(400);
+
+    const grown = StudyResponse.parse(
+      (
+        await patch(study.id, {
+          schedule: [
+            session({ title: 'First week', minGapHours: 24 }),
+            session({ title: 'Week 2', taskSetId: otherSet }),
+          ],
+        })
+      ).body,
+    ).study;
+    expect(grown.schedule.map((s) => [s.title, s.minGapHours, s.tasks.length])).toEqual([
+      ['First week', 24, 2],
+      ['Week 2', null, 1],
+    ]);
+  });
+
+  it('closes, reopens, and never goes back to draft', async () => {
+    const study = await create();
+    await patch(study.id, { status: 'active' });
+    const closed = StudyResponse.parse((await patch(study.id, { status: 'closed' })).body).study;
+    expect(closed.closedAt).not.toBeNull();
+    const reopened = StudyResponse.parse((await patch(study.id, { status: 'active' })).body).study;
+    expect(reopened.closedAt).toBeNull();
+    const draft = await patch(study.id, { status: 'draft' });
+    expect([draft.status, code(draft.body)]).toEqual([409, 'cannot_reopen_draft']);
+    const actions = (await auditEntries(app.database.collections, { studyId: study.id })).map(
+      (e) => e.action,
+    );
+    expect(actions).toEqual(['study.reopen', 'study.close', 'study.open', 'study.create']);
+  });
+
+  it('moves an open study to newer task versions only when asked', async () => {
+    const set = await app.taskSet(cookie, ['py-strings']);
+    const study = await create(newStudy([session({ taskSetId: set })]));
+    await patch(study.id, { status: 'active' });
+    const before = StudyResponse.parse(
+      (await app.request('GET', `/api/studies/${study.id}`, { cookie })).body,
+    ).study.schedule[0]?.tasks[0]?.version;
+
+    const detail = (await app.request('GET', '/api/tasks/py-strings', { cookie })).body as {
+      task: TaskInput;
+    };
+    await app.request('PUT', '/api/tasks/py-strings', {
+      cookie,
+      body: { ...detail.task, title: `${detail.task.title} (edited)` },
+    });
+    const still = StudyResponse.parse(
+      (await app.request('GET', `/api/studies/${study.id}`, { cookie })).body,
+    ).study;
+    expect(still.schedule[0]?.tasks[0]?.version).toBe(before);
+
+    const res = await app.request('POST', `/api/studies/${study.id}/task-versions`, { cookie });
+    const { study: moved, changed } = TaskVersionsResponse.parse(res.body);
+    expect(changed).toEqual([
+      { session: 1, taskId: 'py-strings', from: before, to: moved.schedule[0]?.tasks[0]?.version },
+    ]);
+    expect(changed[0]?.to).not.toBe(before);
   });
 
   it('makes a new join code on request', async () => {
@@ -118,9 +234,95 @@ describe('studies', () => {
     expect((await app.request('GET', '/api/studies', { cookie: viewer.cookie })).status).toBe(200);
     const res = await app.request('POST', '/api/studies', {
       cookie: viewer.cookie,
-      body: newStudy,
+      body: newStudy(),
     });
     expect([res.status, code(res.body)]).toEqual([403, 'forbidden']);
+  });
+});
+
+describe('conditions', () => {
+  const scripted = { ...DEFAULT_SUPPORT, type: 'scripted' as const };
+
+  it('can be added, changed and removed while the study is a draft', async () => {
+    const study = await create();
+    const path = `/api/studies/${study.id}/conditions`;
+    const added = await app.request('POST', path, {
+      cookie,
+      body: { name: 'Hints', support: scripted },
+    });
+    expect(added.status).toBe(201);
+    const hints = ConditionResponse.parse(added.body).condition;
+    expect(hints.support).toEqual(scripted);
+
+    const taken = await app.request('POST', path, {
+      cookie,
+      body: { name: 'hints', support: scripted },
+    });
+    expect([taken.status, code(taken.body)]).toEqual([409, 'name_taken']);
+    const llm = await app.request('POST', path, {
+      cookie,
+      body: { name: 'Generated', support: { ...scripted, type: 'llm' } },
+    });
+    expect(llm.status).toBe(400);
+
+    const changed = await app.request('PATCH', `/api/conditions/${hints.id}`, {
+      cookie,
+      body: { support: { ...scripted, cooldownSec: 60 } },
+    });
+    expect(ConditionResponse.parse(changed.body).condition.support.cooldownSec).toBe(60);
+
+    expect((await app.request('DELETE', `/api/conditions/${hints.id}`, { cookie })).status).toBe(
+      204,
+    );
+    const { conditions } = ConditionListResponse.parse(
+      (await app.request('GET', path, { cookie })).body,
+    );
+    expect(conditions.map((c) => c.name)).toEqual(['No support']);
+    const last = await app.request('DELETE', `/api/conditions/${conditions[0]?.id ?? ''}`, {
+      cookie,
+    });
+    expect([last.status, code(last.body)]).toEqual([409, 'last_condition']);
+  });
+
+  it('can only be renamed once the study has opened', async () => {
+    const study = await create();
+    const path = `/api/studies/${study.id}/conditions`;
+    await app.request('POST', path, { cookie, body: { name: 'Hints', support: scripted } });
+    await patch(study.id, { status: 'active' });
+    const { conditions } = ConditionListResponse.parse(
+      (await app.request('GET', path, { cookie })).body,
+    );
+    const hints = conditions[1];
+    if (!hints) throw new Error('No second condition');
+
+    const add = await app.request('POST', path, {
+      cookie,
+      body: { name: 'More', support: scripted },
+    });
+    expect([add.status, code(add.body)]).toEqual([409, 'conditions_locked']);
+    const change = await app.request('PATCH', `/api/conditions/${hints.id}`, {
+      cookie,
+      body: { support: { ...scripted, maxPerTask: 1 } },
+    });
+    expect([change.status, code(change.body)]).toEqual([409, 'conditions_locked']);
+    const remove = await app.request('DELETE', `/api/conditions/${hints.id}`, { cookie });
+    expect([remove.status, code(remove.body)]).toEqual([409, 'conditions_locked']);
+    const rename = await app.request('PATCH', `/api/conditions/${hints.id}`, {
+      cookie,
+      body: { name: 'Scripted hints', support: hints.support },
+    });
+    expect(ConditionResponse.parse(rename.body).condition.name).toBe('Scripted hints');
+  });
+
+  it('must fit the block size before the study opens', async () => {
+    const study = await create();
+    const path = `/api/studies/${study.id}/conditions`;
+    await app.request('POST', path, { cookie, body: { name: 'B', support: scripted } });
+    await app.request('POST', path, { cookie, body: { name: 'C', support: scripted } });
+    await patch(study.id, { assignment: { method: 'block', blockSize: 4 } });
+    const res = await patch(study.id, { status: 'active' });
+    expect([res.status, code(res.body)]).toEqual([409, 'not_ready']);
+    expect(ApiError.parse(res.body).error.message).toContain('block size');
   });
 });
 

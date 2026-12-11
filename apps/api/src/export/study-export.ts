@@ -17,7 +17,7 @@ import { taskToYaml } from '@tunnelma/tasks';
 import type { AppContext } from '../context';
 import type { ResearcherDoc, StudyDoc, TaskVersionDoc } from '../db';
 import { toCondition, toConsent, toEvent, toParticipant, toSession, toStudy } from '../db/mappers';
-import { latestVersions, versionsByKey } from '../services/tasks';
+import { versionsByKey } from '../services/tasks';
 import { csvLine } from './csv';
 import { ZipStream } from './zip';
 
@@ -99,17 +99,13 @@ export async function writeStudyExport(
   await zip.finish();
 }
 
-/** Every task version a session used, plus the current version of each of the study's tasks. */
+/** Every task version a session used, plus the versions the study's schedule fixed. */
 async function taskVersionsOf(
   ctx: AppContext,
   study: StudyDoc,
   sessions: { tasks: { id: string; version: string }[] }[],
 ): Promise<TaskVersionDoc[]> {
-  const latest = await latestVersions(ctx.c, study.taskIds);
-  const refs = [...sessions.flatMap((s) => s.tasks), ...latest.values()].map((t) => ({
-    id: 'taskId' in t ? t.taskId : t.id,
-    version: t.version,
-  }));
+  const refs = [...sessions.flatMap((s) => s.tasks), ...study.schedule.flatMap((s) => s.tasks)];
   const docs = await versionsByKey(ctx.c, refs);
   return [...docs.values()].sort(
     (a, b) => a.taskId.localeCompare(b.taskId) || a.revision - b.revision,

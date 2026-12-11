@@ -22,7 +22,7 @@ import { createDatabase } from '../../src/db';
 import { prepareDatabase } from '../../src/db/migrations';
 import { generatePassword } from '../../src/services/passwords';
 import { createResearcher } from '../../src/services/researchers';
-import { DEMO_JOIN_CODE, buildDemo, insertDemo, removeSynthetic } from './demo';
+import { DEMO_JOIN_CODE, DEMO_TASKS, buildDemo, insertDemo, removeSynthetic } from './demo';
 
 const { values } = parseArgs({
   options: {
@@ -94,7 +94,7 @@ try {
     );
     for (const p of demo.participants) {
       console.log(
-        `  ${p.participant.code}  ${p.persona.profile.padEnd(10)} ${String(p.sim.solved)}/${String(demo.study.taskIds.length)} solved  ${String(p.sim.checkins).padStart(2)} check-ins  ${String(p.events.length).padStart(5)} events  ${p.sim.ending}`,
+        `  ${p.participant.code}  ${p.persona.profile.padEnd(10)} ${String(p.sim.solved)}/${String(DEMO_TASKS.length)} solved  ${String(p.sim.checkins).padStart(2)} check-ins  ${String(p.events.length).padStart(5)} events  ${p.sim.ending}`,
       );
     }
   }

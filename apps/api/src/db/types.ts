@@ -1,4 +1,5 @@
 import type {
+  AssignmentMethod,
   AuditAction,
   AuditTargetKind,
   CheckinConfig,
@@ -9,6 +10,7 @@ import type {
   Signals,
   StudyMode,
   StudyStatus,
+  SupportConfig,
   TaskContent,
 } from '@tunnelma/shared';
 
@@ -42,19 +44,32 @@ export interface StudyDoc {
   signals: Signals;
   consentVersions: { version: number; text: string; sha256: string; publishedAt: Date }[];
   checkins: CheckinConfig;
-  taskIds: string[];
+  schedule: ScheduledSessionDoc[];
+  assignment: { method: AssignmentMethod; blockSize: number | null };
   retentionDays: number | null;
+  openedAt: Date | null;
+  closedAt: Date | null;
+  dataDeletedAt: Date | null;
   createdBy: string;
   createdAt: Date;
   updatedAt: Date;
   synthetic: boolean;
 }
 
+/** One session of a study's schedule. `tasks` is filled when the study opens. */
+export interface ScheduledSessionDoc {
+  title: string;
+  taskSetId: string | null;
+  opensAt: Date | null;
+  minGapHours: number | null;
+  tasks: { id: string; version: string }[];
+}
+
 export interface ConditionDoc {
   _id: string;
   studyId: string;
   name: string;
-  support: { type: 'none' | 'scripted' | 'llm' };
+  support: SupportConfig;
   groupSize: number;
   createdAt: Date;
   synthetic: boolean;
@@ -64,12 +79,18 @@ export interface ParticipantDoc {
   _id: string;
   studyId: string;
   code: string;
-  conditionId: string;
-  /** SHA-256 of the participant's token. */
-  tokenHash: string;
+  /** Empty for a code made in advance, until the participant joins and is assigned. */
+  conditionId: string | null;
+  assignment: { method: AssignmentMethod; block: number | null; at: Date } | null;
+  /** SHA-256 of each token the participant holds, one per browser. */
+  tokenHashes: string[];
+  /** SHA-256 of the personal code (without its hyphen); null if the participant has none. */
+  personalCodeHash: string | null;
   isTest: boolean;
   createdAt: Date;
+  joinedAt: Date | null;
   withdrawnAt: Date | null;
+  dataDeletedAt: Date | null;
   synthetic: boolean;
 }
 
@@ -90,14 +111,17 @@ export interface SessionDoc {
   participantId: string;
   conditionId: string;
   groupId: string | null;
+  /** Scheduled session, from 1. */
   index: number;
+  attempt: number;
   status: 'active' | 'ended';
   startedAt: Date;
   endedAt: Date | null;
-  endReason: 'finished' | 'left' | 'timeout' | null;
+  endReason: 'finished' | 'left' | 'timeout' | 'withdrawn' | null;
   lastSeenAt: Date;
   tasks: { id: string; version: string }[];
   client: SessionClient;
+  rejectedEvents: number;
   synthetic: boolean;
 }
 
@@ -169,4 +193,19 @@ export interface AuditDoc {
   studyId: string | null;
   target: { kind: AuditTargetKind; id: string; label: string };
   details: string | null;
+}
+
+/**
+ * One block of block randomisation: the conditions in a shuffled order, handed out in turn.
+ * Real and test participants draw from separate blocks.
+ */
+export interface AllocationDoc {
+  /** `<studyId>:<pool>:<block>`. */
+  _id: string;
+  studyId: string;
+  pool: 'real' | 'test';
+  block: number;
+  order: string[];
+  /** Position of the next participant in `order`. */
+  next: number;
 }

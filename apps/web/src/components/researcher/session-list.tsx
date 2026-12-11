@@ -42,7 +42,6 @@ export function SessionStatus({
 export function SessionList({ studyId }: { studyId: string }): ReactNode {
   const study = useApi(`/studies/${studyId}`, StudyResponse);
   const { data, error } = useApi(`/studies/${studyId}/sessions`, SessionListResponse);
-  const tasks = study.data?.study.taskIds.length ?? 0;
   return (
     <>
       <nav aria-label="Breadcrumb">
@@ -103,14 +102,18 @@ export function SessionList({ studyId }: { studyId: string }): ReactNode {
                     </td>
                     <td className="num">
                       <span className="meter">
-                        {tasks > 0 && (
+                        {s.tasks.length > 0 && (
                           <span className="meter-bar" aria-hidden="true">
-                            <i style={{ width: `${String((s.tasksSolved / tasks) * 100)}%` }} />
+                            <i
+                              style={{
+                                width: `${String((s.tasksSolved / s.tasks.length) * 100)}%`,
+                              }}
+                            />
                           </span>
                         )}
                         <span>
                           {s.tasksSolved}
-                          {tasks > 0 && ` of ${String(tasks)}`}
+                          {s.tasks.length > 0 && ` of ${String(s.tasks.length)}`}
                         </span>
                       </span>
                     </td>

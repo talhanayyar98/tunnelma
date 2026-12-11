@@ -35,6 +35,8 @@ export interface TestApp {
   request(method: string, path: string, options?: RequestOptions): Promise<TestResponse>;
   /** Creates a researcher with the role and logs in; returns the cookie to send. */
   login(role?: ResearcherRole): Promise<{ cookie: string; researcher: ResearcherDoc }>;
+  /** Makes a task set with these tasks through the API; returns its id. */
+  taskSet(cookie: string, taskIds: string[]): Promise<string>;
   close(): Promise<void>;
 }
 
@@ -96,6 +98,16 @@ export async function startTestApp(
       const cookie = (res.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
       if (res.status !== 200 || !cookie) throw new Error(`Login failed: ${String(res.status)}`);
       return { cookie, researcher };
+    },
+    async taskSet(cookie, taskIds) {
+      counter += 1;
+      const res = await request('POST', '/api/task-sets', {
+        cookie,
+        body: { title: `Set ${String(counter)}`, taskIds },
+      });
+      const id = (res.body as { taskSet?: { id?: string } }).taskSet?.id;
+      if (res.status !== 201 || !id) throw new Error(`Task set failed: ${String(res.status)}`);
+      return id;
     },
     async close() {
       server.close();

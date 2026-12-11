@@ -29,13 +29,14 @@ let sent: object[];
 beforeAll(async () => {
   app = await startTestApp();
   ({ cookie } = await app.login('researcher'));
+  const taskSetId = await app.taskSet(cookie, ['py-loops']);
   const created = await app.request('POST', '/api/studies', {
     cookie,
     body: {
       title: 'Intro Python, autumn 2026',
       mode: 'course',
       consentText: DEFAULT_CONSENT_TEXT,
-      taskIds: ['py-loops'],
+      schedule: [{ title: 'Session 1', taskSetId, opensAt: null, minGapHours: null }],
     },
   });
   const study = StudyResponse.parse(created.body).study;

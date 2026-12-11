@@ -24,7 +24,7 @@ Event schema version: **1.1.0**. Every study export contains a copy of this file
 | `sessions.csv` | One row per session. |
 | `conditions.csv` | One row per condition of the study. |
 | `consents.csv` | One row per consent given, with the exact text version. |
-| `task_versions.csv` | One row per task version the study used, and the current version of each of its tasks. |
+| `task_versions.csv` | One row per task version the study used: those its sessions got and those its schedule fixed. |
 | `tasks/<id>@<version>.yaml` | The exact content of each task version in `task_versions.csv`, in the task file format, without the reference solution. |
 | `study.json` | The study settings: mode, consent texts, check-in settings and task list. |
 | `DATA_DICTIONARY.md` | This file. |
@@ -301,11 +301,16 @@ One row per participant.
 | --- | --- | --- | --- | --- |
 | `id` | id |  | yes | Pseudonymous participant id. |
 | `studyId` | id |  | yes | Study the participant joined. |
-| `code` | text |  | yes | Short pseudonymous code, numbered per study: P001, P002, … |
-| `conditionId` | id |  | yes | Condition the participant is assigned to. |
+| `code` | text |  | yes | Short pseudonymous code, numbered per study: P001, P002, … for participants, T001, … for test participants. |
+| `conditionId` | id |  | no | Condition the participant is assigned to; empty for a code made in advance and not used yet. |
+| `assignment.method` | text |  | no | random: each participant gets a condition at random. block: permuted blocks, so the conditions stay balanced. manual: researchers choose the condition when they make participant codes. Values: `random`, `block`, `manual`. |
+| `assignment.block` | integer |  | no | Block the participant was drawn from (block method); empty otherwise. |
+| `assignment.at` | datetime |  | no | When the participant was assigned. |
 | `isTest` | boolean |  | yes | True for researchers trying the study; leave out of analyses. |
-| `createdAt` | datetime |  | yes | When the participant joined. |
+| `createdAt` | datetime |  | yes | When the participant joined, or their code was made. |
+| `joinedAt` | datetime |  | no | When the participant gave consent and joined; empty for a code not used yet. |
 | `withdrawnAt` | datetime |  | no | When the participant withdrew; empty if not. |
+| `dataDeletedAt` | datetime |  | no | When the participant’s sessions and events were deleted; empty if they are kept. |
 | `synthetic` | boolean |  | yes | True for demo data made by the seed script. |
 
 ### `sessions.csv`
@@ -319,11 +324,12 @@ One row per session.
 | `participantId` | id |  | yes | Participant of the session. |
 | `conditionId` | id |  | yes | Condition the session ran under. |
 | `groupId` | id |  | no | Group id for group sessions; empty for solo sessions. |
-| `index` | integer |  | yes | Session number for this participant: 1 for the first. |
+| `index` | integer |  | yes | Scheduled session this is: 1 for the first session of the study’s schedule. |
+| `attempt` | integer |  | yes | Attempt at the scheduled session: 2 or more if an earlier attempt timed out. |
 | `status` | text |  | yes | active or ended. Values: `active`, `ended`. |
 | `startedAt` | datetime |  | yes | When the session started (server time). |
 | `endedAt` | datetime |  | no | When the session ended (server time); empty if not ended. |
-| `endReason` | text |  | no | finished: all tasks passed. left: ended before that. timeout: closed by the server after inactivity. Values: `finished`, `left`, `timeout`. |
+| `endReason` | text |  | no | finished: all tasks passed. left: ended before that. timeout: closed by the server after inactivity. withdrawn: the participant withdrew. Values: `finished`, `left`, `timeout`, `withdrawn`. |
 | `lastSeenAt` | datetime |  | yes | Last time the server received anything from the session. |
 | `tasks` | list (JSON) |  | yes | Tasks of the session and the exact version of each. |
 | `client.browser` | text |  | yes | Browser name and major version, such as Chrome 142. |
@@ -332,6 +338,7 @@ One row per session.
 | `client.viewportHeight` | integer | px | yes | Window height. |
 | `client.timezoneOffsetMin` | integer | min | yes | Minutes to add to local time to get UTC, as JavaScript reports it. |
 | `client.language` | text |  | yes | Browser language, such as fi-FI. |
+| `rejectedEvents` | integer |  | yes | Events of the session the server refused. |
 | `synthetic` | boolean |  | yes | True for demo data made by the seed script. |
 
 Each element of `tasks`:
@@ -351,6 +358,11 @@ One row per condition of the study.
 | `studyId` | id |  | yes | Study the condition belongs to. |
 | `name` | text |  | yes | Condition name. |
 | `support.type` | text |  | yes | none: triggers are only logged. scripted: researcher-written hints. llm: generated hints (Phase 4). Values: `none`, `scripted`, `llm`. |
+| `support.rules` | list of value (JSON) |  | yes | When support is triggered. Triggers are logged in every condition. |
+| `support.cooldownSec` | integer |  | yes | Minimum seconds between two hints for the same participant. |
+| `support.graceSec` | integer |  | yes | No hint in the first seconds after a task is opened. |
+| `support.maxPerTask` | integer |  | yes | Most hints a participant gets per task. |
+| `support.templates` | list of text (JSON) |  | yes | General hint texts, given in order once a task has no scripted hints left. |
 | `groupSize` | integer |  | yes | 1 for solo work, 2 or more for groups. |
 | `createdAt` | datetime |  | yes | When the condition was created. |
 | `synthetic` | boolean |  | yes | True for demo data made by the seed script. |
@@ -373,7 +385,7 @@ One row per consent given, with the exact text version.
 
 ### `task_versions.csv`
 
-One row per task version the study used, and the current version of each of its tasks.
+One row per task version the study used: those its sessions got and those its schedule fixed.
 
 | Column | Type | Unit | Required | Description |
 | --- | --- | --- | --- | --- |

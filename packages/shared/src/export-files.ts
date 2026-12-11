@@ -20,7 +20,7 @@ export const EXPORT_TABLES: { file: string; description: string; schema: z.ZodTy
   {
     file: 'task_versions.csv',
     description:
-      'One row per task version the study used, and the current version of each of its tasks.',
+      'One row per task version the study used: those its sessions got and those its schedule fixed.',
     schema: TaskVersionRow,
   },
 ];

@@ -239,7 +239,6 @@ describe('insertDemo and removeSynthetic', () => {
         description: '',
         mode: 'course',
         consentText: 'Consent.',
-        taskIds: [],
       },
     });
     expect(real.status).toBe(201);
@@ -252,6 +251,9 @@ describe('insertDemo and removeSynthetic', () => {
     });
     expect(await c.studies.countDocuments()).toBe(1);
     expect(await c.conditions.countDocuments()).toBe(1);
+    expect(await c.taskSets.countDocuments()).toBe(0);
+    expect(await c.allocations.countDocuments()).toBe(0);
+    expect(await c.counters.countDocuments()).toBe(0);
     expect(await c.consents.countDocuments()).toBe(0);
     expect(await c.researchers.countDocuments()).toBe(1);
   });

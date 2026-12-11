@@ -1021,3 +1021,50 @@
   justify-content: space-between;
   font-size: 0.9rem;
 }
+
+/* The study's schedule: one card per session. */
+.schedule {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.schedule-list {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.schedule-item {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.schedule-head {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.schedule-title {
+  flex: 1;
+}
+
+.schedule-title input {
+  font-weight: 600;
+}
+
+.schedule-tasks {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.schedule-tasks .code-chip {
+  margin-left: 0.3rem;
+}

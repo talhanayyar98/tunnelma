@@ -2,7 +2,8 @@ import { z } from 'zod';
 
 import { CheckinConfig } from './checkins';
 import { Id, IsoDateTime } from './ids';
-import { SupportType } from './support';
+import { Schedule } from './schedule';
+import { SupportConfig } from './support';
 import { TaskId, TaskVersion } from './tasks';
 
 export const StudyMode = z
@@ -32,6 +33,29 @@ export type Signals = z.infer<typeof Signals>;
 
 export const Sha256 = z.string().regex(/^[0-9a-f]{64}$/);
 
+export const AssignmentMethod = z
+  .enum(['random', 'block', 'manual'])
+  .describe(
+    'random: each participant gets a condition at random. block: permuted blocks, so the conditions stay balanced. manual: researchers choose the condition when they make participant codes.',
+  );
+export type AssignmentMethod = z.infer<typeof AssignmentMethod>;
+
+export const Assignment = z.object({
+  method: AssignmentMethod,
+  blockSize: z
+    .number()
+    .int()
+    .min(1)
+    .max(200)
+    .nullable()
+    .describe(
+      'Participants per block, a multiple of the number of conditions; empty for twice that number.',
+    ),
+});
+export type Assignment = z.infer<typeof Assignment>;
+
+export const DEFAULT_ASSIGNMENT: Assignment = { method: 'block', blockSize: null };
+
 export const ConsentVersion = z.object({
   version: z.number().int().min(1).describe('Consent text version, counting from 1.'),
   text: z.string().min(1).max(20_000).describe('Consent text in Markdown, exactly as shown.'),
@@ -53,13 +77,21 @@ export const Study = z.object({
     .min(1)
     .describe('Every consent text the study has used; the last is current.'),
   checkins: CheckinConfig,
-  taskIds: z.array(TaskId).max(50).describe('Tasks of the study, in order.'),
+  schedule: Schedule.describe('Sessions of the study, in order; every condition gets the same.'),
+  assignment: Assignment.describe('How participants are assigned to conditions.'),
   retentionDays: z
     .number()
     .int()
     .min(1)
     .nullable()
     .describe('Days to keep data after the study closes; empty means no limit set.'),
+  openedAt: IsoDateTime.nullable().describe(
+    'When the study was first opened, which fixed its task versions; empty for a draft.',
+  ),
+  closedAt: IsoDateTime.nullable().describe('When the study was closed; empty unless closed.'),
+  dataDeletedAt: IsoDateTime.nullable().describe(
+    'When participant data was deleted because the retention period ended; empty if not.',
+  ),
   createdBy: Id.describe('Researcher who created the study.'),
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
@@ -71,7 +103,7 @@ export const Condition = z.object({
   id: Id.describe('Condition id.'),
   studyId: Id.describe('Study the condition belongs to.'),
   name: z.string().min(1).max(100).describe('Condition name.'),
-  support: z.object({ type: SupportType }).describe('Support participants get in this condition.'),
+  support: SupportConfig.describe('Support participants get in this condition.'),
   groupSize: z.number().int().min(1).max(10).describe('1 for solo work, 2 or more for groups.'),
   createdAt: IsoDateTime.describe('When the condition was created.'),
   synthetic: z.boolean().describe('True for demo data made by the seed script.'),
@@ -80,17 +112,67 @@ export type Condition = z.infer<typeof Condition>;
 
 export const ParticipantCode = z
   .string()
-  .regex(/^P\d{3,}$/)
-  .describe('Short pseudonymous code, numbered per study: P001, P002, …');
+  .regex(/^[PT]\d{3,}$/)
+  .describe(
+    'Short pseudonymous code, numbered per study: P001, P002, … for participants, T001, … for test participants.',
+  );
+
+const personalChars = `[${JOIN_CODE_ALPHABET}]{4}`;
+
+/** A participant's personal code for coming back, such as K7MP-4QXT. Only its hash is stored. */
+export const PersonalCode = z
+  .string()
+  .regex(new RegExp(`^${personalChars}-${personalChars}$`))
+  .describe('Code a participant keeps to come back for later sessions.');
+export type PersonalCode = z.infer<typeof PersonalCode>;
+
+/** A personal code as typed: case, spaces and the hyphen do not matter. */
+export const PersonalCodeInput = z
+  .string()
+  .max(40)
+  .transform((text) => {
+    const chars = text.toUpperCase().replace(/[\s-]/g, '');
+    return chars.length === 8 ? `${chars.slice(0, 4)}-${chars.slice(4)}` : chars;
+  })
+  .pipe(
+    z
+      .string()
+      .regex(
+        new RegExp(`^${personalChars}-${personalChars}$`),
+        'A personal code has eight letters and digits, such as K7MP-4QXT.',
+      ),
+  );
+
+export const ParticipantAssignment = z.object({
+  method: AssignmentMethod,
+  block: z
+    .number()
+    .int()
+    .min(1)
+    .nullable()
+    .describe('Block the participant was drawn from (block method); empty otherwise.'),
+  at: IsoDateTime.describe('When the participant was assigned.'),
+});
 
 export const Participant = z.object({
   id: Id.describe('Pseudonymous participant id.'),
   studyId: Id.describe('Study the participant joined.'),
   code: ParticipantCode,
-  conditionId: Id.describe('Condition the participant is assigned to.'),
+  conditionId: Id.nullable().describe(
+    'Condition the participant is assigned to; empty for a code made in advance and not used yet.',
+  ),
+  assignment: ParticipantAssignment.nullable().describe(
+    'How and when the participant was assigned; empty until assigned.',
+  ),
   isTest: z.boolean().describe('True for researchers trying the study; leave out of analyses.'),
-  createdAt: IsoDateTime.describe('When the participant joined.'),
+  createdAt: IsoDateTime.describe('When the participant joined, or their code was made.'),
+  joinedAt: IsoDateTime.nullable().describe(
+    'When the participant gave consent and joined; empty for a code not used yet.',
+  ),
   withdrawnAt: IsoDateTime.nullable().describe('When the participant withdrew; empty if not.'),
+  dataDeletedAt: IsoDateTime.nullable().describe(
+    'When the participant’s sessions and events were deleted; empty if they are kept.',
+  ),
   synthetic: z.boolean().describe('True for demo data made by the seed script.'),
 });
 export type Participant = z.infer<typeof Participant>;
@@ -140,9 +222,9 @@ export type SessionClient = z.infer<typeof SessionClient>;
 
 export const SessionStatus = z.enum(['active', 'ended']);
 export const SessionEndReason = z
-  .enum(['finished', 'left', 'timeout'])
+  .enum(['finished', 'left', 'timeout', 'withdrawn'])
   .describe(
-    'finished: all tasks passed. left: ended before that. timeout: closed by the server after inactivity.',
+    'finished: all tasks passed. left: ended before that. timeout: closed by the server after inactivity. withdrawn: the participant withdrew.',
   );
 
 export const Session = z.object({
@@ -151,7 +233,16 @@ export const Session = z.object({
   participantId: Id.describe('Participant of the session.'),
   conditionId: Id.describe('Condition the session ran under.'),
   groupId: Id.nullable().describe('Group id for group sessions; empty for solo sessions.'),
-  index: z.number().int().min(1).describe('Session number for this participant: 1 for the first.'),
+  index: z
+    .number()
+    .int()
+    .min(1)
+    .describe('Scheduled session this is: 1 for the first session of the study’s schedule.'),
+  attempt: z
+    .number()
+    .int()
+    .min(1)
+    .describe('Attempt at the scheduled session: 2 or more if an earlier attempt timed out.'),
   status: SessionStatus.describe('active or ended.'),
   startedAt: IsoDateTime.describe('When the session started (server time).'),
   endedAt: IsoDateTime.nullable().describe(
@@ -163,6 +254,7 @@ export const Session = z.object({
     .array(z.object({ id: TaskId, version: TaskVersion }))
     .describe('Tasks of the session and the exact version of each.'),
   client: SessionClient,
+  rejectedEvents: z.number().int().min(0).describe('Events of the session the server refused.'),
   synthetic: z.boolean().describe('True for demo data made by the seed script.'),
 });
 export type Session = z.infer<typeof Session>;

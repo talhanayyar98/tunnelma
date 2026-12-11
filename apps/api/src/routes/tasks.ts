@@ -38,13 +38,6 @@ export function sendYaml(res: Response, name: string, yaml: string): void {
   res.send(yaml);
 }
 
-/** The parts of a study that name tasks (older studies have taskIds, newer ones a schedule). */
-interface StudyTasks {
-  _id: string;
-  taskIds?: string[];
-  schedule?: { tasks: { id: string }[] }[];
-}
-
 /** For each task: the studies that use or used it, and the task sets that contain it. */
 async function usageCounts(
   c: Collections,
@@ -65,7 +58,7 @@ async function usageCounts(
         { $group: { _id: '$tasks.id', studies: { $addToSet: '$studyId' } } },
       ])
       .toArray(),
-    c.studies.find<StudyTasks>({}, { projection: { taskIds: 1, schedule: 1 } }).toArray(),
+    c.studies.find({}, { projection: { 'schedule.tasks.id': 1 } }).toArray(),
     c.taskSets
       .aggregate<{ _id: string; n: number }>([
         { $unwind: '$taskIds' },
@@ -75,11 +68,9 @@ async function usageCounts(
   ]);
   for (const row of sessions) for (const study of row.studies) entry(row._id).studies.add(study);
   for (const study of studies) {
-    const ids = [
-      ...(study.taskIds ?? []),
-      ...(study.schedule ?? []).flatMap((s) => s.tasks.map((t) => t.id)),
-    ];
-    for (const id of ids) entry(id).studies.add(study._id);
+    for (const id of study.schedule.flatMap((s) => s.tasks.map((t) => t.id))) {
+      entry(id).studies.add(study._id);
+    }
   }
   for (const row of sets) entry(row._id).taskSets = row.n;
   return usage;

@@ -205,7 +205,7 @@ export async function taskUsage(
 ): Promise<{ sessions: number; studies: number; taskSets: number }> {
   const [sessions, studies, taskSets] = await Promise.all([
     c.sessions.countDocuments({ 'tasks.id': id }),
-    c.studies.countDocuments({ $or: [{ taskIds: id }, { 'schedule.tasks.id': id }] }),
+    c.studies.countDocuments({ 'schedule.tasks.id': id }),
     c.taskSets.countDocuments({ taskIds: id }),
   ]);
   return { sessions, studies, taskSets };

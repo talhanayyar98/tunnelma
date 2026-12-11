@@ -1,9 +1,17 @@
 /** The demo study and its synthetic participants, as MongoDB documents. */
 import type { SessionClient } from '@tunnelma/shared';
-import { ClientEvent, DEFAULT_CHECKIN_CONFIG, SCHEMA_VERSION, newId } from '@tunnelma/shared';
+import {
+  ClientEvent,
+  DEFAULT_ASSIGNMENT,
+  DEFAULT_CHECKIN_CONFIG,
+  DEFAULT_SUPPORT,
+  SCHEMA_VERSION,
+  newId,
+} from '@tunnelma/shared';
 import type { TaskSource } from '@tunnelma/tasks';
 
 import type {
+  AllocationDoc,
   Collections,
   ConditionDoc,
   ConsentDoc,
@@ -11,8 +19,10 @@ import type {
   ParticipantDoc,
   SessionDoc,
   StudyDoc,
+  TaskSetDoc,
 } from '../../src/db';
 import { toEventDoc } from '../../src/db/mappers';
+import { blockSizeOf } from '../../src/services/assignment';
 import { sha256 } from '../../src/services/studies';
 import { hashToken, newToken } from '../../src/services/tokens';
 import { Random } from './random';
@@ -87,8 +97,11 @@ export interface DemoParticipant {
 }
 
 export interface Demo {
+  taskSet: TaskSetDoc;
   study: StudyDoc;
   condition: ConditionDoc;
+  /** The blocks the participants were assigned from, so people who try the demo go on after them. */
+  allocations: AllocationDoc[];
   participants: DemoParticipant[];
 }
 
@@ -109,6 +122,16 @@ export function buildDemo(options: {
   const firstDay = Math.floor(options.now.getTime() / day) * day - 6 * day;
   const createdAt = new Date(firstDay - day + 10 * 60 * 60_000);
 
+  const taskSet: TaskSetDoc = {
+    _id: newId(createdAt.getTime()),
+    title: 'Demo: all seven tasks',
+    description: 'The bundled tasks in order of difficulty, for the demo study.',
+    taskIds: DEMO_TASKS,
+    createdBy: null,
+    createdAt,
+    updatedAt: createdAt,
+    archivedAt: null,
+  };
   const studyId = newId(createdAt.getTime());
   const study: StudyDoc = {
     _id: studyId,
@@ -123,8 +146,20 @@ export function buildDemo(options: {
       { version: 1, text: CONSENT_TEXT, sha256: sha256(CONSENT_TEXT), publishedAt: createdAt },
     ],
     checkins: { ...DEFAULT_CHECKIN_CONFIG, sliders: true },
-    taskIds: DEMO_TASKS,
+    schedule: [
+      {
+        title: 'Session 1',
+        taskSetId: taskSet._id,
+        opensAt: null,
+        minGapHours: null,
+        tasks: tasks.map((t) => ({ id: t.id, version: t.version })),
+      },
+    ],
+    assignment: DEFAULT_ASSIGNMENT,
     retentionDays: null,
+    openedAt: createdAt,
+    closedAt: null,
+    dataDeletedAt: null,
     createdBy: options.researcherId,
     createdAt,
     updatedAt: createdAt,
@@ -133,12 +168,29 @@ export function buildDemo(options: {
   const condition: ConditionDoc = {
     _id: newId(createdAt.getTime()),
     studyId,
-    name: 'Default',
-    support: { type: 'none' },
+    name: 'No support',
+    support: { ...DEFAULT_SUPPORT, type: 'none' },
     groupSize: 1,
     createdAt,
     synthetic: true,
   };
+  // With one condition every block is that condition, filled in the order people joined.
+  const blockSize = blockSizeOf(study.assignment, 1);
+  const allocations: AllocationDoc[] = Array.from(
+    { length: Math.ceil(PERSONAS.length / blockSize) },
+    (_, i): AllocationDoc => {
+      const order = Array.from({ length: blockSize }, () => condition._id);
+      const next = Math.min(blockSize, PERSONAS.length - i * blockSize);
+      return {
+        _id: `${studyId}:real:${String(i + 1)}`,
+        studyId,
+        pool: 'real',
+        block: i + 1,
+        order,
+        next,
+      };
+    },
+  );
 
   const participants = PERSONAS.map((persona, index): DemoParticipant => {
     // Two sessions a day, in the morning and the afternoon (UTC).
@@ -173,10 +225,14 @@ export function buildDemo(options: {
         studyId,
         code: `P${String(index + 1).padStart(3, '0')}`,
         conditionId: condition._id,
-        tokenHash: hashToken(newToken()), // nobody holds the token
+        assignment: { method: 'block', block: Math.floor(index / blockSize) + 1, at: joinedAt },
+        tokenHashes: [hashToken(newToken())], // nobody holds the token
+        personalCodeHash: null,
         isTest: false,
         createdAt: joinedAt,
+        joinedAt,
         withdrawnAt: null,
+        dataDeletedAt: null,
         synthetic: true,
       },
       consent: {
@@ -196,12 +252,14 @@ export function buildDemo(options: {
         conditionId: condition._id,
         groupId: null,
         index: 1,
+        attempt: 1,
         status: 'ended',
         startedAt: new Date(startMs),
         endedAt: new Date(ended),
         endReason: sim.ending,
         lastSeenAt: new Date(sim.ending === 'timeout' ? lastSeen : ended),
         tasks: tasks.map((t) => ({ id: t.id, version: t.version })),
+        rejectedEvents: 0,
         client: {
           ...random.pick(CLIENTS),
           viewportWidth: width,
@@ -213,7 +271,7 @@ export function buildDemo(options: {
     };
   });
 
-  return { study, condition, participants };
+  return { taskSet, study, condition, allocations, participants };
 }
 
 /**
@@ -260,14 +318,16 @@ export interface Removed {
 
 /**
  * Removes synthetic data: everything marked `synthetic: true`, plus everything inside a
- * synthetic study (such as sessions of people who tried the demo with its join code). Real
- * studies and researcher accounts are not touched. Events go first, the study last, so an
- * interrupted run can simply be repeated.
+ * synthetic study (such as sessions of people who tried the demo with its join code), and the
+ * task sets only synthetic studies use. Real studies and researcher accounts are not touched.
+ * Events go first, the study last, so an interrupted run can simply be repeated.
  */
 export async function removeSynthetic(c: Collections): Promise<Removed> {
-  const studyIds = (
-    await c.studies.find({ synthetic: true }, { projection: { _id: 1 } }).toArray()
-  ).map((s) => s._id);
+  const synthetic = await c.studies
+    .find({ synthetic: true }, { projection: { _id: 1, schedule: 1 } })
+    .toArray();
+  const studyIds = synthetic.map((s) => s._id);
+  const setIds = synthetic.flatMap((s) => s.schedule.flatMap((item) => item.taskSetId ?? []));
   const scope = { $or: [{ synthetic: true }, { studyId: { $in: studyIds } }] };
   const participantIds = (
     await c.participants.find(scope, { projection: { _id: 1 } }).toArray()
@@ -280,8 +340,15 @@ export async function removeSynthetic(c: Collections): Promise<Removed> {
   });
   const participants = await c.participants.deleteMany(scope);
   await c.conditions.deleteMany(scope);
-  await c.counters.deleteMany({ _id: { $in: studyIds.map((id) => `participants:${id}`) } });
+  await c.allocations.deleteMany({ studyId: { $in: studyIds } });
+  await c.counters.deleteMany({
+    _id: { $in: studyIds.flatMap((id) => [`participants:${id}`, `participants:${id}:test`]) },
+  });
   const studies = await c.studies.deleteMany({ _id: { $in: studyIds } });
+  const kept = await c.studies.distinct('schedule.taskSetId', {
+    'schedule.taskSetId': { $in: setIds },
+  });
+  await c.taskSets.deleteMany({ _id: { $in: setIds.filter((id) => !kept.includes(id)) } });
   return {
     studies: studies.deletedCount,
     participants: participants.deletedCount,
@@ -292,8 +359,10 @@ export async function removeSynthetic(c: Collections): Promise<Removed> {
 
 /** Inserts the demo. The participant counter is set so people who try it get P013 onwards. */
 export async function insertDemo(c: Collections, demo: Demo): Promise<void> {
+  await c.taskSets.insertOne(demo.taskSet);
   await c.studies.insertOne(demo.study);
   await c.conditions.insertOne(demo.condition);
+  await c.allocations.insertMany(demo.allocations);
   await c.counters.insertOne({
     _id: `participants:${demo.study._id}`,
     seq: demo.participants.length,

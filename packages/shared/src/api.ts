@@ -3,9 +3,14 @@ import { z } from 'zod';
 
 import { CheckinConfig } from './checkins';
 import {
+  Assignment,
+  Condition,
   ConsentChoices,
   JoinCode,
+  Participant,
   ParticipantCode,
+  PersonalCode,
+  PersonalCodeInput,
   Researcher,
   Session,
   SessionClient,
@@ -16,7 +21,9 @@ import {
 import type { StoredEvent } from './events';
 import { Id, IsoDateTime } from './ids';
 import { BATCH_MAX_EVENTS } from './limits';
-import { Task, TaskId } from './tasks';
+import { ScheduleInput } from './schedule';
+import { SupportConfig } from './support';
+import { Task, TaskId, TaskVersion } from './tasks';
 
 // Researcher authentication
 
@@ -33,13 +40,19 @@ export type MeResponse = z.infer<typeof MeResponse>;
 
 const consentText = z.string().trim().min(1).max(20_000);
 
+/** A new study has one session; the schedule tab adds more. */
+export const DEFAULT_SCHEDULE = [
+  { title: 'Session 1', taskSetId: null, opensAt: null, minGapHours: null },
+] as const;
+
 export const StudyCreate = z.object({
   title: z.string().trim().min(1).max(200),
   description: z.string().max(5_000).default(''),
   mode: StudyMode,
   consentText,
   checkins: CheckinConfig.optional(),
-  taskIds: z.array(TaskId).max(50).default([]),
+  schedule: ScheduleInput.optional(),
+  assignment: Assignment.optional(),
   retentionDays: z.number().int().min(1).nullable().default(null),
 });
 export type StudyCreate = z.input<typeof StudyCreate>;
@@ -52,11 +65,78 @@ export const StudyUpdate = z
     status: StudyStatus,
     consentText,
     checkins: CheckinConfig,
-    taskIds: z.array(TaskId).max(50),
+    schedule: ScheduleInput,
+    assignment: Assignment,
     retentionDays: z.number().int().min(1).nullable(),
   })
   .partial();
 export type StudyUpdate = z.infer<typeof StudyUpdate>;
+
+/** Answer of `POST /studies/:id/task-versions`: the tasks that moved to a newer version. */
+export const TaskVersionsResponse = z.object({
+  study: Study,
+  changed: z.array(
+    z.object({
+      session: z.number().int().min(1),
+      taskId: TaskId,
+      from: TaskVersion,
+      to: TaskVersion,
+    }),
+  ),
+});
+export type TaskVersionsResponse = z.infer<typeof TaskVersionsResponse>;
+
+// Conditions (researchers)
+
+const conditionName = z.string().trim().min(1).max(100);
+const supportInput = SupportConfig.refine((support) => support.type !== 'llm', {
+  error: 'Generated (llm) support comes in Phase 4.',
+});
+
+export const ConditionInput = z.object({ name: conditionName, support: supportInput });
+export type ConditionInput = z.infer<typeof ConditionInput>;
+
+/** After the study opens, only the name can change. */
+export const ConditionUpdate = z.object({ name: conditionName, support: supportInput }).partial();
+export type ConditionUpdate = z.infer<typeof ConditionUpdate>;
+
+export const ConditionListResponse = z.object({ conditions: z.array(Condition) });
+export type ConditionListResponse = z.infer<typeof ConditionListResponse>;
+export const ConditionResponse = z.object({ condition: Condition });
+export type ConditionResponse = z.infer<typeof ConditionResponse>;
+
+// Participants (researchers)
+
+export const ParticipantListItem = Participant.extend({
+  sessionsDone: z.number().int().min(0).describe('Scheduled sessions completed.'),
+  consentVersion: z.number().int().min(1).nullable(),
+});
+export type ParticipantListItem = z.infer<typeof ParticipantListItem>;
+
+export const ParticipantListResponse = z.object({ participants: z.array(ParticipantListItem) });
+export type ParticipantListResponse = z.infer<typeof ParticipantListResponse>;
+
+/** Body of `POST /studies/:id/participants`: personal codes made in advance. */
+export const CreateParticipantsRequest = z.object({
+  count: z.number().int().min(1).max(200),
+  isTest: z.boolean(),
+  /** The condition, with manual assignment; otherwise empty, and assigned at first join. */
+  conditionId: Id.nullable().default(null),
+});
+export type CreateParticipantsRequest = z.input<typeof CreateParticipantsRequest>;
+
+export const CreateParticipantsResponse = z.object({
+  participants: z.array(
+    z.object({
+      id: Id,
+      code: ParticipantCode,
+      personalCode: PersonalCode,
+      conditionId: Id.nullable(),
+      isTest: z.boolean(),
+    }),
+  ),
+});
+export type CreateParticipantsResponse = z.infer<typeof CreateParticipantsResponse>;
 
 export const StudySummary = Study.pick({
   id: true,
@@ -73,7 +153,9 @@ export const StudySummary = Study.pick({
 export type StudySummary = z.infer<typeof StudySummary>;
 
 export const StudyListResponse = z.object({ studies: z.array(StudySummary) });
+export type StudyListResponse = z.infer<typeof StudyListResponse>;
 export const StudyResponse = z.object({ study: Study });
+export type StudyResponse = z.infer<typeof StudyResponse>;
 
 // Joining and sessions (participants)
 
@@ -84,24 +166,70 @@ export const JoinInfo = z.object({
   consent: z.object({ version: z.number().int().min(1), text: z.string() }),
   /** Optional signals the participant can agree to (lab mode only). */
   signals: z.array(z.enum(['mouse', 'face'])),
+  /** Sessions in the study's schedule. */
+  sessions: z.number().int().min(1),
 });
 export type JoinInfo = z.infer<typeof JoinInfo>;
 
-export const JoinRequest = z.object({
-  joinCode: JoinCode,
+const consentAnswer = {
   consentVersion: z.number().int().min(1),
   choices: ConsentChoices,
-});
-export type JoinRequest = z.infer<typeof JoinRequest>;
+};
+
+/** Joining with the study code, or with a personal code made in advance. */
+export const JoinRequest = z.union([
+  z.object({ joinCode: JoinCode, ...consentAnswer }),
+  z.object({ personalCode: PersonalCodeInput, ...consentAnswer }),
+]);
+export type JoinRequest = z.input<typeof JoinRequest>;
 
 export const JoinResponse = z.object({
   studyId: Id,
   participantId: Id,
   code: ParticipantCode,
-  /** Secret for the participant's later requests. Shown once; only its hash is stored. */
+  /** Secret for the participant's later requests in this browser; only its hash is stored. */
   token: z.string().min(32),
+  /** The code to come back with, shown once. Empty when the participant joined with it. */
+  personalCode: PersonalCode.nullable(),
 });
 export type JoinResponse = z.infer<typeof JoinResponse>;
+
+/** Body of `POST /participants/login`: coming back with a personal code. */
+export const PersonalLoginRequest = z.object({ personalCode: PersonalCodeInput });
+export type PersonalLoginRequest = z.input<typeof PersonalLoginRequest>;
+
+export const PersonalLoginResponse = z.discriminatedUnion('status', [
+  /** The participant has joined before: a token for this browser. */
+  JoinResponse.omit({ personalCode: true }).extend({ status: z.literal('joined') }),
+  /** A code made in advance and not used yet: the participant gives consent first. */
+  z.object({ status: z.literal('consent_needed'), join: JoinInfo }),
+]);
+export type PersonalLoginResponse = z.infer<typeof PersonalLoginResponse>;
+
+export const ScheduledSessionState = z
+  .enum(['done', 'active', 'open', 'waiting', 'later'])
+  .describe(
+    'done: completed. active: started and not ended. open: can start now. waiting: next, but not open yet. later: after the next one.',
+  );
+export type ScheduledSessionState = z.infer<typeof ScheduledSessionState>;
+
+/** Answer of `GET /participants/me`: where the participant is in the study's schedule. */
+export const ProgressResponse = z.object({
+  study: z.object({ id: Id, title: z.string(), mode: StudyMode, status: StudyStatus }),
+  participantCode: ParticipantCode,
+  isTest: z.boolean(),
+  sessions: z.array(
+    z.object({
+      index: z.number().int().min(1),
+      title: z.string(),
+      tasks: z.number().int().min(0),
+      state: ScheduledSessionState,
+      /** When a waiting session opens; empty if it is not waiting for a time. */
+      opensAt: IsoDateTime.nullable(),
+    }),
+  ),
+});
+export type ProgressResponse = z.infer<typeof ProgressResponse>;
 
 export const StartSessionRequest = z.object({ client: SessionClient });
 export type StartSessionRequest = z.infer<typeof StartSessionRequest>;
@@ -110,6 +238,8 @@ export const StartSessionResponse = z.object({
   session: Session,
   resumed: z.boolean().describe('True if an active session was continued instead of a new one.'),
   study: z.object({ id: Id, title: z.string(), mode: StudyMode }),
+  /** The scheduled session: its title, and how many sessions the study has. */
+  scheduled: z.object({ title: z.string(), count: z.number().int().min(1) }),
   participantCode: ParticipantCode,
   tasks: z.array(Task),
   checkins: CheckinConfig,

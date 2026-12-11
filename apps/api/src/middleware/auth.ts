@@ -48,7 +48,7 @@ export function requireParticipant(c: Collections): RequestHandler {
     const header = req.headers.authorization ?? '';
     const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
     const participant = token
-      ? await c.participants.findOne({ tokenHash: hashToken(token) })
+      ? await c.participants.findOne({ tokenHashes: hashToken(token) })
       : null;
     if (!participant)
       throw new HttpError(401, 'unknown_participant', 'Please join the study again.');

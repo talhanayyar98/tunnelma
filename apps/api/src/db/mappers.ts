@@ -46,8 +46,18 @@ export function toStudy(doc: StudyDoc): Study {
     signals: doc.signals,
     consentVersions: doc.consentVersions.map((v) => ({ ...v, publishedAt: iso(v.publishedAt) })),
     checkins: doc.checkins,
-    taskIds: doc.taskIds,
+    schedule: doc.schedule.map((session) => ({
+      title: session.title,
+      taskSetId: session.taskSetId,
+      opensAt: isoOrNull(session.opensAt),
+      minGapHours: session.minGapHours,
+      tasks: session.tasks,
+    })),
+    assignment: doc.assignment,
     retentionDays: doc.retentionDays,
+    openedAt: isoOrNull(doc.openedAt),
+    closedAt: isoOrNull(doc.closedAt),
+    dataDeletedAt: isoOrNull(doc.dataDeletedAt),
     createdBy: doc.createdBy,
     createdAt: iso(doc.createdAt),
     updatedAt: iso(doc.updatedAt),
@@ -73,9 +83,16 @@ export function toParticipant(doc: ParticipantDoc): Participant {
     studyId: doc.studyId,
     code: doc.code,
     conditionId: doc.conditionId,
+    assignment: doc.assignment && {
+      method: doc.assignment.method,
+      block: doc.assignment.block,
+      at: iso(doc.assignment.at),
+    },
     isTest: doc.isTest,
     createdAt: iso(doc.createdAt),
+    joinedAt: isoOrNull(doc.joinedAt),
     withdrawnAt: isoOrNull(doc.withdrawnAt),
+    dataDeletedAt: isoOrNull(doc.dataDeletedAt),
     synthetic: doc.synthetic,
   };
 }
@@ -101,6 +118,7 @@ export function toSession(doc: SessionDoc): Session {
     conditionId: doc.conditionId,
     groupId: doc.groupId,
     index: doc.index,
+    attempt: doc.attempt,
     status: doc.status,
     startedAt: iso(doc.startedAt),
     endedAt: isoOrNull(doc.endedAt),
@@ -108,6 +126,7 @@ export function toSession(doc: SessionDoc): Session {
     lastSeenAt: iso(doc.lastSeenAt),
     tasks: doc.tasks,
     client: doc.client,
+    rejectedEvents: doc.rejectedEvents,
     synthetic: doc.synthetic,
   };
 }
