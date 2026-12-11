@@ -1,0 +1,23 @@
+{
+  "name": "@tunnelma/shared",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Zod schemas and types shared by the web app and the API: event schema, API contracts, constants.",
+  "license": "MIT",
+  "author": "Talha Bin Nayyar",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

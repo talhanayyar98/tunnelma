@@ -1,0 +1,12 @@
+reference/
+# Written by a VS Code extension and ignored by git.
+.github/modernize/
+pnpm-lock.yaml
+**/.next/
+**/dist/
+**/coverage/
+**/playwright-report/
+**/test-results/
+**/next-env.d.ts
+# The project brief is kept as written.
+BUILD_SPEC.md

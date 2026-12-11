@@ -1,0 +1,22 @@
+# Allowlist: the build context holds only what the images need. Everything else,
+# including reference/ (participant data and secrets), .git and .env files, stays out.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.base.json
+!apps/
+!packages/
+
+# Never send these, even from inside the allowed folders.
+**/node_modules/
+**/.next/
+**/dist/
+**/coverage/
+**/playwright-report/
+**/test-results/
+**/*.tsbuildinfo
+**/next-env.d.ts
+**/.env
+**/.env.*
+**/.DS_Store
