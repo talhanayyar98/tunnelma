@@ -36,6 +36,7 @@ const TABS: { path: string; label: string; icon: IconName }[] = [
   { path: '', label: 'Setup', icon: 'edit' },
   { path: '/schedule', label: 'Schedule', icon: 'layers' },
   { path: '/conditions', label: 'Conditions', icon: 'beaker' },
+  { path: '/questionnaires', label: 'Questionnaires', icon: 'list' },
   { path: '/participants', label: 'Participants', icon: 'key' },
   { path: '/sessions', label: 'Sessions', icon: 'users' },
 ];
