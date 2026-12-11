@@ -4,7 +4,7 @@ An open research platform for studying emotions in collaborative programming.
 
 Students solve programming tasks, alone or in pairs, in a browser-based code editor. Tunnelma records coding activity, short emotion check-ins, collaboration and, in lab studies with consent, webcam and mouse features on one synchronized timeline. Researchers create studies, watch sessions and export clean, documented datasets.
 
-> **Status: Step 0 (project scaffold).** The web app shows a hello page that checks the connection to the API and the database. See [docs/PROGRESS.md](docs/PROGRESS.md).
+> **Status: Phase 1 (core research tool) is built and awaiting review.** Students join with a code, give consent, solve Python tasks in the browser and answer emotion check-ins; researchers manage studies, see each session on a timeline and download a documented export. See [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Principles
 
@@ -27,6 +27,8 @@ Open <http://localhost:3000>. The page should say "Connected: the API and the da
 
 `docker compose down` stops the stack; add `-v` to delete the database as well. All ports are bound to 127.0.0.1, and MongoDB is on host port 27018 so it does not clash with a local MongoDB on 27017.
 
+To log in as a researcher you need an account: run `pnpm seed` or `create-researcher` (below) from a checkout. They use the same database as the Docker stack.
+
 ## Development
 
 Needs Node 24 (see `.nvmrc`) and Docker for MongoDB.
@@ -40,18 +42,35 @@ pnpm dev                     # web on 127.0.0.1:3000, API on 127.0.0.1:4000; bot
 
 Settings are optional: copy `.env.example` to `.env` to change them.
 
-| Command                             | What it does                                         |
-| ----------------------------------- | ---------------------------------------------------- |
-| `pnpm dev`                          | Runs the web app and the API in watch mode           |
-| `pnpm build`                        | Builds every package                                 |
-| `pnpm test`                         | Unit tests (Vitest) in every package                 |
-| `pnpm test:e2e`                     | End-to-end tests (Playwright); needs MongoDB running |
-| `pnpm lint`                         | ESLint                                               |
-| `pnpm typecheck`                    | TypeScript in every package                          |
-| `pnpm format` / `pnpm format:check` | Prettier                                             |
-| `pnpm check`                        | Format check, lint, type-check and unit tests        |
+### Try it
 
-Before the first end-to-end run, install the browser: `pnpm --filter @tunnelma/web exec playwright install chromium`.
+```sh
+pnpm seed                    # admin account + demo study with 12 made-up sessions
+```
+
+`pnpm seed` creates the account `admin@example.org` and prints its password once (set `RESEARCHER_PASSWORD` to choose it). Then:
+
+- **Researcher:** open <http://localhost:3000/researcher>, log in, and open "Demo: introductory Python" to see its sessions, each session's timeline, and the export.
+- **Student:** open <http://localhost:3000/join> and enter the code `TRYME2`. Fail a run three times within two minutes to see a check-in. Your session then appears in the demo study.
+
+The demo data is marked synthetic. `pnpm seed --reset` makes it again and `pnpm seed --remove` deletes it; both also delete sessions people made in the demo study, and neither touches other studies or accounts.
+
+Other accounts: `pnpm --filter @tunnelma/api create-researcher --email ana@example.org --name Ana --role researcher` (roles: `admin`, `researcher`, `viewer`). There is no sign-up page.
+
+| Command | What it does |
+| --- | --- |
+| `pnpm dev` | Runs the web app and the API in watch mode |
+| `pnpm seed` | Adds the demo data (`--reset` makes it again, `--remove` deletes it) |
+| `pnpm build` | Builds every package |
+| `pnpm test` | Unit tests (Vitest) in every package |
+| `pnpm test:e2e` | End-to-end tests (Playwright); needs MongoDB, and `pnpm dev` stopped |
+| `pnpm lint` | ESLint |
+| `pnpm typecheck` | TypeScript in every package |
+| `pnpm dictionary` | Regenerates `docs/DATA_DICTIONARY.md` from the schemas |
+| `pnpm format` / `pnpm format:check` | Prettier |
+| `pnpm check` | Format check, lint, type-check, data dictionary check and unit tests |
+
+The end-to-end tests start their own servers on the database `tunnelma_e2e`, so they never touch dev data. They refuse to run while `pnpm dev` holds ports 3000 and 4000. Before the first run, install the browser: `pnpm --filter @tunnelma/web exec playwright install chromium`.
 
 ## Layout
 
@@ -75,6 +94,7 @@ The browser only talks to the web server, which forwards `/api/*` to the API ([A
 
 - [docs/CONVENTIONS.md](docs/CONVENTIONS.md): how to work on the code: stack, commands, coding and git rules
 - [docs/PROGRESS.md](docs/PROGRESS.md): what is done, what is not and known issues
+- [docs/DATA_DICTIONARY.md](docs/DATA_DICTIONARY.md): every event and export column, generated from the schemas
 - [docs/REUSE_PLAN.md](docs/REUSE_PLAN.md): what is reused from earlier projects, and why
 - [docs/adr/](docs/adr/README.md): architecture decisions
 
