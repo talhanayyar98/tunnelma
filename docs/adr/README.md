@@ -8,5 +8,6 @@ One short record per major decision: the context, what was decided and what foll
 | [0002](0002-same-origin-api.md) | The browser reaches the API through the web server | Accepted |
 | [0003](0003-containers.md) | Docker images and compose stack | Accepted |
 | [0004](0004-licence-and-authorship.md) | MIT licence and a single author | Accepted |
+| [0005](0005-researcher-auth.md) | Researcher authentication | Accepted |
 
 Template: copy an existing record, keep the headings (Context, Decision, Consequences) and give it the next number.
