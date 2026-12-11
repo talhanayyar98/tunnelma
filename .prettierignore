@@ -1,4 +1,6 @@
 reference/
+# Written by a VS Code extension and ignored by git.
+.github/modernize/
 pnpm-lock.yaml
 **/.next/
 **/dist/

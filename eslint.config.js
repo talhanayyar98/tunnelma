@@ -10,6 +10,8 @@ import tseslint from 'typescript-eslint';
 export default defineConfig([
   globalIgnores([
     'reference/**',
+    // Written by a VS Code extension and ignored by git.
+    '.github/modernize/**',
     '**/node_modules/**',
     '**/.next/**',
     '**/dist/**',
