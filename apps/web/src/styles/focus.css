@@ -1184,6 +1184,334 @@ body:has(.theme-focus)::before {
   }
 }
 
+/*
+ * The check-in: a card in the corner with a gradient edge. The options get a turning gradient
+ * border on hover and keyboard focus; every option looks and moves the same, so the look does
+ * not favour one answer.
+ */
+
+.checkin {
+  --card: #12172d;
+
+  position: fixed;
+  z-index: 30;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  width: min(24rem, calc(100vw - 2rem));
+  overflow: hidden;
+  padding: 1.1rem 1.15rem 0.85rem;
+  border: 1px solid transparent;
+  border-radius: 18px;
+  background:
+    radial-gradient(24rem 11rem at 100% 0%, rgb(139 92 246 / 16%), transparent 70%) padding-box,
+    linear-gradient(var(--card), var(--card)) padding-box,
+    conic-gradient(
+        from var(--angle),
+        rgb(99 102 241 / 75%),
+        rgb(139 92 246 / 75%),
+        rgb(217 70 239 / 70%),
+        rgb(56 189 248 / 55%),
+        rgb(99 102 241 / 75%)
+      )
+      border-box;
+  box-shadow:
+    0 24px 60px -20px rgb(0 0 0 / 80%),
+    0 0 44px -14px rgb(139 92 246 / 50%);
+  color: var(--text);
+  animation:
+    checkin-in 420ms var(--ease-spring),
+    ai-sweep 1.6s var(--ease-out);
+}
+
+@keyframes checkin-in {
+  from {
+    opacity: 0;
+    transform: translateY(1.5rem) scale(0.97);
+  }
+}
+
+/* Once round the edge as the card appears, then still. */
+@keyframes ai-sweep {
+  from {
+    --angle: -360deg;
+  }
+}
+
+@keyframes ai-spin {
+  to {
+    --angle: 360deg;
+  }
+}
+
+/* Fills while the buttons are not yet active, then fades. */
+.checkin-arm {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  background: linear-gradient(90deg, #6366f1, #a855f7, #ec4899);
+  transform-origin: left;
+  animation: grow var(--arm, 700ms) linear both;
+  transition: opacity 500ms ease;
+}
+
+.checkin[data-armed='true'] .checkin-arm {
+  opacity: 0;
+}
+
+.checkin header {
+  display: flex;
+  gap: 0.7rem;
+  align-items: center;
+}
+
+.checkin-badge {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  border-radius: 10px;
+  background: var(--ai-gradient);
+  box-shadow: 0 6px 18px -6px rgb(139 92 246 / 80%);
+  color: #ffffff;
+}
+
+.checkin h2 {
+  flex: 1;
+  margin: 0;
+  background: linear-gradient(90deg, #e0e7ff, #f5d0fe);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.checkin .close {
+  margin: -0.25rem -0.4rem 0 0;
+  color: var(--muted);
+}
+
+.checkin-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin: 0.95rem 0 0.7rem;
+}
+
+.checkin-items button {
+  --chip: #181e38;
+
+  min-height: 2.2rem;
+  padding: 0.35rem 0.9rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-full);
+  background:
+    linear-gradient(var(--chip), var(--chip)) padding-box,
+    linear-gradient(rgb(148 163 184 / 24%), rgb(148 163 184 / 24%)) border-box;
+  box-shadow: none;
+  color: #dbe1ee;
+  font-size: 0.86rem;
+  font-weight: 550;
+  transition:
+    color var(--fast) ease,
+    box-shadow var(--normal) ease,
+    opacity var(--normal) ease;
+}
+
+.checkin-items button:is(:hover, :focus-visible):not(:disabled) {
+  --chip: #1d2344;
+
+  border-color: transparent;
+  background:
+    linear-gradient(var(--chip), var(--chip)) padding-box,
+    conic-gradient(from var(--angle), #6366f1, #8b5cf6, #d946ef, #f472b6, #38bdf8, #6366f1)
+      border-box;
+  box-shadow: 0 0 22px -6px rgb(168 85 247 / 65%);
+  color: #ffffff;
+  animation: ai-spin 2.2s linear infinite;
+}
+
+.checkin-items button[aria-pressed='true'],
+.checkin-items button[aria-pressed='true']:is(:hover, :focus-visible):not(:disabled) {
+  background:
+    linear-gradient(135deg, #6366f1, #8b5cf6 55%, #c026d3) padding-box,
+    conic-gradient(from var(--angle), #a5b4fc, #c4b5fd, #f0abfc, #a5b4fc) border-box;
+  box-shadow: 0 6px 20px -6px rgb(139 92 246 / 75%);
+  color: #ffffff;
+}
+
+.checkin-items button:disabled {
+  opacity: 0.45;
+}
+
+.checkin-sliders {
+  display: grid;
+  gap: 0.9rem;
+  margin-top: 0.3rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--border);
+}
+
+/* A 1 to 9 scale: dim until it is moved, then filled up to the chosen step. */
+.scale {
+  --thumb: 1.15rem;
+}
+
+.scale label {
+  display: block;
+}
+
+.scale input[type='range'] {
+  display: block;
+  height: 1.5rem;
+}
+
+.scale input[type='range']::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: var(--radius-full);
+  background:
+    linear-gradient(90deg, #6366f1, #a855f7 60%, #ec4899) 0 0 /
+      calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--p, 0.5)) 100% no-repeat,
+    rgb(148 163 184 / 18%);
+}
+
+.scale input[type='range']::-moz-range-track {
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: rgb(148 163 184 / 18%);
+}
+
+.scale input[type='range']::-moz-range-progress {
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: linear-gradient(90deg, #6366f1, #a855f7 60%, #ec4899);
+}
+
+.scale input[type='range']::-webkit-slider-thumb {
+  width: var(--thumb);
+  height: var(--thumb);
+  margin-top: calc((6px - var(--thumb)) / 2);
+  border: 3px solid #ffffff;
+  border-radius: 50%;
+  background: #8b5cf6;
+  box-shadow:
+    0 0 0 4px rgb(139 92 246 / 25%),
+    0 2px 8px rgb(0 0 0 / 50%);
+  appearance: none;
+  transition:
+    transform var(--fast) ease,
+    box-shadow var(--fast) ease;
+}
+
+.scale input[type='range']::-moz-range-thumb {
+  width: calc(var(--thumb) - 6px);
+  height: calc(var(--thumb) - 6px);
+  border: 3px solid #ffffff;
+  border-radius: 50%;
+  background: #8b5cf6;
+  box-shadow: 0 0 0 4px rgb(139 92 246 / 25%);
+}
+
+.scale input[type='range']:hover::-webkit-slider-thumb {
+  box-shadow:
+    0 0 0 7px rgb(139 92 246 / 28%),
+    0 2px 8px rgb(0 0 0 / 50%);
+}
+
+.scale[data-touched='false'] input[type='range']::-webkit-slider-runnable-track {
+  background: rgb(148 163 184 / 18%);
+}
+
+.scale[data-touched='false'] input[type='range']::-moz-range-progress {
+  background: transparent;
+}
+
+.scale[data-touched='false'] input[type='range']::-webkit-slider-thumb {
+  border-color: #94a3b8;
+  background: #232a48;
+  box-shadow: 0 0 0 4px rgb(148 163 184 / 12%);
+}
+
+.scale[data-touched='false'] input[type='range']::-moz-range-thumb {
+  border-color: #94a3b8;
+  background: #232a48;
+  box-shadow: 0 0 0 4px rgb(148 163 184 / 12%);
+}
+
+/* Nine marks under the track, one for each step. */
+.scale-ticks {
+  position: relative;
+  height: 7px;
+  margin-top: 0.15rem;
+}
+
+.scale-ticks i {
+  position: absolute;
+  top: 0;
+  left: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--t));
+  width: 2px;
+  height: 5px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: rgb(148 163 184 / 30%);
+  transition:
+    background-color var(--fast) ease,
+    height var(--fast) ease;
+}
+
+.scale-ticks i[data-on='true'] {
+  height: 7px;
+  background: #c4b5fd;
+}
+
+.scale-ends {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.2rem;
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.checkin-send {
+  justify-self: end;
+  min-height: 2.25rem;
+  padding: 0.4rem 1.15rem;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--ai-gradient);
+  box-shadow: 0 8px 22px -8px rgb(139 92 246 / 75%);
+  color: #ffffff;
+  font-weight: 650;
+}
+
+.checkin-send:hover:not(:disabled) {
+  background: linear-gradient(120deg, #7477f5, #9d6cf8 45%, #e060f5);
+  box-shadow: 0 10px 26px -8px rgb(168 85 247 / 85%);
+  color: #ffffff;
+}
+
+.checkin-send:disabled {
+  background: rgb(255 255 255 / 7%);
+  box-shadow: none;
+  color: var(--subtle);
+  opacity: 1;
+}
+
+.checkin .why {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+  margin: 0.75rem 0 0;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--border);
+  color: var(--subtle);
+  font-size: 0.76rem;
+}
+
 /* Narrower screens */
 
 @media (max-width: 70rem) {
@@ -1229,5 +1557,11 @@ body:has(.theme-focus)::before {
 
   .panel {
     flex: none;
+  }
+
+  .checkin {
+    right: 0.75rem;
+    bottom: 0.75rem;
+    width: calc(100vw - 1.5rem);
   }
 }

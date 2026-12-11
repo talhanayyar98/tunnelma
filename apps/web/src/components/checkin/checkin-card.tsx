@@ -18,7 +18,8 @@ interface Props {
 /**
  * A small card in the corner that never takes focus from the editor. Its buttons only work after
  * a moment, so a click meant for the editor is not taken as an answer; a thin bar fills until then.
- * The wording and the answers are the study's instrument: the look changes, they don't.
+ * The wording, the answers, their order and the 1 to 9 scales are the study's instrument: the look
+ * changes, they don't. Every answer looks and moves the same.
  */
 export function CheckinCard({ checkin, config, onAnswer, onDismiss }: Props): ReactNode {
   const [armed, setArmed] = useState(false);
@@ -54,7 +55,7 @@ export function CheckinCard({ checkin, config, onAnswer, onDismiss }: Props): Re
     >
       <span className="checkin-arm" aria-hidden="true" />
       <header>
-        <span className="icon-badge" data-tone="accent">
+        <span className="checkin-badge" aria-hidden="true">
           <Icon name="message" size={18} />
         </span>
         <h2>{config.prompt}</h2>
@@ -85,11 +86,23 @@ export function CheckinCard({ checkin, config, onAnswer, onDismiss }: Props): Re
       </div>
       {config.sliders && (
         <div className="checkin-sliders">
-          <Slider label="Unpleasant … pleasant" value={valence} onChange={setValence} />
-          <Slider label="Calm … excited" value={arousal} onChange={setArousal} />
+          <Scale
+            label="Unpleasant … pleasant"
+            low="Unpleasant"
+            high="Pleasant"
+            value={valence}
+            onChange={setValence}
+          />
+          <Scale
+            label="Calm … excited"
+            low="Calm"
+            high="Excited"
+            value={arousal}
+            onChange={setArousal}
+          />
           <button
             type="button"
-            className="primary"
+            className="checkin-send"
             disabled={!armed || chosen === null}
             onClick={() => {
               if (chosen) send(chosen);
@@ -106,25 +119,52 @@ export function CheckinCard({ checkin, config, onAnswer, onDismiss }: Props): Re
   );
 }
 
-function Slider(props: {
+const STEPS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+
+/**
+ * A 1 to 9 scale with its two ends written under it. It starts in the middle but counts as
+ * unanswered (and looks dim) until it is moved.
+ */
+function Scale(props: {
   label: string;
+  low: string;
+  high: string;
   value: number | null;
   onChange: (value: number) => void;
 }): ReactNode {
+  const { value } = props;
   return (
-    <label>
-      {props.label}
-      <input
-        type="range"
-        min={1}
-        max={9}
-        step={1}
-        value={props.value ?? 5}
-        data-untouched={props.value === null}
-        onChange={(event) => {
-          props.onChange(Number(event.target.value));
-        }}
-      />
-    </label>
+    <div
+      className="scale"
+      data-touched={value !== null}
+      style={{ '--p': ((value ?? 5) - 1) / 8 } as CSSProperties}
+    >
+      <label>
+        <span className="visually-hidden">{props.label}</span>
+        <input
+          type="range"
+          min={1}
+          max={9}
+          step={1}
+          value={value ?? 5}
+          onChange={(event) => {
+            props.onChange(Number(event.target.value));
+          }}
+        />
+      </label>
+      <div className="scale-ticks" aria-hidden="true">
+        {STEPS.map((step) => (
+          <i
+            key={step}
+            data-on={step === value}
+            style={{ '--t': (step - 1) / 8 } as CSSProperties}
+          />
+        ))}
+      </div>
+      <div className="scale-ends" aria-hidden="true">
+        <span>{props.low}</span>
+        <span>{props.high}</span>
+      </div>
+    </div>
   );
 }
