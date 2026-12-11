@@ -158,9 +158,9 @@ In the tables, `TUTOR/` means `reference/Multimodal Adaptive AI Tutor/` and `KIT
 
 | Feature / module | Source path | Decision | Why | Target location |
 | --- | --- | --- | --- | --- |
-| Strict TypeScript base config (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, …) | `KIT/tsconfig.base.json` | Reuse as-is | Matches "strict TypeScript everywhere". | `tsconfig.base.json` · Step 0.2 |
+| Strict TypeScript base config (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, …) | `KIT/tsconfig.base.json` | Adapt | Matches "strict TypeScript everywhere". Changed to `Bundler` resolution with type-checking only (`noEmit`), see ADR 0001. | `tsconfig.base.json` · Step 0.2 |
 | ESLint flat config: `strictTypeChecked`, type-only imports, explicit return types on exports, React hooks rules, Prettier | `KIT/eslint.config.js` | Adapt | New paths and ignores, including `reference/**`. | `eslint.config.js` · Step 0.2 |
-| Prettier, EditorConfig, `.gitattributes`, `.nvmrc` (Node 24) | `KIT/.prettierrc.json`, `KIT/.editorconfig`, `KIT/.gitattributes`, `KIT/.nvmrc` | Reuse as-is | Same conventions. | repo root · Step 0.2 |
+| Prettier, EditorConfig, `.gitattributes`, `.nvmrc` (Node 24) | `KIT/.prettierrc.json`, `KIT/.editorconfig`, `KIT/.gitattributes`, `KIT/.nvmrc` | Adapt | Same conventions. Markdown is no longer re-wrapped, so wide tables stay compact; the video-fixture rules in `.gitattributes` are dropped. | repo root · Step 0.2 |
 | pnpm workspace with a version catalog and explicit build-script decisions | `KIT/pnpm-workspace.yaml` | Adapt | One place for versions. Re-check every version against the registry when scaffolding. | `pnpm-workspace.yaml` · Step 0.2 |
 | CI: frozen lockfile, format, lint, typecheck, build, tests, telemetry off, Playwright browsers | `KIT/.github/workflows/ci.yml` | Adapt | Same shape; add a pytest job when `services/ml` exists. | `.github/workflows/ci.yml` · Step 0.2 |
 | Same-origin `/api` proxy through Next.js rewrites | `TUTOR/frontend/next.config.ts` | Adapt | No CORS, and browser extensions can't interfere. WebSockets (Yjs, P3) will need their own route. | `apps/web/next.config.ts` · Step 0.2 |
