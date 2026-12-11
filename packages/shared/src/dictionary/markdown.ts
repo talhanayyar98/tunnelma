@@ -19,6 +19,8 @@ export function renderDataDictionary(): string {
     '- Times are ISO 8601 in UTC, such as `2026-12-11T10:00:00.000Z`. Durations and offsets are in milliseconds.',
     '- Ids are UUIDv7: they sort by creation time. Participants appear only under pseudonymous ids and codes.',
     '- Cells of type "list" hold JSON; the fields of each element are listed below the table.',
+    '- Booleans are written as `true` and `false`.',
+    '- Text, including code, is exported exactly as recorded. Spreadsheet programs may treat cells starting with `=` as formulas; import the files instead of opening them directly.',
     '- Rows with `synthetic` = true are demo data made by the seed script. Leave them, and participants with `isTest` = true, out of analyses.',
     '',
     '## Files in an export',

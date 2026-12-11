@@ -163,6 +163,7 @@ export const Session = z.object({
     'When the session ended (server time); empty if not ended.',
   ),
   endReason: SessionEndReason.nullable(),
+  lastSeenAt: IsoDateTime.describe('Last time the server received anything from the session.'),
   tasks: z
     .array(z.object({ id: TaskId, version: TaskVersion }))
     .describe('Tasks of the session and the exact version of each.'),
