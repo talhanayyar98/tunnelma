@@ -138,14 +138,11 @@ New dependencies (each checked against pnpm's release-age rule): `monaco-editor`
 6. **Two tabs on one session:** the kit's single-writer check stops the second tab from sending duplicate or conflicting events.
 7. **Security basics only:** hashed passwords, httpOnly cookies, origin checks on state-changing requests, a login attempt limit. Full hardening is Phase 5.
 
-## 8. Questions for you
+## 8. Decisions
 
-1. **Researcher authentication** (the spec says to ask). My recommendation:
-   - Email and password, hashed with scrypt from Node's built-in crypto.
-   - The server keeps login sessions in MongoDB and identifies them with an httpOnly, SameSite=Lax cookie. This works because the browser talks to one origin (ADR 0002).
-   - No public sign-up: an admin creates accounts. University single sign-on (OIDC, for example HAKA) can be added in Phase 5 without changing the rest.
-   - This needs no outside service and works on a university server.
-   - The alternative is an auth library such as Auth.js or better-auth. It brings more features, but adds a dependency built mainly around Next.js, while our auth lives in Express.
-2. **Three new event types:** `task.open`, `code.snapshot` and `checkin.shown`. Plus the choice not to record per-keystroke timing in `code.edit`. OK?
-3. **Hidden tests in the browser:** acceptable for research tasks? They are not exams. If not, the server can grade instead, but that needs a server-side Python sandbox, which is much more work.
-4. **Check-in defaults:** a 2-minute minimum gap, cards close after 60 s, sliders off. OK, or different values?
+Plan approved on 2026-12-11, with these answers:
+
+1. **Researcher authentication:** email and password hashed with scrypt; login sessions stored in MongoDB behind an httpOnly, SameSite=Lax cookie; no public sign-up. Recorded in ADR 0005.
+2. **Event types:** `task.open`, `code.snapshot` and `checkin.shown` are added; `code.edit` carries no per-keystroke timing.
+3. **Hidden tests** run in the browser for now; server-side grading can come later if a study needs it.
+4. **Check-in defaults:** 2-minute minimum gap, cards close after 60 s, valence/arousal sliders off.

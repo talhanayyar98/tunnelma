@@ -1,5 +1,9 @@
 # Progress
 
+## Phase 1: Core research tool
+
+Status: in progress. Plan approved on 2026-12-11 ([plans/phase-1.md](plans/phase-1.md)).
+
 ## Step 0: Audit, reuse plan and scaffold
 
 Status: built on branch `step-0-scaffold` on 2026-12-11. CI passes on GitHub (both jobs).
@@ -20,7 +24,7 @@ Status: built on branch `step-0-scaffold` on 2026-12-11. CI passes on GitHub (bo
 
 ### Not done
 
-- Phase 1 has not started; its plan is waiting for approval.
+- Nothing: Step 0 is complete and merged into `main`.
 
 ### Known issues
 
