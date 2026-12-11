@@ -555,6 +555,79 @@ body:has(.theme-focus)::before {
 }
 
 /* The tests students can read, under the description */
+/* A hint, under the task title: amber, so it reads as help rather than as the task. */
+.hints {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 44rem;
+  margin: 0.25rem 0 1.25rem;
+}
+
+.hint-card {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid rgb(245 158 11 / 35%);
+  border-radius: 12px;
+  background: var(--accent-soft);
+  animation: hint-in 240ms ease-out;
+}
+
+.hint-card header {
+  display: flex;
+  gap: 0.45rem;
+  align-items: center;
+  color: var(--accent-ink);
+}
+
+.hint-card header button {
+  margin-left: auto;
+}
+
+.hint-text > :first-child {
+  margin-top: 0;
+}
+
+.hint-text > :last-child {
+  margin-bottom: 0;
+}
+
+.hint-why {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.hint-rating {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  color: var(--subtle);
+  font-size: 0.85rem;
+}
+
+.hint-rating button[aria-pressed='true'] {
+  border-color: var(--accent-ink);
+  color: var(--accent-ink);
+}
+
+@keyframes hint-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hint-card {
+    animation: none;
+  }
+}
+
 .example-tests {
   max-width: 44rem;
   margin-top: 1.6rem;

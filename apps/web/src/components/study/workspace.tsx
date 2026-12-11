@@ -7,9 +7,11 @@ import type { ReactNode } from 'react';
 import type { UploadState } from '../../lib/logger/uploader';
 import { sharedRunner } from '../../lib/runner/shared';
 import { StudyController } from '../../lib/study/controller';
+import { SupportPoller } from '../../lib/study/support-poll';
 import type { ActiveSession } from '../../lib/study/session';
 import { browserWorkStore } from '../../lib/study/work';
 import { CheckinCard } from '../checkin/checkin-card';
+import { HintCard } from '../support/hint-card';
 import { Alert } from '../ui/alert';
 import { ConfirmDialog } from '../ui/dialog';
 import { Icon, PythonFileIcon } from '../ui/icons';
@@ -60,6 +62,18 @@ export function Workspace({ session, onFinish }: Props): ReactNode {
         isVisible: () => document.visibilityState === 'visible',
       }),
   );
+  const [poller] = useState(
+    () =>
+      new SupportPoller({
+        sessionId: start.session.id,
+        token: session.participant.token,
+        logger,
+        onHints: (hints) => {
+          controller.hintsArrived(hints);
+        },
+        isVisible: () => document.visibilityState === 'visible',
+      }),
+  );
   const state = useSyncExternalStore(
     controller.subscribe,
     controller.getState,
@@ -71,10 +85,12 @@ export function Workspace({ session, onFinish }: Props): ReactNode {
 
   useEffect(() => {
     controller.start();
+    poller.start();
     return () => {
       controller.stop();
+      poller.stop();
     };
-  }, [controller]);
+  }, [controller, poller]);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -190,6 +206,24 @@ export function Workspace({ session, onFinish }: Props): ReactNode {
                   <span className="chip solved-chip">
                     <Icon name="check" size={14} /> solved
                   </span>
+                )
+              }
+              notes={
+                state.hints.length > 0 && (
+                  <div className="hints">
+                    {state.hints.map((hint) => (
+                      <HintCard
+                        key={hint.hintId}
+                        hint={hint}
+                        onRate={(rating) => {
+                          controller.rateHint(hint.hintId, rating);
+                        }}
+                        onDismiss={() => {
+                          controller.dismissHint(hint.hintId);
+                        }}
+                      />
+                    ))}
+                  </div>
                 )
               }
             />

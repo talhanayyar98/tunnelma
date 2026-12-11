@@ -17,12 +17,15 @@ export function TaskBrief({
   task,
   kicker,
   badges,
+  notes,
 }: {
   task: Pick<Task, 'title' | 'prompt' | 'difficulty' | 'exampleTests'>;
   /** Above the title, such as "Task 2 of 4". */
   kicker: string;
   /** More chips beside the difficulty, such as "solved". */
   badges?: ReactNode;
+  /** Shown under the title, before the description, such as hints. */
+  notes?: ReactNode;
 }): ReactNode {
   return (
     <>
@@ -36,6 +39,7 @@ export function TaskBrief({
         </div>
         <h1 id="task-title">{task.title}</h1>
       </header>
+      {notes}
       <Markdown>{promptBody(task.prompt, task.title)}</Markdown>
       {task.exampleTests.trim() !== '' && (
         <section className="example-tests" aria-labelledby="example-tests-title">

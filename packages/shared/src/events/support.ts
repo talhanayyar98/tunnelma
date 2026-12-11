@@ -26,6 +26,7 @@ export const HintShownPayload = z.object({
   text: z.string().max(2_000).describe('Hint text as shown.'),
   why: z.string().max(300).describe('The "Why am I seeing this?" line as shown.'),
 });
+export type HintShownPayload = z.infer<typeof HintShownPayload>;
 
 export const HintRatedPayload = z.object({
   hintId: Id.describe('Hint rated (see hint.shown).'),
