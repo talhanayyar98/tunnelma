@@ -536,8 +536,21 @@
 .timeline .marker[data-kind='error'],
 .timeline .marker[data-kind='timeout'],
 .timeline .marker[data-kind='expired'],
-.timeline .marker[data-kind='dismissed'] {
+.timeline .marker[data-kind='dismissed'],
+.timeline .marker[data-kind='not_helpful'] {
   background: var(--bad);
+}
+
+.timeline .marker[data-kind='delivered'] {
+  background: var(--accent);
+}
+
+.timeline .marker[data-kind='trigger'] {
+  background: var(--subtle);
+}
+
+.timeline .marker[data-kind='helpful'] {
+  background: var(--ok);
 }
 
 .timeline .marker-label {
@@ -613,6 +626,16 @@
 
 .timeline .legend i[data-kind='error'] {
   background: var(--bad);
+  opacity: 1;
+}
+
+.timeline .legend i[data-kind='delivered'] {
+  background: var(--accent);
+  opacity: 1;
+}
+
+.timeline .legend i[data-kind='trigger'] {
+  background: var(--subtle);
   opacity: 1;
 }
 
