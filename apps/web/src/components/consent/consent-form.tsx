@@ -1,6 +1,6 @@
 'use client';
 
-import type { JoinInfo } from '@tunnelma/shared';
+import type { JoinInfo, JoinRequest } from '@tunnelma/shared';
 import { JoinInfo as JoinInfoSchema, JoinResponse } from '@tunnelma/shared';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -16,6 +16,7 @@ import { Alert } from '../ui/alert';
 import { Icon } from '../ui/icons';
 import { Loading, Spinner } from '../ui/spinner';
 import { StateCard } from '../ui/state-card';
+import { PersonalCodeCard } from './personal-code-card';
 
 const SIGNAL_TEXT: Record<'mouse' | 'face', string> = {
   mouse: 'I agree that features of my mouse movements (not the movements themselves) are recorded.',
@@ -24,33 +25,29 @@ const SIGNAL_TEXT: Record<'mouse' | 'face', string> = {
 
 type Load =
   | { kind: 'loading' }
-  | { kind: 'error'; message: string; unknownCode: boolean }
-  | { kind: 'ready'; info: JoinInfo; joinedBefore: boolean };
+  | { kind: 'error'; message: string; reason: 'unknown' | 'personal' | 'other' }
+  | { kind: 'ready'; info: JoinInfo };
 
-/**
- * The consent screen: plain-language text, nothing ticked in advance, a copy to keep, and a
- * choice for each optional signal the study offers.
- */
+/** The consent screen of the study with this join code. */
 export function ConsentForm({ code }: { code: string }): ReactNode {
-  const router = useRouter();
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
-  const [agreed, setAgreed] = useState(false);
-  const [choices, setChoices] = useState<Partial<Record<'mouse' | 'face', boolean>>>({});
-  const [submitting, setSubmitting] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
   const [reloads, setReloads] = useState(0);
 
   useEffect(() => {
     const abort = new AbortController();
     api(`/join/${encodeURIComponent(code)}`, { schema: JoinInfoSchema, signal: abort.signal }).then(
       (info) => {
-        setLoad({ kind: 'ready', info, joinedBefore: loadParticipant(info.studyId) !== null });
-        setChoices(Object.fromEntries(info.signals.map((s) => [s, false])));
+        setLoad({ kind: 'ready', info });
       },
       (error: unknown) => {
         if (abort.signal.aborted) return;
-        const unknownCode = error instanceof ApiRequestError && error.status === 404;
-        setLoad({ kind: 'error', message: errorMessage(error), unknownCode });
+        const reason =
+          error instanceof ApiRequestError && error.status === 404
+            ? 'unknown'
+            : error instanceof ApiRequestError && error.code === 'personal_code_needed'
+              ? 'personal'
+              : 'other';
+        setLoad({ kind: 'error', message: errorMessage(error), reason });
       },
     );
     return () => {
@@ -60,11 +57,27 @@ export function ConsentForm({ code }: { code: string }): ReactNode {
 
   if (load.kind === 'loading') return <Loading>Loading the study…</Loading>;
   if (load.kind === 'error') {
+    if (load.reason === 'personal') {
+      return (
+        <StateCard
+          icon="key"
+          tone="accent"
+          title="This study uses personal codes"
+          actions={
+            <Link className="button primary" href="/join?with=personal">
+              Enter your personal code <Icon name="arrow-right" />
+            </Link>
+          }
+        >
+          <p>Everyone taking part got a personal code from the research team. Join with that.</p>
+        </StateCard>
+      );
+    }
     return (
       <StateCard
-        icon={load.unknownCode ? 'key' : 'alert'}
+        icon={load.reason === 'unknown' ? 'key' : 'alert'}
         tone="bad"
-        title={load.unknownCode ? 'No study with this code' : 'Something went wrong'}
+        title={load.reason === 'unknown' ? 'No study with this code' : 'Something went wrong'}
         actions={
           <Link className="button primary" href="/join">
             <Icon name="arrow-left" /> Enter another code
@@ -72,43 +85,94 @@ export function ConsentForm({ code }: { code: string }): ReactNode {
         }
       >
         <p role="alert">
-          {load.unknownCode
+          {load.reason === 'unknown'
             ? `No open study has the code ${code}. Check the code with your teacher; the study may also have closed.`
             : load.message}
         </p>
       </StateCard>
     );
   }
+  return (
+    <ConsentDecision
+      key={load.info.consent.version}
+      info={load.info}
+      eyebrow={`Study · code ${code}`}
+      request={{ joinCode: code }}
+      updated={reloads > 0}
+      onConsentChanged={() => {
+        setReloads((n) => n + 1);
+      }}
+    />
+  );
+}
 
-  const { info } = load;
+/**
+ * Deciding to take part: plain-language text, nothing ticked in advance, a copy to keep, and a
+ * choice for each optional signal the study offers. Joining with the study code then shows the
+ * personal code once; joining with a personal code goes straight on.
+ */
+export function ConsentDecision({
+  info,
+  eyebrow,
+  request,
+  updated = false,
+  onConsentChanged,
+}: {
+  info: JoinInfo;
+  eyebrow: string;
+  request: { joinCode: string } | { personalCode: string };
+  /** The text was loaded again because it changed while being read. */
+  updated?: boolean;
+  /** The text changed while it was being read: load it again. */
+  onConsentChanged: () => void;
+}): ReactNode {
+  const router = useRouter();
+  const [joinedBefore] = useState(() => loadParticipant(info.studyId) !== null);
+  const [agreed, setAgreed] = useState(false);
+  const [choices, setChoices] = useState<Partial<Record<'mouse' | 'face', boolean>>>(() =>
+    Object.fromEntries(info.signals.map((s) => [s, false])),
+  );
+  const [submitting, setSubmitting] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [newCode, setNewCode] = useState<string | null>(null);
 
   const join = async (): Promise<void> => {
     setSubmitting(true);
     setProblem(null);
     try {
-      const res = await api('/participants', {
-        method: 'POST',
-        body: { joinCode: code, consentVersion: info.consent.version, choices },
-        schema: JoinResponse,
-      });
+      const body: JoinRequest = { ...request, consentVersion: info.consent.version, choices };
+      const res = await api('/participants', { method: 'POST', body, schema: JoinResponse });
       saveParticipant({
         studyId: res.studyId,
         participantId: res.participantId,
         code: res.code,
         token: res.token,
+        personalCode: res.personalCode ?? ('personalCode' in request ? request.personalCode : null),
       });
-      router.push(`/study/${res.studyId}`);
+      if (res.personalCode) setNewCode(res.personalCode);
+      else router.push(`/study/${res.studyId}`);
     } catch (error) {
       setSubmitting(false);
       if (error instanceof ApiRequestError && error.code === 'consent_changed') {
-        setProblem('The consent text has just been updated. Please read it again before joining.');
-        setAgreed(false);
-        setReloads(reloads + 1);
+        onConsentChanged();
         return;
       }
       setProblem(errorMessage(error));
     }
   };
+
+  if (newCode) {
+    return (
+      <PersonalCodeCard
+        title={info.title}
+        personalCode={newCode}
+        sessions={info.sessions}
+        onContinue={() => {
+          router.push(`/study/${info.studyId}`);
+        }}
+      />
+    );
+  }
 
   const saveCopy = (): void => {
     downloadText(
@@ -121,11 +185,16 @@ export function ConsentForm({ code }: { code: string }): ReactNode {
   return (
     <>
       <header className="consent-head">
-        <p className="eyebrow">Study · code {code}</p>
+        <p className="eyebrow">{eyebrow}</p>
         <h1>{info.title}</h1>
         <p className="lead">Please read what taking part involves before you decide.</p>
       </header>
-      {load.joinedBefore && (
+      {updated && (
+        <Alert tone="warning" title="The consent text was updated">
+          It changed while you were reading. Please read it again before joining.
+        </Alert>
+      )}
+      {joinedBefore && (
         <Alert tone="info" title="Welcome back">
           You have already joined this study in this browser.{' '}
           <Link href={`/study/${info.studyId}`}>Continue where you left off</Link>.

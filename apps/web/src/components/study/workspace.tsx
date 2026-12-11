@@ -108,7 +108,11 @@ export function Workspace({ session, onFinish }: Props): ReactNode {
         <div className="study-id">
           <LogoMark size={30} />
           <div>
-            <span className="study-kicker">Tunnelma study</span>
+            <span className="study-kicker">
+              {start.scheduled.count > 1
+                ? `${start.scheduled.title} · session ${String(start.session.index)} of ${String(start.scheduled.count)}`
+                : 'Tunnelma study'}
+            </span>
             <span className="study-title">{start.study.title}</span>
           </div>
         </div>

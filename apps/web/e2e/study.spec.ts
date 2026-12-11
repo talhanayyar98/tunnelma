@@ -27,6 +27,12 @@ test('a student solves a task, and a researcher sees the session and exports it'
   await expect(page.getByRole('heading', { name: E2E.studyTitle })).toBeVisible();
   await page.getByLabel('I have read the text above and agree to take part.').check();
   await page.getByRole('button', { name: 'Join the study' }).click();
+
+  // The personal code is shown once, to come back with; then the progress page.
+  await expect(page.getByTestId('personal-code')).toHaveText(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+  await page.getByLabel('I have saved my code.').check();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Start the session' }).click();
   await expect(page.getByText('Task 1 of 7')).toBeVisible({ timeout: 60_000 });
   await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeEnabled({
     timeout: 90_000,

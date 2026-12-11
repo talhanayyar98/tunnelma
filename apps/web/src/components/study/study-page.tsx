@@ -1,5 +1,6 @@
 'use client';
 
+import { ProgressResponse } from '@tunnelma/shared';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -16,6 +17,7 @@ import {
   loggerOptions,
   releaseSession,
 } from '../../lib/study/session';
+import { nextSession, saveFinished } from '../../lib/study/finished';
 import { browserWorkStore } from '../../lib/study/work';
 import { useBeforeUnload } from '../../lib/use-before-unload';
 import { Alert } from '../ui/alert';
@@ -28,7 +30,8 @@ import { Workspace } from './workspace';
 type Phase =
   | { kind: 'loading' }
   | { kind: 'locked' }
-  | { kind: 'error'; message: string; rejoin: boolean }
+  /** rejoin: the token is unknown. back: the schedule says no (not open yet, or all done). */
+  | { kind: 'error'; message: string; rejoin: boolean; back: boolean }
   | { kind: 'ready'; session: ActiveSession }
   | {
       kind: 'finishing';
@@ -57,8 +60,9 @@ export default function StudyPage({ studyId }: { studyId: string }): ReactNode {
         if (!active) return;
         // The server does not know this participant (any more): joining again is the way back.
         const rejoin = error instanceof ApiRequestError && error.status === 401;
+        const back = error instanceof ApiRequestError && error.status === 409;
         if (rejoin) clearParticipant();
-        setPhase({ kind: 'error', message: errorMessage(error), rejoin });
+        setPhase({ kind: 'error', message: errorMessage(error), rejoin, back });
       },
     );
     return () => {
@@ -98,13 +102,25 @@ export default function StudyPage({ studyId }: { studyId: string }): ReactNode {
       setPhase({ kind: 'finishing', session, reason, problem: errorMessage(error) });
       return;
     }
+    // What the thank-you page tells them: the next session, and the code to come back with.
+    const progress = await api('/participants/me', {
+      token: session.participant.token,
+      schema: ProgressResponse,
+    }).catch(() => null);
+    saveFinished({
+      studyId,
+      participantCode: session.start.participantCode,
+      personalCode: session.participant.personalCode,
+      sessions: progress?.sessions.length ?? session.start.scheduled.count,
+      done:
+        progress?.sessions.filter((s) => s.state === 'done').length ?? session.start.session.index,
+      next: progress ? nextSession(progress) : null,
+    });
     browserWorkStore.clear(session.start.session.id);
     clearParticipant();
     forgetSession();
     disposeSharedRunner();
-    router.replace(
-      `/study/${studyId}/done?code=${encodeURIComponent(session.start.participantCode)}`,
-    );
+    router.replace(`/study/${studyId}/done`);
   };
 
   if (!participant) {
@@ -114,12 +130,19 @@ export default function StudyPage({ studyId }: { studyId: string }): ReactNode {
           icon="key"
           title="Join the study first"
           actions={
-            <Link className="button primary" href="/join">
-              Enter a study code <Icon name="arrow-right" />
-            </Link>
+            <>
+              <Link className="button primary" href="/join?with=personal">
+                I have a personal code <Icon name="arrow-right" />
+              </Link>
+              <Link className="button" href="/join">
+                Enter a study code
+              </Link>
+            </>
           }
         >
-          <p>This browser has not joined this study. Enter the study code from your teacher.</p>
+          <p>
+            This browser has not joined this study, or has forgotten you after your last session.
+          </p>
         </StateCard>
       </Frame>
     );
@@ -152,8 +175,12 @@ export default function StudyPage({ studyId }: { studyId: string }): ReactNode {
             title="The session could not start"
             actions={
               phase.rejoin ? (
-                <Link className="button primary" href="/join">
+                <Link className="button primary" href="/join?with=personal">
                   Join again
+                </Link>
+              ) : phase.back ? (
+                <Link className="button primary" href={`/study/${studyId}`}>
+                  <Icon name="arrow-left" /> Your sessions
                 </Link>
               ) : (
                 <button
