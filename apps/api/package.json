@@ -1,0 +1,30 @@
+{
+  "name": "@tunnelma/api",
+  "version": "0.0.0",
+  "private": true,
+  "description": "REST and WebSocket server: ingestion, studies, support engine, export.",
+  "license": "MIT",
+  "author": "Talha Bin Nayyar",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=../../.env src/index.ts",
+    "build": "node scripts/build.mjs",
+    "start": "node --env-file-if-exists=../../.env dist/index.cjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@tunnelma/shared": "workspace:*",
+    "express": "catalog:",
+    "mongodb": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/express": "catalog:",
+    "@types/node": "catalog:",
+    "esbuild": "catalog:",
+    "tsx": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}
