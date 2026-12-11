@@ -1,7 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
 
-// Locally the dev servers are started (or reused if already running). In CI the production
-// builds are started, so `pnpm build` must run first. Both need MongoDB on 127.0.0.1:27018:
+import { E2E } from './e2e/env';
+
+// The tests start their own servers on the e2e database and never reuse running ones, which
+// would be on the dev database: stop `pnpm dev` first. Locally the dev servers are started; in CI
+// the production builds, so `pnpm build` must run first. Both need MongoDB on 127.0.0.1:27018:
 // `docker compose up -d mongo`.
 const isCI = Boolean(process.env.CI);
 const mode = isCI ? 'start' : 'dev';
@@ -9,6 +12,7 @@ const env = { NEXT_TELEMETRY_DISABLED: '1' };
 
 export default defineConfig({
   testDir: './e2e',
+  globalSetup: './e2e/global-setup.ts',
   forbidOnly: isCI,
   retries: isCI ? 1 : 0,
   reporter: isCI ? [['list'], ['html', { open: 'never' }]] : 'list',
@@ -21,13 +25,13 @@ export default defineConfig({
     {
       command: `pnpm --filter @tunnelma/api ${mode}`,
       url: 'http://127.0.0.1:4000/api/health',
-      reuseExistingServer: !isCI,
-      env,
+      reuseExistingServer: false,
+      env: { ...env, MONGODB_URI: E2E.mongodbUri },
     },
     {
       command: `pnpm ${mode}`,
       url: 'http://127.0.0.1:3000',
-      reuseExistingServer: !isCI,
+      reuseExistingServer: false,
       env,
     },
   ],

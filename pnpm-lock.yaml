@@ -394,6 +394,9 @@ importers:
       fake-indexeddb:
         specifier: 'catalog:'
         version: 6.2.9
+      fflate:
+        specifier: 'catalog:'
+        version: 0.8.4
       typescript:
         specifier: 'catalog:'
         version: 6.0.3
