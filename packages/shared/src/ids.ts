@@ -5,9 +5,12 @@ import { z } from 'zod';
 export const Id = z.uuid({ version: 'v7' });
 export type Id = z.infer<typeof Id>;
 
-/** Makes a new UUIDv7. Unlike `crypto.randomUUID`, this also works on plain http. */
-export function newId(): Id {
-  return uuidv7();
+/**
+ * Makes a new UUIDv7. Unlike `crypto.randomUUID`, this also works on plain http. `at` (ms since
+ * the epoch) sets the time in the id; the seed script uses it for events in the past.
+ */
+export function newId(at?: number): Id {
+  return at === undefined ? uuidv7() : uuidv7({ msecs: at });
 }
 
 /** Lowercase words joined by hyphens, such as `py-loops`. Used for task and item ids. */
