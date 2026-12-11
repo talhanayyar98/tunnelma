@@ -4,7 +4,7 @@ An open research platform for studying emotions in collaborative programming.
 
 Students solve programming tasks, alone or in pairs, in a browser-based code editor. Tunnelma records coding activity, short emotion check-ins, collaboration and, in lab studies with consent, webcam and mouse features on one synchronized timeline. Researchers create studies, watch sessions and export clean, documented datasets.
 
-> **Status: Phase 1 (core research tool) is built and awaiting review.** Students join with a code, give consent, solve Python tasks in the browser and answer emotion check-ins; researchers manage studies, see each session on a timeline and download a documented export. See [docs/PROGRESS.md](docs/PROGRESS.md).
+> **Status: Phase 1 (core research tool) is built and awaiting review, with a refreshed interface.** Students join with a code, give consent, solve Python tasks in the browser and answer emotion check-ins; researchers manage studies, see each session on a timeline and download a documented export. See [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Principles
 

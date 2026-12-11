@@ -1,5 +1,41 @@
 # Progress
 
+## UI refresh (between Phase 1 and Phase 2)
+
+Status: built on branch `phase-1` on 2026-12-11; not pushed yet. Decisions in [ADR 0006](adr/0006-visual-design.md).
+
+### Done
+
+- **Theme:** light only, in the "Focus indigo" palette (primary `#4F46E5`, accent `#F59E0B`, text `#0F172A`, background `#FFF7ED`). The old stylesheet followed the system's dark mode. Styles are split into five files in `apps/web/src/styles/`; animations are CSS only and respect reduced motion.
+- **Brand:** the Tunnelma logo (a tunnel with a warm light) in every header and as the tab icon.
+- **Building blocks** (`apps/web/src/components/ui/`): icons, logo, header, dialogs and confirmation dialogs on `<dialog>`, toasts, alerts, a stepper, a copy button, spinners and centred message cards.
+- **Participants:**
+  - A home page with a hero, the principles and the connection status.
+  - A stepper (study code, consent, tasks, done) on the join, consent and thank-you pages.
+  - The task view: a header with the study, a stepper of the tasks (solved ones ticked), the save state, the participant code and Finish. The editor has a light theme in the same colours, and the test results come first in the output.
+  - Finishing asks in a dialog that shows the progress so far. Closing or reloading the tab while the session runs asks first.
+  - "What's being recorded" opens a dialog.
+  - The thank-you page has a short confetti burst and a button that copies the participant code.
+  - The check-in card is restyled. Its wording, answers, sliders and 700 ms guard are unchanged, and a thin bar shows the guard filling up.
+- **Researchers:**
+  - The header shows who is logged in. The account menu has the name, role, email and Log out, which asks first.
+  - The studies list has totals, status pills and an empty state.
+  - The new-study page picks the mode from two cards.
+  - The study editor is split into cards. It asks before a new join code, opening a study (which fixes its mode), closing a study and throwing away edits, and before closing the tab with unsaved edits. Saving shows a toast, and the join code and link can be copied.
+  - The sessions list and session view have breadcrumbs, status pills and progress bars, with the timeline and event table in cards.
+- **Tests:**
+  - 281 unit tests: web 108, with 4 new tests for avatar initials.
+  - 3 Playwright tests. The new one checks the account menu and that logging out can be cancelled and confirmed. The Phase 1 flow test now goes through the finish dialog.
+
+### Not done
+
+- No dark theme. The tokens make one possible later.
+
+### Known issues
+
+- In-app navigation away from unsaved study edits is not asked about; only closing or reloading the tab is.
+- While a dialog is open in the task view, a check-in card that appears cannot be answered until the dialog closes, and it expires as usual.
+
 ## Phase 1: Core research tool
 
 Status: built on branch `phase-1` on 2026-12-11 and awaiting review; not pushed yet. Plan approved on 2026-12-11 ([plans/phase-1.md](plans/phase-1.md)).
