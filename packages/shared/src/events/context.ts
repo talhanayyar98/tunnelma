@@ -12,6 +12,7 @@ export const PageState = z.enum([
   'freeze',
   'resume',
 ]);
+export type PageState = z.infer<typeof PageState>;
 
 export const PageStatePayload = z.object({
   state: PageState.describe(
