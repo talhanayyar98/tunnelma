@@ -10,7 +10,8 @@
     "dev": "tsx watch --env-file-if-exists=../../.env src/index.ts",
     "build": "node scripts/build.mjs",
     "start": "node --env-file-if-exists=../../.env dist/index.cjs",
-    "typecheck": "tsc -p tsconfig.json",
+    "create-researcher": "tsx --env-file-if-exists=../../.env scripts/create-researcher.ts",
+    "typecheck": "tsc -p tsconfig.json && tsc -p scripts/tsconfig.json",
     "test": "vitest run"
   },
   "dependencies": {
