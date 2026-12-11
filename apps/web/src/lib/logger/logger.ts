@@ -200,6 +200,8 @@ export class Logger {
     }, LAST_SEEN_INTERVAL_MS);
     if (!this.#live) return;
     this.#sync.start();
+    // A page load fires no visibility event, so record the state it starts in.
+    this.log('page.state', { state: document.visibilityState === 'hidden' ? 'hidden' : 'visible' });
     this.#stopWatching = watchPage({
       state: (state) => {
         this.log('page.state', { state });
