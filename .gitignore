@@ -1,0 +1,30 @@
+# Earlier projects: read-only reference, contains participant data and secrets
+reference/
+
+# Dependencies and build output
+node_modules/
+.next/
+dist/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Test output
+playwright-report/
+test-results/
+blob-report/
+
+# Environment (commit only .env.example)
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# OS and editors
+.DS_Store
+.idea/
+.vscode/
