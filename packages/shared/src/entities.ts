@@ -78,7 +78,7 @@ export const Condition = z.object({
   name: z.string().min(1).max(100).describe('Condition name.'),
   support: z.object({ type: SupportType }).describe('Support participants get in this condition.'),
   groupSize: z.number().int().min(1).max(10).describe('1 for solo work, 2 or more for groups.'),
-  createdAt: IsoDateTime,
+  createdAt: IsoDateTime.describe('When the condition was created.'),
   synthetic: z.boolean().describe('True for demo data made by the seed script.'),
 });
 export type Condition = z.infer<typeof Condition>;
@@ -110,8 +110,8 @@ export type ConsentChoices = z.infer<typeof ConsentChoices>;
 
 export const ConsentRecord = z.object({
   id: Id.describe('Consent record id.'),
-  studyId: Id,
-  participantId: Id,
+  studyId: Id.describe('Study the consent is for.'),
+  participantId: Id.describe('Participant who gave it.'),
   version: z.number().int().min(1).describe('Consent text version the participant saw.'),
   sha256: Sha256.describe('SHA-256 of the consent text the participant saw.'),
   choices: ConsentChoices,
@@ -152,8 +152,8 @@ export const SessionEndReason = z
 
 export const Session = z.object({
   id: Id.describe('Session id.'),
-  studyId: Id,
-  participantId: Id,
+  studyId: Id.describe('Study the session belongs to.'),
+  participantId: Id.describe('Participant of the session.'),
   conditionId: Id.describe('Condition the session ran under.'),
   groupId: Id.nullable().describe('Group id for group sessions; empty for solo sessions.'),
   index: z.number().int().min(1).describe('Session number for this participant: 1 for the first.'),

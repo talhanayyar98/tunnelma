@@ -19,7 +19,7 @@ export const CheckinShownPayload = z.object({
 const sam = z.number().int().min(1).max(9);
 
 export const CheckinResponsePayload = z.object({
-  checkinId: Id,
+  checkinId: Id.describe('Check-in this answers (see checkin.shown).'),
   outcome: z
     .enum(['answered', 'dismissed', 'expired'])
     .describe(

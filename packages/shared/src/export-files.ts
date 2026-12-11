@@ -1,0 +1,61 @@
+import type { z } from 'zod';
+
+import type { Cell, Column } from './dictionary/columns';
+import { columnsOf, rowOf } from './dictionary/columns';
+import { ConsentRecord, Condition, Participant, Session } from './entities';
+import type { EventType, StoredEvent } from './events';
+import { EVENT_SCHEMAS, StoredEnvelope } from './events';
+import { TaskSummary } from './tasks';
+
+/** The tables in every study export, besides the event files. */
+export const EXPORT_TABLES: { file: string; description: string; schema: z.ZodType }[] = [
+  { file: 'participants.csv', description: 'One row per participant.', schema: Participant },
+  { file: 'sessions.csv', description: 'One row per session.', schema: Session },
+  { file: 'conditions.csv', description: 'One row per condition of the study.', schema: Condition },
+  {
+    file: 'consents.csv',
+    description: 'One row per consent given, with the exact text version.',
+    schema: ConsentRecord,
+  },
+  {
+    file: 'tasks.csv',
+    description: 'One row per task version used in the study.',
+    schema: TaskSummary,
+  },
+];
+
+/** CSV file name of an event type, such as `events_code_run.csv`. */
+export function eventFileName(type: EventType): string {
+  return `events_${type.replaceAll('.', '_')}.csv`;
+}
+
+let envelopeCache: Column[] | undefined;
+const payloadCache = new Map<EventType, Column[]>();
+
+/** Columns every event file starts with (the event type is in the file name). */
+export function envelopeColumns(): Column[] {
+  envelopeCache ??= columnsOf(StoredEnvelope);
+  return envelopeCache;
+}
+
+/** Payload columns of one event type, after the envelope columns. */
+export function payloadColumns(type: EventType): Column[] {
+  let columns = payloadCache.get(type);
+  if (!columns) {
+    const schema = EVENT_SCHEMAS.find((s) => s.shape.type.value === type);
+    if (!schema) throw new Error(`Unknown event type: ${type}`);
+    columns = columnsOf(schema.shape.payload);
+    payloadCache.set(type, columns);
+  }
+  return columns;
+}
+
+/** All columns of an event file, in order. */
+export function eventColumns(type: EventType): Column[] {
+  return [...envelopeColumns(), ...payloadColumns(type)];
+}
+
+/** One CSV row of a stored event, matching `eventColumns(event.type)`. */
+export function eventRow(event: StoredEvent): Cell[] {
+  return [...rowOf(event, envelopeColumns()), ...rowOf(event.payload, payloadColumns(event.type))];
+}

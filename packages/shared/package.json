@@ -11,8 +11,10 @@
     "./testing": "./src/testing.ts"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "typecheck": "tsc -p tsconfig.json && tsc -p scripts/tsconfig.json",
+    "test": "vitest run",
+    "dictionary": "tsx scripts/data-dictionary.ts",
+    "dictionary:check": "tsx scripts/data-dictionary.ts --check"
   },
   "dependencies": {
     "uuid": "catalog:",

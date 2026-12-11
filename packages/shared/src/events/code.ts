@@ -59,7 +59,7 @@ export const CodeRunPayload = z.object({
 
 export const CodeErrorPayload = z.object({
   taskId: TaskId,
-  runId: Id,
+  runId: Id.describe('Run this belongs to (see code.run).'),
   errorType: z
     .string()
     .max(100)
@@ -75,7 +75,7 @@ export const CodeErrorPayload = z.object({
 
 export const TestResultPayload = z.object({
   taskId: TaskId,
-  runId: Id,
+  runId: Id.describe('Run this belongs to (see code.run).'),
   passed: z.number().int().min(0).describe('Tests passed.'),
   total: z.number().int().min(0).describe('Tests run.'),
   tests: z
