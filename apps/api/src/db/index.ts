@@ -87,6 +87,7 @@ export async function ensureIndexes(c: Collections): Promise<void> {
     c.sessions.createIndex({ studyId: 1, startedAt: -1 }),
     c.sessions.createIndex({ status: 1, lastSeenAt: 1 }),
     c.events.createIndex({ sessionId: 1, clientMono: 1 }),
+    c.events.createIndex({ studyId: 1, sessionId: 1, clientMono: 1 }),
     c.events.createIndex({ studyId: 1, type: 1, sessionId: 1, clientMono: 1 }),
   ]);
 }

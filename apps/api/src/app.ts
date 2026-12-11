@@ -10,6 +10,7 @@ import { errorHandler, notFound } from './errors';
 import { rejectCrossSite } from './middleware/auth';
 import { authRoutes } from './routes/auth';
 import { participantRoutes } from './routes/participants';
+import { researchRoutes } from './routes/research';
 import { studyRoutes } from './routes/studies';
 
 export interface AppDependencies {
@@ -62,6 +63,7 @@ export function createApp(deps: AppDependencies): Express {
   app.use('/api', authRoutes(ctx));
   app.use('/api', participantRoutes(ctx, deps.config.SESSION_TIMEOUT_MINUTES));
   app.use('/api', studyRoutes(ctx));
+  app.use('/api', researchRoutes(ctx));
 
   app.use(notFound);
   app.use(errorHandler);
