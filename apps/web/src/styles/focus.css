@@ -554,6 +554,40 @@ body:has(.theme-focus)::before {
   font-size: 0.85rem;
 }
 
+/* The tests students can read, under the description */
+.example-tests {
+  max-width: 44rem;
+  margin-top: 1.6rem;
+  padding-top: 1.3rem;
+  border-top: 1px solid var(--border);
+}
+
+.example-tests h2 {
+  margin: 0 0 0.2rem;
+  color: #f1f5f9;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.example-tests p {
+  margin: 0 0 0.75rem;
+  color: var(--subtle);
+  font-size: 0.875rem;
+}
+
+.example-tests pre {
+  margin: 0;
+  padding: 0.9rem 1.1rem;
+  overflow-x: auto;
+  border: 1px solid var(--ide-line);
+  border-radius: 12px;
+  background: var(--ide-bg);
+  box-shadow: inset 3px 0 0 #10b981;
+  color: #d4d4d4;
+  font-size: 0.85rem;
+  line-height: 1.55;
+}
+
 .brief .markdown table {
   width: 100%;
   margin: 0 0 1.1em;

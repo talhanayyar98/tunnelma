@@ -10,7 +10,6 @@ import { StudyController } from '../../lib/study/controller';
 import type { ActiveSession } from '../../lib/study/session';
 import { browserWorkStore } from '../../lib/study/work';
 import { CheckinCard } from '../checkin/checkin-card';
-import { Markdown } from '../markdown';
 import { Alert } from '../ui/alert';
 import { ConfirmDialog } from '../ui/dialog';
 import { Icon, PythonFileIcon } from '../ui/icons';
@@ -19,6 +18,7 @@ import { Loading, Spinner } from '../ui/spinner';
 import { CursorStore, IdeStatus } from './ide-status';
 import { RecordedPanel } from './recorded-panel';
 import { RunOutput } from './run-output';
+import { TaskBrief } from './task-brief';
 
 const CodeEditor = dynamic(() => import('../editor/code-editor'), {
   ssr: false,
@@ -40,12 +40,6 @@ const UPLOAD_TEXT: Record<Exclude<UploadState, 'ok'>, string> = {
   retrying: 'Offline: your work is kept in this browser and sent when the connection is back.',
   stopped: 'The server no longer accepts this session.',
 };
-
-/** Prompts usually start with the task title as a heading; the page shows the title already. */
-function promptBody(prompt: string, title: string): string {
-  const [first = '', ...rest] = prompt.split('\n');
-  return first.trim() === `# ${title}` ? rest.join('\n').trimStart() : prompt;
-}
 
 interface Props {
   session: ActiveSession;
@@ -184,23 +178,17 @@ export function Workspace({ session, onFinish }: Props): ReactNode {
       <div className="panes">
         <article className="brief" aria-labelledby="task-title">
           <div className="brief-scroll">
-            <header className="brief-head">
-              <div className="brief-meta">
-                <span className="task-count">
-                  Task {state.position + 1} of {tasks.length}
-                </span>
-                <span className="chip" data-difficulty={task.difficulty}>
-                  {task.difficulty}
-                </span>
-                {solved && (
+            <TaskBrief
+              task={task}
+              kicker={`Task ${String(state.position + 1)} of ${String(tasks.length)}`}
+              badges={
+                solved && (
                   <span className="chip solved-chip">
                     <Icon name="check" size={14} /> solved
                   </span>
-                )}
-              </div>
-              <h1 id="task-title">{task.title}</h1>
-            </header>
-            <Markdown>{promptBody(task.prompt, task.title)}</Markdown>
+                )
+              }
+            />
           </div>
           <footer className="brief-nav">
             <button

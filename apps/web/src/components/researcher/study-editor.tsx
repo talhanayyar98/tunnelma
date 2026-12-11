@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { api, ApiRequestError, errorMessage } from '../../lib/api';
+import { api, errorMessage, problemText } from '../../lib/api';
 import { useApi } from '../../lib/use-api';
 import { useBeforeUnload } from '../../lib/use-before-unload';
 import { Alert } from '../ui/alert';
@@ -51,14 +51,6 @@ function changes(before: Draft, after: Draft): StudyUpdate {
     }
   }
   return patch;
-}
-
-function problemText(error: unknown): string {
-  if (error instanceof ApiRequestError && Array.isArray(error.details)) {
-    const issues = error.details as { path?: unknown[]; message?: string }[];
-    return `${error.message} ${issues.map((i) => `${(i.path ?? []).join('.')}: ${i.message ?? ''}`).join('; ')}`;
-  }
-  return errorMessage(error);
 }
 
 /** Things that are hard to take back, and so are asked about first. */

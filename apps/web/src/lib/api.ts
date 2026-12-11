@@ -1,6 +1,6 @@
 /** Calls to the API through this server's same-origin /api proxy (ADR 0002). */
 import { ApiError } from '@tunnelma/shared';
-import type { z } from 'zod';
+import { z } from 'zod';
 
 /** An error answer from the API, or no answer at all (`status` 0). */
 export class ApiRequestError extends Error {
@@ -18,7 +18,7 @@ export class ApiRequestError extends Error {
 }
 
 export interface ApiOptions<S extends z.ZodType> {
-  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   /** A participant's token, sent as a Bearer token. Researchers use the login cookie instead. */
   token?: string;
@@ -82,4 +82,23 @@ export function errorMessage(error: unknown): string {
   if (error instanceof ApiRequestError) return error.message;
   if (error instanceof Error) return error.message;
   return 'Something went wrong.';
+}
+
+/** The details of a rejected request body: what is wrong in which field. */
+const Issues = z.object({
+  issues: z.array(z.object({ path: z.string(), message: z.string() })),
+});
+
+/** A message for people, from any error; for a rejected form, with what is wrong in each field. */
+export function problemText(error: unknown): string {
+  if (error instanceof ApiRequestError) {
+    const details = Issues.safeParse(error.details);
+    if (details.success && details.data.issues.length > 0) {
+      const issues = details.data.issues.map((i) =>
+        i.path ? `${i.path}: ${i.message}` : i.message,
+      );
+      return `${error.message} ${issues.join('; ')}`;
+    }
+  }
+  return errorMessage(error);
 }
