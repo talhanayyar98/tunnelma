@@ -15,6 +15,7 @@ function at<T extends EventType>(t: number, type: T, payload: PayloadOf<T>): Sto
     ...base,
     payload,
     serverTs: '2026-12-11T10:00:00.000Z',
+    source: 'client',
     synthetic: false,
   };
 }
@@ -93,6 +94,7 @@ describe('summarize', () => {
       const e = {
         ...sampleEvent(type, ids),
         serverTs: '2026-12-11T10:00:00.000Z',
+        source: 'client' as const,
         synthetic: false,
       };
       expect(summarize(e).length).toBeGreaterThan(0);

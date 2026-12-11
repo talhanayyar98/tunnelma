@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { Id, IsoDateTime } from '../ids';
 
 /** Version of the event schema. Bump the minor version when adding event types or fields. */
-export const SCHEMA_VERSION = '1.0.0';
+export const SCHEMA_VERSION = '1.1.0';
 
 /** Fields every event carries, as sent by the browser. */
 export const envelopeShape = {
@@ -24,6 +24,17 @@ export const envelopeShape = {
       'Time since the session started, from the browser’s monotonic clock. Not affected by changes to the device clock; continues across page reloads.',
     unit: 'ms',
   }),
+  pageLoadId: Id.optional().describe(
+    'Id of the page load that made the event. With seq it shows lost events. Empty for events made by the server and before schema 1.1.0.',
+  ),
+  seq: z
+    .number()
+    .int()
+    .min(1)
+    .optional()
+    .describe(
+      'Number of the event within its page load: 1, 2, 3, … A missing number is a lost event. Empty for events made by the server and before schema 1.1.0.',
+    ),
   clockOffsetMs: z.number().optional().meta({
     description:
       'Estimated server time minus device time. clientTs plus this gives server-aligned time. Empty before the first clock sync.',
@@ -34,5 +45,10 @@ export const envelopeShape = {
 /** Fields the server adds when it stores an event. */
 export const storedShape = {
   serverTs: IsoDateTime.describe('When the server received the event (ISO 8601, UTC).'),
+  source: z
+    .enum(['client', 'server'])
+    .describe(
+      "client: made in the participant's browser. server: made by the API (support.trigger); its clientTs and clientMono are the server's estimate of the participant's time.",
+    ),
   synthetic: z.boolean().describe('True for demo data made by the seed script.'),
 };

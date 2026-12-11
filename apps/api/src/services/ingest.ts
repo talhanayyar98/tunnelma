@@ -1,5 +1,10 @@
 import type { ClientEvent, EventBatchResponse, EventResult } from '@tunnelma/shared';
-import { ClientEvent as ClientEventSchema, isBiometricType, isEventType } from '@tunnelma/shared';
+import {
+  ClientEvent as ClientEventSchema,
+  isBiometricType,
+  isEventType,
+  isServerEventType,
+} from '@tunnelma/shared';
 import type { WriteError } from 'mongodb';
 import { MongoBulkWriteError } from 'mongodb';
 
@@ -50,6 +55,8 @@ export function judge(raw: unknown, sender: Sender): Verdict {
     }
   }
   if (!isEventType(type)) return reject('unknown_type', `Unknown event type: ${type || '(none)'}.`);
+  if (isServerEventType(type))
+    return reject('server_only', `Only the server makes ${type} events.`);
 
   const parsed = ClientEventSchema.safeParse(raw);
   if (!parsed.success) {

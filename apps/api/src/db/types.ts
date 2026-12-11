@@ -102,6 +102,8 @@ export interface SessionDoc {
 export type EventDoc = Omit<ClientEvent, 'eventId'> & {
   _id: string;
   serverTs: Date;
+  /** Missing on events stored before schema 1.1.0, which all came from browsers. */
+  source?: 'client' | 'server';
   synthetic: boolean;
 };
 

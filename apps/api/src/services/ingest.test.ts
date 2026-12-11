@@ -29,6 +29,11 @@ describe('judge', () => {
     expect(reason(judge(sampleEvent('code.run', ids), sender()))).toBe('accepted');
   });
 
+  it('refuses events only the server makes', () => {
+    expect(reason(judge(sampleEvent('support.trigger', ids), sender()))).toBe('server_only');
+    expect(reason(judge(sampleEvent('hint.shown', ids), sender()))).toBe('accepted');
+  });
+
   it('rejects non-objects, invalid events and unknown types', () => {
     expect(reason(judge('hello', sender()))).toBe('invalid');
     const bad = { ...sampleEvent('code.run', ids), clientMono: -5 };

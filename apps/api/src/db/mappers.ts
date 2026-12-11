@@ -114,12 +114,23 @@ export function toSession(doc: SessionDoc): Session {
 
 /** A stored event, with fields in the order of the data dictionary. */
 export function toEvent(doc: EventDoc): StoredEvent {
-  const { _id, serverTs, synthetic, ...rest } = doc;
-  return { eventId: _id, ...rest, serverTs: iso(serverTs), synthetic } as StoredEvent;
+  const { _id, serverTs, source, synthetic, ...rest } = doc;
+  return {
+    eventId: _id,
+    ...rest,
+    serverTs: iso(serverTs),
+    source: source ?? 'client',
+    synthetic,
+  } as StoredEvent;
 }
 
 /** An accepted event as it goes into MongoDB. */
-export function toEventDoc(event: ClientEvent, serverTs: Date, synthetic = false): EventDoc {
+export function toEventDoc(
+  event: ClientEvent,
+  serverTs: Date,
+  synthetic = false,
+  source: 'client' | 'server' = 'client',
+): EventDoc {
   const { eventId, ...rest } = event;
-  return { _id: eventId, ...rest, serverTs, synthetic };
+  return { _id: eventId, ...rest, serverTs, source, synthetic };
 }

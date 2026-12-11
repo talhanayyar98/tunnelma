@@ -7,6 +7,7 @@ import {
   eventFileName,
   EXPORT_TABLES,
   renderDataDictionary,
+  SCHEMA_VERSION,
   SessionListResponse,
   StartSessionResponse,
   StudyResponse,
@@ -166,7 +167,7 @@ describe('GET /api/studies/:id/export', () => {
     );
     expect(text('participants.csv')).toContain(',P001,');
     expect(text('tasks.csv')).toContain('py-loops');
-    expect(text('README.txt')).toContain('Event schema version: 1.0.0');
+    expect(text('README.txt')).toContain(`Event schema version: ${SCHEMA_VERSION}`);
   });
 
   it('is not available to viewers', async () => {

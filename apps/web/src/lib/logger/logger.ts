@@ -68,6 +68,9 @@ export class Logger {
   #closed = false;
   #stopWatching: () => void = () => undefined;
   #lastSeenTimer: ReturnType<typeof setInterval> | undefined;
+  /** This page load, and the number of the last event it logged: a gap shows a lost event. */
+  readonly #pageLoadId = newId();
+  #seq = 0;
 
   private constructor(options: LoggerOptions, queue: EventQueue, clock: SessionClock) {
     this.#id = options.identity;
@@ -136,6 +139,8 @@ export class Logger {
       type,
       clientTs: new Date(this.#clock.wallNow()).toISOString(),
       clientMono: this.#clock.now(),
+      pageLoadId: this.#pageLoadId,
+      seq: this.#seq + 1,
       ...(offset !== undefined && { clockOffsetMs: offset }),
       payload,
     };
@@ -149,6 +154,8 @@ export class Logger {
       console.error(`[logger] refused a ${type} event:\n${z.prettifyError(parsed.error)}`);
       return null;
     }
+    // Only events that will be sent take a number, so a gap really means a lost event.
+    this.#seq += 1;
     this.#unsaved.set(parsed.data.eventId, parsed.data);
     this.#scheduleWrite();
     return parsed.data.eventId;

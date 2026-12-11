@@ -171,7 +171,7 @@ The demo study becomes a 2-condition, 3-session study:
 | Type | Made by | Payload |
 | --- | --- | --- |
 | `support.trigger` | server | `triggerId`, `rule`, `reason` (plain language), `taskId`, `outcome`, `hintId?` |
-| `hint.shown` | browser | `hintId`, `triggerId`, `taskId`, `source` (`task \| template`), `hintIndex`, `text`, `why` |
+| `hint.shown` | browser | `hintId`, `triggerId`, `taskId`, `kind` (`task \| template`), `hintIndex`, `text`, `why` |
 | `hint.rated` | browser | `hintId`, `rating` (`helpful \| not_helpful`) |
 | `hint.closed` | browser | `hintId`, `reason` (`dismissed \| task_changed \| session_end`) |
 | `questionnaire.response` | browser | `questionnaireId`, `version`, `when`, `answers[]` (`itemId`, `value`), `durationMs` |

@@ -5,6 +5,9 @@ import { newId } from './ids';
 
 const RUN_ID = '01938f7e-8c1a-7b3e-9f2a-1c2d3e4f5a6b';
 const CHECKIN_ID = '01938f7e-8c1a-7b3e-9f2a-1c2d3e4f5a6c';
+const TRIGGER_ID = '01938f7e-8c1a-7b3e-9f2a-1c2d3e4f5a6d';
+const HINT_ID = '01938f7e-8c1a-7b3e-9f2a-1c2d3e4f5a6e';
+const QUESTIONNAIRE_ID = '01938f7e-8c1a-7b3e-9f2a-1c2d3e4f5a6f';
 
 /** One valid payload per event type. */
 export const SAMPLE_PAYLOADS: { [T in EventType]: PayloadOf<T> } = {
@@ -69,6 +72,36 @@ export const SAMPLE_PAYLOADS: { [T in EventType]: PayloadOf<T> } = {
       { offsetMs: 40.2, rttMs: 12 },
     ],
     estimateMs: 40.2,
+  },
+  'support.trigger': {
+    triggerId: TRIGGER_ID,
+    rule: 'failed_runs',
+    reason: '3 failed runs in 2 min',
+    taskId: 'py-variables',
+    outcome: 'delivered',
+    hintId: HINT_ID,
+  },
+  'hint.shown': {
+    hintId: HINT_ID,
+    triggerId: TRIGGER_ID,
+    taskId: 'py-variables',
+    kind: 'task',
+    hintIndex: 1,
+    text: 'Which two variables give the minutes in a day?',
+    why: '3 failed runs in 2 min',
+  },
+  'hint.rated': { hintId: HINT_ID, rating: 'helpful' },
+  'hint.closed': { hintId: HINT_ID, reason: 'dismissed' },
+  'questionnaire.response': {
+    questionnaireId: QUESTIONNAIRE_ID,
+    version: 1,
+    when: 'post',
+    answers: [
+      { itemId: 'mental', value: 55 },
+      { itemId: 'comment', text: 'Fun.' },
+      { itemId: 'device', choices: ['laptop'] },
+    ],
+    durationMs: 41_000,
   },
 };
 

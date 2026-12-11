@@ -133,7 +133,14 @@ export const EventResult = z.object({
   eventId: z.string().optional(),
   status: z.enum(['accepted', 'duplicate', 'rejected']),
   reason: z
-    .enum(['invalid', 'unknown_type', 'wrong_session', 'biometric_not_allowed', 'no_consent'])
+    .enum([
+      'invalid',
+      'unknown_type',
+      'server_only',
+      'wrong_session',
+      'biometric_not_allowed',
+      'no_consent',
+    ])
     .optional(),
   details: z.string().optional(),
 });

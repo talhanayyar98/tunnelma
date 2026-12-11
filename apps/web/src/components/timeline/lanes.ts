@@ -136,5 +136,15 @@ export function summarize(e: StoredEvent): string {
       return e.payload.state;
     case 'clock.sync':
       return `offset ${e.payload.estimateMs.toFixed(1)} ms from ${String(e.payload.readings.length)} readings`;
+    case 'support.trigger':
+      return `${e.payload.rule.replaceAll('_', ' ')}: ${e.payload.outcome.replaceAll('_', ' ')} (${e.payload.reason})`;
+    case 'hint.shown':
+      return `${e.payload.kind} hint ${String(e.payload.hintIndex)}: ${e.payload.text}`;
+    case 'hint.rated':
+      return e.payload.rating.replace('_', ' ');
+    case 'hint.closed':
+      return e.payload.reason.replace('_', ' ');
+    case 'questionnaire.response':
+      return `${e.payload.when}-session questionnaire, ${String(e.payload.answers.length)} answers`;
   }
 }

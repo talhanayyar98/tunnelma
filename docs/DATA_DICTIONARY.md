@@ -2,7 +2,7 @@
 
 <!-- Generated from the Zod schemas in packages/shared by `pnpm dictionary`. Do not edit by hand. -->
 
-Event schema version: **1.0.0**. Every study export contains a copy of this file.
+Event schema version: **1.1.0**. Every study export contains a copy of this file.
 
 ## Conventions
 
@@ -43,8 +43,11 @@ The first columns of every event file.
 | `groupId` | id |  | no | Group id in group sessions; empty for solo sessions. |
 | `clientTs` | datetime |  | yes | Wall-clock time on the participant's device when the event happened (ISO 8601, UTC). |
 | `clientMono` | number | ms | yes | Time since the session started, from the browser’s monotonic clock. Not affected by changes to the device clock; continues across page reloads. |
+| `pageLoadId` | id |  | no | Id of the page load that made the event. With seq it shows lost events. Empty for events made by the server and before schema 1.1.0. |
+| `seq` | integer |  | no | Number of the event within its page load: 1, 2, 3, … A missing number is a lost event. Empty for events made by the server and before schema 1.1.0. |
 | `clockOffsetMs` | number | ms | no | Estimated server time minus device time. clientTs plus this gives server-aligned time. Empty before the first clock sync. |
 | `serverTs` | datetime |  | yes | When the server received the event (ISO 8601, UTC). |
+| `source` | text |  | yes | client: made in the participant's browser. server: made by the API (support.trigger); its clientTs and clientMono are the server's estimate of the participant's time. Values: `client`, `server`. |
 | `synthetic` | boolean |  | yes | True for demo data made by the seed script. |
 
 ## Event types
@@ -220,6 +223,72 @@ Each element of `readings`:
 | --- | --- | --- | --- | --- |
 | `offsetMs` | number | ms | yes | Server time minus device time in one reading. |
 | `rttMs` | number | ms | yes | Round-trip time of that reading. |
+
+### `support.trigger`
+
+A support rule fired, and what followed. Made by the server, in every condition. File: `events_support_trigger.csv`.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `triggerId` | id |  | yes | Id of this trigger; links it to the hint it led to. |
+| `rule` | text |  | yes | failed_runs: several failed runs in a short time. idle_after_error: no editing for a while after a failed run. checkin_answer: a check-in answered with one of the chosen options. Values: `failed_runs`, `idle_after_error`, `checkin_answer`. |
+| `reason` | text |  | yes | Plain-language reason, such as "3 failed runs in 2 min". |
+| `taskId` | text |  | yes | Task on screen when the rule fired. |
+| `outcome` | text |  | yes | delivered: a hint was given. logged_only: the condition gives no support. cooldown: too soon after the last hint. too_early: the task had only just opened. task_limit: the most hints for this task were given. no_hint_left: no scripted hint was left to give. Values: `delivered`, `logged_only`, `cooldown`, `too_early`, `task_limit`, `no_hint_left`. |
+| `hintId` | id |  | no | Hint given (see hint.shown); empty unless delivered. |
+
+### `hint.shown`
+
+A hint appeared, with its "Why am I seeing this?" line. File: `events_hint_shown.csv`.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `hintId` | id |  | yes | Id of the hint; links it to its rating and closing. |
+| `triggerId` | id |  | yes | Trigger that led to it (see support.trigger). |
+| `taskId` | text |  | yes | Task id, such as py-loops. |
+| `kind` | text |  | yes | task: one of the task's scripted hints. template: a general hint of the condition. Values: `task`, `template`. |
+| `hintIndex` | integer |  | yes | Position of the hint in its list, from 1. |
+| `text` | text |  | yes | Hint text as shown. |
+| `why` | text |  | yes | The "Why am I seeing this?" line as shown. |
+
+### `hint.rated`
+
+The participant rated a hint. File: `events_hint_rated.csv`.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `hintId` | id |  | yes | Hint rated (see hint.shown). |
+| `rating` | text |  | yes | The participant’s rating. Values: `helpful`, `not_helpful`. |
+
+### `hint.closed`
+
+A hint card closed. File: `events_hint_closed.csv`.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `hintId` | id |  | yes | Hint closed (see hint.shown). |
+| `reason` | text |  | yes | dismissed: the participant closed it. task_changed: they moved to another task. session_end: the session ended. Values: `dismissed`, `task_changed`, `session_end`. |
+
+### `questionnaire.response`
+
+The participant sent a questionnaire. File: `events_questionnaire_response.csv`.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `questionnaireId` | id |  | yes | Questionnaire answered. |
+| `version` | integer |  | yes | Questionnaire version shown. |
+| `when` | text |  | yes | pre: before a session. post: after a session. end: once, after the last session of the study. Values: `pre`, `post`, `end`. |
+| `answers` | list (JSON) |  | yes | One element per answered item; skipped items are left out. |
+| `durationMs` | number | ms | yes | Time from showing the questionnaire to sending it. |
+
+Each element of `answers`:
+
+| Field | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `itemId` | text |  | yes | Item answered. |
+| `value` | number |  | no | Scale answer; empty for other item types. |
+| `text` | text |  | no | Free-text answer; empty for other item types. |
+| `choices` | list of text (JSON) |  | no | Chosen option ids; empty for other item types. |
 
 ## Tables
 
