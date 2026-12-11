@@ -28,6 +28,11 @@ export default defineConfig([
     languageOptions: { globals: globals.node },
   },
   {
+    // Served as is to the browser as a module worker.
+    files: ['apps/web/public/runner/**/*.mjs'],
+    languageOptions: { globals: globals.worker },
+  },
+  {
     files: ['**/*.{ts,tsx}'],
     extends: [tseslint.configs.strictTypeChecked, tseslint.configs.stylisticTypeChecked],
     languageOptions: {

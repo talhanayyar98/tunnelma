@@ -1,17 +1,16 @@
 import { RUN_TIME_LIMIT_MS } from '@tunnelma/shared';
+import { HARNESS_SOURCE, HarnessResult } from '@tunnelma/tasks/harness';
 
-import type { CodeRunner, RunResult, WorkerMessage } from './types';
+import type { CodeRunner, RunResult, ToWorker, WorkerMessage } from './types';
 
 interface Pending {
   id: number;
   settle: (message: WorkerMessage) => void;
 }
 
+/** The worker is served unbundled from public/: Pyodide needs a module worker. */
 function createWorker(): Worker {
-  return new Worker(new URL('./pyodide.worker.ts', import.meta.url), {
-    type: 'module',
-    name: 'python',
-  });
+  return new Worker('/runner/python-worker.mjs', { type: 'module', name: 'python' });
 }
 
 /**
@@ -53,6 +52,7 @@ export class PyodideRunner implements CodeRunner {
   #boot(): void {
     const worker = this.#create();
     this.#worker = worker;
+    this.#post({ type: 'init', harness: HARNESS_SOURCE });
     this.#ready = new Promise((resolve, reject) => {
       worker.addEventListener('message', (event: MessageEvent<WorkerMessage>) => {
         const message = event.data;
@@ -98,9 +98,10 @@ export class PyodideRunner implements CodeRunner {
         settle: (message) => {
           clearTimeout(timer);
           this.#pending = null;
-          if (message.type === 'result') {
-            const { result, durationMs } = message;
-            resolve({ ...result, durationMs: Math.round(durationMs * 1000) / 1000 });
+          const result = message.type === 'result' ? parseResult(message.json) : null;
+          if (message.type === 'result' && result) {
+            const durationMs = Math.round(message.durationMs * 1000) / 1000;
+            resolve({ ...result, durationMs });
           } else {
             const text =
               message.type === 'error' || message.type === 'failed' ? message.message : '';
@@ -115,7 +116,20 @@ export class PyodideRunner implements CodeRunner {
           }
         },
       };
-      this.#worker.postMessage({ id, code, tests });
+      this.#post({ type: 'run', id, code, tests });
     });
+  }
+
+  #post(message: ToWorker): void {
+    this.#worker.postMessage(message);
+  }
+}
+
+function parseResult(json: string): HarnessResult | null {
+  try {
+    const parsed = HarnessResult.safeParse(JSON.parse(json));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
   }
 }

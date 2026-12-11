@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { PyodideRunner } from './pyodide-runner';
-import type { RunRequest, WorkerMessage } from './types';
+import type { ToWorker, WorkerMessage } from './types';
+
+type RunRequest = Extract<ToWorker, { type: 'run' }>;
 
 afterEach(() => {
   vi.useRealTimers();
@@ -21,7 +23,8 @@ class FakeWorker extends EventTarget {
     });
   }
 
-  postMessage(request: RunRequest): void {
+  postMessage(request: ToWorker): void {
+    if (request.type !== 'run') return;
     this.received.push(request);
     const answer = this.respond(request);
     if (answer)
@@ -51,13 +54,13 @@ const passing = (request: RunRequest): WorkerMessage => ({
   type: 'result',
   id: request.id,
   durationMs: 3.14159,
-  result: {
+  json: JSON.stringify({
     status: 'ok',
     stdout: 'ok\n',
     stderr: '',
     error: null,
     tests: [{ name: 'test_a', passed: true }],
-  },
+  }),
 });
 
 describe('PyodideRunner', () => {
@@ -87,6 +90,37 @@ describe('PyodideRunner', () => {
     const next = r.run('print()', '');
     await vi.advanceTimersByTimeAsync(0);
     expect((await next).status).toBe('ok');
+    r.dispose();
+  });
+
+  it('sends the harness before the first run', async () => {
+    const messages: ToWorker[] = [];
+    const r = new PyodideRunner({
+      createWorker: () => {
+        const worker = new FakeWorker(passing);
+        const post = worker.postMessage.bind(worker);
+        worker.postMessage = (message: ToWorker) => {
+          messages.push(message);
+          post(message);
+        };
+        return worker as unknown as Worker;
+      },
+    });
+    await r.run('x', 't');
+    expect(messages.map((m) => m.type)).toEqual(['init', 'run']);
+    const [init] = messages;
+    expect(init?.type === 'init' && init.harness).toContain('def _tunnelma_run');
+    r.dispose();
+  });
+
+  it('refuses a result that does not match the harness format', async () => {
+    const r = runner((request) => ({
+      type: 'result',
+      id: request.id,
+      durationMs: 1,
+      json: '{"status":"maybe"}',
+    }));
+    expect((await r.run('x', '')).status).toBe('error');
     r.dispose();
   });
 

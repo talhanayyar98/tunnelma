@@ -19,15 +19,13 @@ export interface CodeRunner {
   dispose(): void;
 }
 
-/** Messages between the page and the runner's worker. */
-export interface RunRequest {
-  id: number;
-  code: string;
-  tests: string;
-}
+/** Messages to the runner's worker (public/runner/python-worker.mjs). */
+export type ToWorker =
+  { type: 'init'; harness: string } | { type: 'run'; id: number; code: string; tests: string };
 
+/** Messages from the worker. `json` is the harness's answer, checked by the page. */
 export type WorkerMessage =
   | { type: 'ready' }
   | { type: 'failed'; message: string }
-  | { type: 'result'; id: number; durationMs: number; result: HarnessResult }
+  | { type: 'result'; id: number; durationMs: number; json: string }
   | { type: 'error'; id: number; message: string };
