@@ -10,6 +10,7 @@ import type { ReactNode } from 'react';
 import { api, ApiRequestError, errorMessage } from '../../lib/api';
 import { readableDateTime } from '../../lib/dates';
 import { clearParticipant, loadParticipant } from '../../lib/participant';
+import { QuestionnaireRunner } from '../questionnaire/questionnaire-runner';
 import { Alert } from '../ui/alert';
 import { CopyButton } from '../ui/copy-button';
 import { Icon } from '../ui/icons';
@@ -37,6 +38,8 @@ export default function ProgressPage({ studyId }: { studyId: string }): ReactNod
   const router = useRouter();
   const [participant] = useState(() => loadParticipant(studyId));
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
+  // Counts reloads: after the questionnaires, the progress is loaded again.
+  const [loads, setLoads] = useState(0);
 
   useEffect(() => {
     if (!participant) return;
@@ -60,7 +63,7 @@ export default function ProgressPage({ studyId }: { studyId: string }): ReactNod
     return () => {
       abort.abort();
     };
-  }, [participant]);
+  }, [participant, loads]);
 
   if (!participant) return <NotJoined />;
   if (load.kind === 'loading') {
@@ -98,7 +101,27 @@ export default function ProgressPage({ studyId }: { studyId: string }): ReactNod
   }
 
   const { progress } = load;
-  const { sessions } = progress;
+  const { sessions, pending } = progress;
+  if (pending) {
+    return (
+      <PublicPage size="narrow">
+        <QuestionnaireRunner
+          forms={pending.questionnaires}
+          sessionId={pending.sessionId}
+          token={participant.token}
+          context={
+            sessions.length > 1
+              ? `After session ${String(pending.sessionIndex)}`
+              : 'After the session'
+          }
+          onDone={() => {
+            setLoad({ kind: 'loading' });
+            setLoads((n) => n + 1);
+          }}
+        />
+      </PublicPage>
+    );
+  }
   const next = sessions.find((s) => s.state !== 'done' && s.state !== 'later');
   const closed = progress.study.status !== 'active';
   const many = sessions.length > 1;
