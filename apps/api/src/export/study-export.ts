@@ -1,6 +1,6 @@
 import type { Writable } from 'node:stream';
 
-import type { TaskSummary } from '@tunnelma/shared';
+import type { TaskVersionRow } from '@tunnelma/shared';
 import {
   columnsOf,
   EVENT_TYPES,
@@ -12,10 +12,12 @@ import {
   rowOf,
   SCHEMA_VERSION,
 } from '@tunnelma/shared';
+import { taskToYaml } from '@tunnelma/tasks';
 
 import type { AppContext } from '../context';
-import type { ResearcherDoc, StudyDoc } from '../db';
+import type { ResearcherDoc, StudyDoc, TaskVersionDoc } from '../db';
 import { toCondition, toConsent, toEvent, toParticipant, toSession, toStudy } from '../db/mappers';
+import { latestVersions, versionsByKey } from '../services/tasks';
 import { csvLine } from './csv';
 import { ZipStream } from './zip';
 
@@ -48,6 +50,7 @@ export async function writeStudyExport(
     ctx.c.consents.find({ studyId }).sort({ givenAt: 1 }).toArray(),
     ctx.c.sessions.find({ studyId }).sort({ startedAt: 1 }).toArray(),
   ]);
+  const taskVersions = await taskVersionsOf(ctx, study, sessions);
   const zip = new ZipStream(out);
 
   const readme = [
@@ -73,7 +76,7 @@ export async function writeStudyExport(
     'sessions.csv': sessions.map(toSession),
     'conditions.csv': conditions.map(toCondition),
     'consents.csv': consents.map(toConsent),
-    'tasks.csv': taskRows(ctx, study, sessions),
+    'task_versions.csv': taskVersions.map(taskVersionRow),
   };
   for (const table of EXPORT_TABLES) {
     const columns = columnsOf(table.schema);
@@ -84,6 +87,10 @@ export async function writeStudyExport(
     ]);
   }
 
+  for (const doc of taskVersions) {
+    await zip.addFile(`tasks/${doc.taskId}@${doc.version}.yaml`, [taskYaml(doc)]);
+  }
+
   await zip.addFile('events.jsonl', jsonLines(ctx, studyId));
   for (const type of EVENT_TYPES) {
     const header = csvLine(eventColumns(type).map((c) => c.name));
@@ -92,25 +99,41 @@ export async function writeStudyExport(
   await zip.finish();
 }
 
-/** Every task version a session used, plus the study's current tasks. */
-function taskRows(
+/** Every task version a session used, plus the current version of each of the study's tasks. */
+async function taskVersionsOf(
   ctx: AppContext,
   study: StudyDoc,
   sessions: { tasks: { id: string; version: string }[] }[],
-): TaskSummary[] {
-  const seen = new Map<string, TaskSummary>();
-  const add = (id: string, version: string) => {
-    const task = ctx.tasks.get(id);
-    if (!task || seen.has(`${id}@${version}`)) return;
-    const { title, language, difficulty, tags } = task;
-    seen.set(`${id}@${version}`, { id, version, revision: 1, title, language, difficulty, tags });
+): Promise<TaskVersionDoc[]> {
+  const latest = await latestVersions(ctx.c, study.taskIds);
+  const refs = [...sessions.flatMap((s) => s.tasks), ...latest.values()].map((t) => ({
+    id: 'taskId' in t ? t.taskId : t.id,
+    version: t.version,
+  }));
+  const docs = await versionsByKey(ctx.c, refs);
+  return [...docs.values()].sort(
+    (a, b) => a.taskId.localeCompare(b.taskId) || a.revision - b.revision,
+  );
+}
+
+function taskVersionRow(doc: TaskVersionDoc): TaskVersionRow {
+  return {
+    id: doc.taskId,
+    version: doc.version,
+    revision: doc.revision,
+    title: doc.title,
+    language: doc.language,
+    difficulty: doc.difficulty,
+    tags: doc.tags,
+    hints: doc.hints.length,
+    createdAt: doc.createdAt.toISOString(),
   };
-  for (const session of sessions) for (const t of session.tasks) add(t.id, t.version);
-  for (const id of study.taskIds) {
-    const task = ctx.tasks.get(id);
-    if (task) add(id, task.version);
-  }
-  return [...seen.values()];
+}
+
+/** The exact task a session saw, as a task file, without the reference solution. */
+function taskYaml(doc: TaskVersionDoc): string {
+  const { _id, taskId, version: _v, revision: _r, createdBy: _b, createdAt: _a, ...content } = doc;
+  return taskToYaml({ id: taskId, ...content, solution: '' });
 }
 
 async function* jsonLines(ctx: AppContext, studyId: string): AsyncIterable<string> {

@@ -1,5 +1,4 @@
 import type { HealthResponse, TimeResponse } from '@tunnelma/shared';
-import type { TaskSource } from '@tunnelma/tasks';
 import express from 'express';
 import type { Express } from 'express';
 import type { z } from 'zod';
@@ -7,6 +6,7 @@ import type { z } from 'zod';
 import type { AppConfig, AppContext } from './context';
 import type { Database } from './db';
 import { errorHandler, notFound } from './errors';
+import { HttpError } from './http';
 import { rejectCrossSite } from './middleware/auth';
 import { authRoutes } from './routes/auth';
 import { participantRoutes } from './routes/participants';
@@ -15,10 +15,11 @@ import { studyRoutes } from './routes/studies';
 
 export interface AppDependencies {
   database: Database;
-  tasks: TaskSource[];
   config: AppConfig & { SESSION_TIMEOUT_MINUTES: number };
   /** Clock, replaceable in tests. */
   now?: () => Date;
+  /** False while the database is being brought up to date; requests then get 503. */
+  ready?: () => boolean;
 }
 
 /** Builds the Express app. Dependencies are passed in so tests can replace them. */
@@ -26,7 +27,6 @@ export function createApp(deps: AppDependencies): Express {
   const ctx: AppContext = {
     database: deps.database,
     c: deps.database.collections,
-    tasks: new Map(deps.tasks.map((task) => [task.id, task])),
     config: deps.config,
     now: deps.now ?? (() => new Date()),
   };
@@ -58,6 +58,15 @@ export function createApp(deps: AppDependencies): Express {
       serverTime: performance.timeOrigin + performance.now(),
     };
     res.json(body);
+  });
+
+  // Everything else waits until migrations have run, so no request sees half-migrated data.
+  const ready = deps.ready ?? (() => true);
+  app.use('/api', (_req, _res, next) => {
+    if (!ready()) {
+      throw new HttpError(503, 'starting', 'Tunnelma is starting. Try again in a moment.');
+    }
+    next();
   });
 
   app.use('/api', authRoutes(ctx));

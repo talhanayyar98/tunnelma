@@ -18,7 +18,8 @@ import { loadPyodide } from 'pyodide';
 import { z } from 'zod';
 
 import { loadConfig } from '../../src/config';
-import { createDatabase, ensureIndexes } from '../../src/db';
+import { createDatabase } from '../../src/db';
+import { prepareDatabase } from '../../src/db/migrations';
 import { generatePassword } from '../../src/services/passwords';
 import { createResearcher } from '../../src/services/researchers';
 import { DEMO_JOIN_CODE, buildDemo, insertDemo, removeSynthetic } from './demo';
@@ -39,8 +40,10 @@ if (!email.success) {
 const config = loadConfig();
 const database = createDatabase(config.MONGODB_URI);
 const c = database.collections;
+// The demo's sessions use the bundled tasks, which the first migration puts in the database.
+const bundledTasks = loadTasks(config.TASKS_DIR);
 try {
-  await ensureIndexes(c);
+  await prepareDatabase(c, bundledTasks);
 
   if (values.reset || values.remove) {
     const removed = await removeSynthetic(c);
@@ -77,7 +80,7 @@ try {
     console.log('Loading Python…');
     const python = await loadPyodide();
     installHarness(python);
-    const tasks = new Map(loadTasks(config.TASKS_DIR).map((task) => [task.id, task]));
+    const tasks = new Map(bundledTasks.map((task) => [task.id, task]));
     const demo = buildDemo({
       researcherId: admin._id,
       tasks,

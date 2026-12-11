@@ -2,11 +2,11 @@ import { createHash, randomInt } from 'node:crypto';
 
 import type { StudyCreate, StudyUpdate } from '@tunnelma/shared';
 import { DEFAULT_CHECKIN_CONFIG, JOIN_CODE_ALPHABET, newId } from '@tunnelma/shared';
-import { MongoServerError } from 'mongodb';
 import type { z } from 'zod';
 
 import type { AppContext } from '../context';
 import type { ConditionDoc, ResearcherDoc, StudyDoc } from '../db';
+import { isDuplicateKey } from '../db';
 import { HttpError } from '../http';
 
 export function generateJoinCode(): string {
@@ -18,10 +18,6 @@ export function generateJoinCode(): string {
 
 export function sha256(text: string): string {
   return createHash('sha256').update(text, 'utf8').digest('hex');
-}
-
-export function isDuplicateKey(error: unknown): boolean {
-  return error instanceof MongoServerError && error.code === 11000;
 }
 
 /** Retries `insert` with a new join code while the code is already taken. */
@@ -36,8 +32,13 @@ async function withUniqueJoinCode<T>(insert: (code: string) => Promise<T>): Prom
   throw new Error('Could not find a free join code.');
 }
 
-function checkTasks(ctx: AppContext, taskIds: string[]): void {
-  const unknown = taskIds.filter((id) => !ctx.tasks.has(id));
+/** Tasks must exist, appear once, and be active unless the study already had them. */
+async function checkTasks(ctx: AppContext, taskIds: string[], had: string[] = []): Promise<void> {
+  const heads = await ctx.c.tasks.find({ _id: { $in: taskIds } }).toArray();
+  const usable = new Set(
+    heads.filter((h) => h.status === 'active' || had.includes(h._id)).map((h) => h._id),
+  );
+  const unknown = taskIds.filter((id) => !usable.has(id));
   if (unknown.length > 0) {
     throw new HttpError(400, 'unknown_task', `Unknown task: ${unknown.join(', ')}.`);
   }
@@ -59,7 +60,7 @@ export async function createStudy(
   input: z.output<typeof StudyCreate>,
   options: { synthetic?: boolean } = {},
 ): Promise<StudyDoc> {
-  checkTasks(ctx, input.taskIds);
+  await checkTasks(ctx, input.taskIds);
   const now = ctx.now();
   const synthetic = options.synthetic ?? false;
   const base: Omit<StudyDoc, 'joinCode'> = {
@@ -111,7 +112,7 @@ export async function updateStudy(
   if (patch.mode !== undefined && patch.mode !== study.mode && study.status !== 'draft') {
     throw new HttpError(409, 'mode_locked', 'The mode can only change while the study is a draft.');
   }
-  if (patch.taskIds) checkTasks(ctx, patch.taskIds);
+  if (patch.taskIds) await checkTasks(ctx, patch.taskIds, study.taskIds);
 
   const now = ctx.now();
   const { consentText, ...fields } = patch;

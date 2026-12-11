@@ -1,4 +1,6 @@
 import type {
+  AuditAction,
+  AuditTargetKind,
   CheckinConfig,
   ClientEvent,
   ConsentChoices,
@@ -7,6 +9,7 @@ import type {
   Signals,
   StudyMode,
   StudyStatus,
+  TaskContent,
 } from '@tunnelma/shared';
 
 /** MongoDB documents. Ids are UUIDv7 strings in `_id`; times are Dates (event clientTs stays a string). */
@@ -110,4 +113,60 @@ export type EventDoc = Omit<ClientEvent, 'eventId'> & {
 export interface CounterDoc {
   _id: string;
   seq: number;
+}
+
+/** A task: which version is current, and what only researchers see. */
+export interface TaskDoc {
+  /** The task id, such as py-loops. */
+  _id: string;
+  latestVersion: string;
+  /** Number of versions saved so far; the next one gets this plus one. */
+  revisions: number;
+  status: 'active' | 'archived';
+  source: 'bundled' | 'dashboard' | 'import';
+  /** Reference solution. Never sent to students. */
+  solution: string;
+  testedVersion: string | null;
+  createdBy: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** One saved version of a task. Never changed after it is inserted. */
+export interface TaskVersionDoc extends Omit<TaskContent, 'id'> {
+  /** `<taskId>@<version>`. */
+  _id: string;
+  taskId: string;
+  version: string;
+  revision: number;
+  createdBy: string | null;
+  createdAt: Date;
+}
+
+export interface TaskSetDoc {
+  _id: string;
+  title: string;
+  description: string;
+  taskIds: string[];
+  createdBy: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+  archivedAt: Date | null;
+}
+
+/** A data migration that has run. */
+export interface MigrationDoc {
+  _id: string;
+  appliedAt: Date;
+}
+
+export interface AuditDoc {
+  _id: string;
+  at: Date;
+  /** Researcher who acted; null when the system did. */
+  actorId: string | null;
+  action: AuditAction;
+  studyId: string | null;
+  target: { kind: AuditTargetKind; id: string; label: string };
+  details: string | null;
 }

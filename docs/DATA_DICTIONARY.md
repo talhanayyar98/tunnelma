@@ -24,7 +24,8 @@ Event schema version: **1.1.0**. Every study export contains a copy of this file
 | `sessions.csv` | One row per session. |
 | `conditions.csv` | One row per condition of the study. |
 | `consents.csv` | One row per consent given, with the exact text version. |
-| `tasks.csv` | One row per task version used in the study. |
+| `task_versions.csv` | One row per task version the study used, and the current version of each of its tasks. |
+| `tasks/<id>@<version>.yaml` | The exact content of each task version in `task_versions.csv`, in the task file format, without the reference solution. |
 | `study.json` | The study settings: mode, consent texts, check-in settings and task list. |
 | `DATA_DICTIONARY.md` | This file. |
 | `README.txt` | When and by whom the export was made, and the schema version. |
@@ -370,9 +371,9 @@ One row per consent given, with the exact text version.
 | `givenAt` | datetime |  | yes | When consent was given. |
 | `withdrawnAt` | datetime |  | no | When consent was withdrawn; empty if not. |
 
-### `tasks.csv`
+### `task_versions.csv`
 
-One row per task version used in the study.
+One row per task version the study used, and the current version of each of its tasks.
 
 | Column | Type | Unit | Required | Description |
 | --- | --- | --- | --- | --- |
@@ -383,4 +384,6 @@ One row per task version used in the study.
 | `language` | text |  | yes | Programming language of the task. Values: `python`. |
 | `difficulty` | text |  | yes | Rough difficulty. Values: `easy`, `medium`, `hard`. |
 | `tags` | list of text (JSON) |  | yes | Topics, such as loops or strings. |
+| `hints` | integer |  | yes | Number of scripted hints in this version. |
+| `createdAt` | datetime |  | yes | When this version was saved. |
 

@@ -13,7 +13,7 @@ import { toStudy } from '../db/mappers';
 import { param, parse } from '../http';
 import { requireResearcher, researcherOf } from '../middleware/auth';
 import { createStudy, findStudy, newJoinCode, studyCounts, updateStudy } from '../services/studies';
-import { toPublicTask } from '../services/tasks';
+import { latestVersions, toPublicTask } from '../services/tasks';
 
 export function studyRoutes(ctx: AppContext): Router {
   const router = Router();
@@ -66,11 +66,17 @@ export function studyRoutes(ctx: AppContext): Router {
     res.json(body);
   });
 
-  router.get('/tasks', viewer, (_req, res) => {
-    const tasks = [...ctx.tasks.values()].map((task) => {
-      const { id, version, revision, title, language, difficulty, tags } = toPublicTask(task);
-      const summary = { id, version, revision, title, language, difficulty, tags };
-      return summary;
+  router.get('/tasks', viewer, async (_req, res) => {
+    const heads = await ctx.c.tasks.find({ status: 'active' }).sort({ _id: 1 }).toArray();
+    const latest = await latestVersions(
+      ctx.c,
+      heads.map((h) => h._id),
+    );
+    const tasks = heads.flatMap((head) => {
+      const doc = latest.get(head._id);
+      if (!doc) return [];
+      const { id, version, revision, title, language, difficulty, tags } = toPublicTask(doc);
+      return [{ id, version, revision, title, language, difficulty, tags }];
     });
     const body: z.infer<typeof TaskListResponse> = { tasks };
     res.json(body);

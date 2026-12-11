@@ -131,8 +131,11 @@ describe('GET /api/studies/:id/export', () => {
       return strFromU8(file);
     };
 
+    const taskFiles = Object.keys(files).filter((name) => name.startsWith('tasks/'));
+    expect(taskFiles.length).toBeGreaterThan(0);
     expect(Object.keys(files).sort()).toEqual(
       [
+        ...taskFiles,
         'README.txt',
         'DATA_DICTIONARY.md',
         'study.json',
@@ -166,7 +169,10 @@ describe('GET /api/studies/:id/export', () => {
       '"[{""offset"":0,""deleted"":0,""inserted"":""print(\\""a, b\\"")\\n""}]"',
     );
     expect(text('participants.csv')).toContain(',P001,');
-    expect(text('tasks.csv')).toContain('py-loops');
+    expect(text('task_versions.csv')).toContain('py-loops');
+    const loops = taskFiles.find((name) => name.startsWith('tasks/py-loops@'));
+    expect(text(loops ?? '')).toContain('format: tunnelma-task/1');
+    expect(text(loops ?? '')).toContain("solution: ''");
     expect(text('README.txt')).toContain(`Event schema version: ${SCHEMA_VERSION}`);
   });
 

@@ -5,7 +5,7 @@ import type { AppContext } from '../context';
 import type { Collections, ParticipantDoc, SessionDoc } from '../db';
 import { toSession } from '../db/mappers';
 import { HttpError } from '../http';
-import { toPublicTask } from './tasks';
+import { latestVersions, toPublicTask, versionKey, versionsByKey } from './tasks';
 
 /**
  * Starts a session, or continues the participant's active one (after a reload, for example).
@@ -31,6 +31,7 @@ export async function startSession(
   );
   const resumed = session !== null;
   if (!session) {
+    const latest = await latestVersions(ctx.c, study.taskIds);
     const previous = await ctx.c.sessions.countDocuments({ participantId: participant._id });
     session = {
       _id: newId(),
@@ -45,7 +46,7 @@ export async function startSession(
       endReason: null,
       lastSeenAt: now,
       tasks: study.taskIds.flatMap((id) => {
-        const task = ctx.tasks.get(id);
+        const task = latest.get(id);
         return task ? [{ id, version: task.version }] : [];
       }),
       client,
@@ -54,8 +55,9 @@ export async function startSession(
     await ctx.c.sessions.insertOne(session);
   }
 
-  const tasks = session.tasks.flatMap(({ id }) => {
-    const task = ctx.tasks.get(id);
+  const versions = await versionsByKey(ctx.c, session.tasks);
+  const tasks = session.tasks.flatMap(({ id, version }) => {
+    const task = versions.get(versionKey(id, version));
     return task ? [toPublicTask(task)] : [];
   });
   return {

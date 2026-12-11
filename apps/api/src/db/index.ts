@@ -1,16 +1,21 @@
 import type { Collection, Db } from 'mongodb';
-import { MongoClient } from 'mongodb';
+import { MongoClient, MongoServerError } from 'mongodb';
 
 import type {
+  AuditDoc,
   ConditionDoc,
   ConsentDoc,
   CounterDoc,
   EventDoc,
   LoginDoc,
+  MigrationDoc,
   ParticipantDoc,
   ResearcherDoc,
   SessionDoc,
   StudyDoc,
+  TaskDoc,
+  TaskSetDoc,
+  TaskVersionDoc,
 } from './types';
 
 export type * from './types';
@@ -25,6 +30,11 @@ export interface Collections {
   sessions: Collection<SessionDoc>;
   events: Collection<EventDoc>;
   counters: Collection<CounterDoc>;
+  tasks: Collection<TaskDoc>;
+  taskVersions: Collection<TaskVersionDoc>;
+  taskSets: Collection<TaskSetDoc>;
+  audit: Collection<AuditDoc>;
+  migrations: Collection<MigrationDoc>;
 }
 
 export interface Database {
@@ -69,7 +79,17 @@ export function collectionsOf(db: Db): Collections {
     sessions: db.collection('sessions'),
     events: db.collection('events'),
     counters: db.collection('counters'),
+    tasks: db.collection('tasks'),
+    taskVersions: db.collection('taskVersions'),
+    taskSets: db.collection('taskSets'),
+    audit: db.collection('audit'),
+    migrations: db.collection('migrations'),
   };
+}
+
+/** True for MongoDB's duplicate-key error (a unique index refused the write). */
+export function isDuplicateKey(error: unknown): boolean {
+  return error instanceof MongoServerError && error.code === 11000;
 }
 
 /** Creates the indexes the API relies on. Safe to run on every start. */
@@ -89,5 +109,8 @@ export async function ensureIndexes(c: Collections): Promise<void> {
     c.events.createIndex({ sessionId: 1, clientMono: 1 }),
     c.events.createIndex({ studyId: 1, sessionId: 1, clientMono: 1 }),
     c.events.createIndex({ studyId: 1, type: 1, sessionId: 1, clientMono: 1 }),
+    c.taskVersions.createIndex({ taskId: 1, revision: 1 }),
+    c.audit.createIndex({ studyId: 1, at: -1 }),
+    c.audit.createIndex({ at: -1 }),
   ]);
 }

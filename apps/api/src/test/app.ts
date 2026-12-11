@@ -8,7 +8,8 @@ import { loadTasks } from '@tunnelma/tasks';
 
 import { createApp } from '../app';
 import type { Database, ResearcherDoc } from '../db';
-import { createDatabase, ensureIndexes } from '../db';
+import { createDatabase } from '../db';
+import { prepareDatabase } from '../db/migrations';
 import { createResearcher } from '../services/researchers';
 
 const MONGODB_URI = process.env.MONGODB_TEST_URI ?? 'mongodb://127.0.0.1:27018';
@@ -38,21 +39,21 @@ export interface TestApp {
 }
 
 export async function startTestApp(
-  options: { now?: () => Date; ping?: boolean } = {},
+  options: { now?: () => Date; ping?: boolean; ready?: () => boolean } = {},
 ): Promise<TestApp> {
   const database = createDatabase(MONGODB_URI, `tunnelma_test_${randomUUID().slice(0, 8)}`);
   if (!(await database.ping())) {
     await database.close();
     throw new Error('API tests need MongoDB on 127.0.0.1:27018. Run `docker compose up -d mongo`.');
   }
-  await ensureIndexes(database.collections);
+  await prepareDatabase(database.collections, TASKS);
   const appDatabase: Database =
     options.ping === false ? { ...database, ping: () => Promise.resolve(false) } : database;
   const app = createApp({
     database: appDatabase,
-    tasks: TASKS,
     config: { COOKIE_SECURE: false, LOGIN_HOURS: 12, SESSION_TIMEOUT_MINUTES: 120 },
     ...(options.now && { now: options.now }),
+    ...(options.ready && { ready: options.ready }),
   });
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');

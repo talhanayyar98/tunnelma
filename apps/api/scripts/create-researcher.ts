@@ -9,10 +9,9 @@ import { ResearcherRole } from '@tunnelma/shared';
 import { z } from 'zod';
 
 import { loadConfig } from '../src/config';
-import { createDatabase, ensureIndexes } from '../src/db';
+import { createDatabase, ensureIndexes, isDuplicateKey } from '../src/db';
 import { generatePassword } from '../src/services/passwords';
 import { createResearcher } from '../src/services/researchers';
-import { isDuplicateKey } from '../src/services/studies';
 
 const Args = z.object({
   email: z.email(),

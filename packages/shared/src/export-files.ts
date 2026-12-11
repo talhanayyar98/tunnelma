@@ -5,7 +5,7 @@ import { columnsOf, rowOf } from './dictionary/columns';
 import { ConsentRecord, Condition, Participant, Session } from './entities';
 import type { EventType, StoredEvent } from './events';
 import { EVENT_SCHEMAS, StoredEnvelope } from './events';
-import { TaskSummary } from './tasks';
+import { TaskVersionRow } from './tasks';
 
 /** The tables in every study export, besides the event files. */
 export const EXPORT_TABLES: { file: string; description: string; schema: z.ZodType }[] = [
@@ -18,9 +18,10 @@ export const EXPORT_TABLES: { file: string; description: string; schema: z.ZodTy
     schema: ConsentRecord,
   },
   {
-    file: 'tasks.csv',
-    description: 'One row per task version used in the study.',
-    schema: TaskSummary,
+    file: 'task_versions.csv',
+    description:
+      'One row per task version the study used, and the current version of each of its tasks.',
+    schema: TaskVersionRow,
   },
 ];
 
