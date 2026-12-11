@@ -9,6 +9,7 @@ One short record per major decision: the context, what was decided and what foll
 | [0003](0003-containers.md) | Docker images and compose stack | Accepted |
 | [0004](0004-licence-and-authorship.md) | MIT licence and a single author | Accepted |
 | [0005](0005-researcher-auth.md) | Researcher authentication | Accepted |
-| [0006](0006-visual-design.md) | Visual design: light theme, plain CSS, confirmations | Accepted |
+| [0006](0006-visual-design.md) | Visual design: light theme, plain CSS, confirmations | Accepted, amended by 0007 |
+| [0007](0007-dark-task-view.md) | A dark "focus" theme for the task view | Accepted |
 
 Template: copy an existing record, keep the headings (Context, Decision, Consequences) and give it the next number.

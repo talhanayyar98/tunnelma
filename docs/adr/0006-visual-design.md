@@ -1,6 +1,6 @@
 # ADR 0006: Visual design
 
-- Status: Accepted
+- Status: Accepted; amended by [ADR 0007](0007-dark-task-view.md), which makes the task view dark
 - Date: 2026-12-11
 
 ## Context
