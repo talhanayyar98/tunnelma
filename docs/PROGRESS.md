@@ -2,7 +2,7 @@
 
 ## Step 0: Audit, reuse plan and scaffold
 
-Status: built on branch `step-0-scaffold` on 2026-12-11, waiting for approval. The branch is not pushed yet.
+Status: built on branch `step-0-scaffold` on 2026-12-11. CI passes on GitHub (both jobs).
 
 ### Done
 
@@ -20,8 +20,7 @@ Status: built on branch `step-0-scaffold` on 2026-12-11, waiting for approval. T
 
 ### Not done
 
-- **CI is not green yet** because the branch has not been pushed. Locally the same steps pass, and the stack runs with Docker.
-- No phase plans yet; `docs/plans/phase-1.md` comes next, after approval.
+- Phase 1 has not started; its plan is waiting for approval.
 
 ### Known issues
 
