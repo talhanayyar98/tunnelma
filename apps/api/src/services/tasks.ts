@@ -211,6 +211,55 @@ export async function taskUsage(
   return { sessions, studies, taskSets };
 }
 
+/** For each version of a task: the studies whose sessions or (fixed) schedule use it. */
+export async function versionStudies(
+  c: Collections,
+  id: string,
+): Promise<Map<string, { id: string; title: string }[]>> {
+  const [fromSessions, scheduled] = await Promise.all([
+    c.sessions
+      .aggregate<{ _id: string; studies: string[] }>([
+        { $match: { 'tasks.id': id } },
+        { $unwind: '$tasks' },
+        { $match: { 'tasks.id': id } },
+        { $group: { _id: '$tasks.version', studies: { $addToSet: '$studyId' } } },
+      ])
+      .toArray(),
+    c.studies
+      .find<{
+        _id: string;
+        schedule: { tasks: { id: string; version: string }[] }[];
+      }>({ 'schedule.tasks.id': id }, { projection: { schedule: 1 } })
+      .toArray(),
+  ]);
+  const byVersion = new Map<string, Set<string>>();
+  const add = (version: string, studyId: string): void => {
+    const set = byVersion.get(version) ?? new Set<string>();
+    set.add(studyId);
+    byVersion.set(version, set);
+  };
+  for (const row of fromSessions) for (const studyId of row.studies) add(row._id, studyId);
+  for (const study of scheduled) {
+    for (const task of study.schedule.flatMap((s) => s.tasks)) {
+      if (task.id === id) add(task.version, study._id);
+    }
+  }
+  const ids = [...new Set([...byVersion.values()].flatMap((set) => [...set]))];
+  const titles = new Map(
+    (await c.studies.find({ _id: { $in: ids } }, { projection: { title: 1 } }).toArray()).map(
+      (s) => [s._id, s.title],
+    ),
+  );
+  return new Map(
+    [...byVersion].map(([version, set]) => [
+      version,
+      [...set]
+        .map((studyId) => ({ id: studyId, title: titles.get(studyId) ?? studyId }))
+        .sort((a, b) => a.title.localeCompare(b.title)),
+    ]),
+  );
+}
+
 export async function setTaskStatus(
   c: Collections,
   id: string,

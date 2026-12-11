@@ -16,6 +16,7 @@ import {
   setTaskStatus,
   taskDetail,
   versionKey,
+  versionStudies,
 } from './tasks';
 
 const MONGODB_URI = process.env.MONGODB_TEST_URI ?? 'mongodb://127.0.0.1:27018';
@@ -158,5 +159,35 @@ describe('deleteTask', () => {
     await c.sessions.insertOne({ _id: newId(), tasks: [{ id: 'py-new', version: 'x' }] } as never);
     await expect(deleteTask(c, 'py-new')).rejects.toMatchObject({ code: 'task_in_use' });
     expect((await setTaskStatus(c, 'py-new', 'archived', now)).status).toBe('archived');
+  });
+});
+
+describe('versionStudies', () => {
+  it('names the studies whose sessions or schedule use each version', async () => {
+    const c = database.collections;
+    const [first, second] = [newId(), newId()];
+    await c.studies.insertMany([
+      { _id: first, title: 'B study', joinCode: 'VSTUDA' },
+      {
+        _id: second,
+        title: 'A study',
+        joinCode: 'VSTUDB',
+        schedule: [{ tasks: [{ id: 'py-versions', version: 'bbbbbbbbbbbb' }] }],
+      },
+    ] as never);
+    await c.sessions.insertMany([
+      { _id: newId(), studyId: first, tasks: [{ id: 'py-versions', version: 'aaaaaaaaaaaa' }] },
+      { _id: newId(), studyId: first, tasks: [{ id: 'py-versions', version: 'aaaaaaaaaaaa' }] },
+      { _id: newId(), studyId: second, tasks: [{ id: 'py-versions', version: 'aaaaaaaaaaaa' }] },
+      { _id: newId(), studyId: second, tasks: [{ id: 'other', version: 'bbbbbbbbbbbb' }] },
+    ] as never);
+    const studies = await versionStudies(c, 'py-versions');
+    expect(Object.fromEntries(studies)).toEqual({
+      aaaaaaaaaaaa: [
+        { id: second, title: 'A study' },
+        { id: first, title: 'B study' },
+      ],
+      bbbbbbbbbbbb: [{ id: second, title: 'A study' }],
+    });
   });
 });

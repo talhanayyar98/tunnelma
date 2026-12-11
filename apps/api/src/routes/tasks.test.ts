@@ -61,7 +61,7 @@ describe('tasks', () => {
     const body = TaskDetailResponse.parse(res.body);
     expect(body.task).toMatchObject({ id: 'py-double', revision: 1, testedVersion: null });
     expect(body.versions).toHaveLength(1);
-    expect(body.versions[0]?.createdBy).toBe('Test researcher');
+    expect(body.versions[0]).toMatchObject({ createdBy: 'Test researcher', studies: [] });
     const again = await app.request('POST', '/api/tasks', { cookie, body: task() });
     expect(code(again.body)).toBe('task_exists');
   });

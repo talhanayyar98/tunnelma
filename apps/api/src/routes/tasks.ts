@@ -26,6 +26,7 @@ import {
   toTaskDetail,
   toVersionRecord,
   versionKey,
+  versionStudies,
 } from '../services/tasks';
 
 /** Sends a YAML file as a download. */
@@ -85,7 +86,7 @@ async function usageCounts(
 }
 
 async function detailResponse(c: Collections, head: TaskDoc): Promise<TaskDetailResponse> {
-  const [latest, versions, usage] = await Promise.all([
+  const [latest, versions, usage, studies] = await Promise.all([
     latestVersionOf(c, head),
     c.taskVersions
       .find(
@@ -95,6 +96,7 @@ async function detailResponse(c: Collections, head: TaskDoc): Promise<TaskDetail
       .sort({ revision: -1 })
       .toArray(),
     taskUsage(c, head._id),
+    versionStudies(c, head._id),
   ]);
   const authorIds = [...new Set(versions.flatMap((v) => (v.createdBy ? [v.createdBy] : [])))];
   const authors = new Map(
@@ -107,6 +109,7 @@ async function detailResponse(c: Collections, head: TaskDoc): Promise<TaskDetail
       revision: v.revision,
       createdAt: v.createdAt.toISOString(),
       createdBy: v.createdBy ? (authors.get(v.createdBy) ?? 'Removed account') : null,
+      studies: studies.get(v.version) ?? [],
     })),
     usage,
   };

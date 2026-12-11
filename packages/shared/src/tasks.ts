@@ -173,6 +173,9 @@ export const TaskVersionSummary = z.object({
   revision: TaskRevision,
   createdAt: IsoDateTime,
   createdBy: z.string().nullable().describe('Name of the researcher who saved it.'),
+  studies: z
+    .array(z.object({ id: Id, title: z.string() }))
+    .describe('Studies whose sessions or schedule use this version.'),
 });
 export type TaskVersionSummary = z.infer<typeof TaskVersionSummary>;
 
