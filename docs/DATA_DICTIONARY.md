@@ -193,8 +193,8 @@ A check-in card was answered, dismissed or expired. File: `events_checkin_respon
 | `checkinId` | id |  | yes | Check-in this answers (see checkin.shown). |
 | `outcome` | text |  | yes | answered: an option was chosen. dismissed: closed without answer. expired: closed itself. Values: `answered`, `dismissed`, `expired`. |
 | `itemId` | text |  | no | Chosen answer option; empty unless answered. |
-| `valence` | integer |  | no | Valence slider, 1 (unpleasant) to 9 (pleasant); empty if not shown. |
-| `arousal` | integer |  | no | Arousal slider, 1 (calm) to 9 (excited); empty if not shown. |
+| `valence` | integer |  | no | Valence slider, 1 (unpleasant) to 9 (pleasant); empty if not shown, or not moved or clicked. |
+| `arousal` | integer |  | no | Arousal slider, 1 (calm) to 9 (excited); empty if not shown, or not moved or clicked. |
 | `rtMs` | number | ms | yes | Time from showing the card to the outcome. |
 
 ### `page.state`

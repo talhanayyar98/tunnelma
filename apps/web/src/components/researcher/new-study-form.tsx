@@ -2,11 +2,31 @@
 
 import type { StudyMode } from '@tunnelma/shared';
 import { DEFAULT_CONSENT_TEXT, StudyResponse } from '@tunnelma/shared';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { api, errorMessage } from '../../lib/api';
+import { Alert } from '../ui/alert';
+import { Icon } from '../ui/icons';
+import type { IconName } from '../ui/icons';
+import { Spinner } from '../ui/spinner';
+
+const MODES: { mode: StudyMode; icon: IconName; title: string; text: string }[] = [
+  {
+    mode: 'course',
+    icon: 'book',
+    title: 'Course',
+    text: 'Coding events and self-reports only. No camera or mouse signals, ever.',
+  },
+  {
+    mode: 'lab',
+    icon: 'beaker',
+    title: 'Lab',
+    text: 'Can also record webcam and mouse features, where participants agree (from Phase 4).',
+  },
+];
 
 /** The essentials; everything else is set on the study's page afterwards. */
 export function NewStudyForm(): ReactNode {
@@ -17,13 +37,25 @@ export function NewStudyForm(): ReactNode {
   const [busy, setBusy] = useState(false);
 
   return (
-    <>
-      <h1>New study</h1>
+    <div className="new-study">
+      <nav aria-label="Breadcrumb">
+        <ol className="crumbs">
+          <li>
+            <Link href="/researcher">Studies</Link>
+          </li>
+          <li aria-current="page">New study</li>
+        </ol>
+      </nav>
+      <div className="title-row">
+        <h1>New study</h1>
+        <p className="lead">Start with a title and a mode. You can change the rest afterwards.</p>
+      </div>
       <form
-        className="stack"
+        className="card stack"
         onSubmit={(event) => {
           event.preventDefault();
           setBusy(true);
+          setProblem(null);
           api('/studies', {
             method: 'POST',
             body: { title, mode, consentText: DEFAULT_CONSENT_TEXT },
@@ -44,6 +76,7 @@ export function NewStudyForm(): ReactNode {
           <input
             required
             maxLength={200}
+            placeholder="For example: Debugging in pairs, spring course"
             value={title}
             onChange={(e) => {
               setTitle(e.target.value);
@@ -51,45 +84,44 @@ export function NewStudyForm(): ReactNode {
           />
         </label>
         <fieldset>
-          <legend>Mode</legend>
-          <label className="check">
-            <input
-              type="radio"
-              name="mode"
-              checked={mode === 'course'}
-              onChange={() => {
-                setMode('course');
-              }}
-            />
-            <span>
-              <strong>Course</strong>: coding events and self-reports only. No camera or mouse
-              signals, ever.
-            </span>
-          </label>
-          <label className="check">
-            <input
-              type="radio"
-              name="mode"
-              checked={mode === 'lab'}
-              onChange={() => {
-                setMode('lab');
-              }}
-            />
-            <span>
-              <strong>Lab</strong>: can also record webcam and mouse features, where participants
-              agree (from Phase 4).
-            </span>
-          </label>
+          <legend className="mode-legend">Mode</legend>
+          <div className="choice-grid">
+            {MODES.map((m) => (
+              <label key={m.mode} className="choice">
+                <input
+                  type="radio"
+                  name="mode"
+                  checked={mode === m.mode}
+                  onChange={() => {
+                    setMode(m.mode);
+                  }}
+                />
+                <span className="icon-badge" data-tone={m.mode === 'lab' ? 'accent' : undefined}>
+                  <Icon name={m.icon} size={20} />
+                </span>
+                <span className="text">
+                  <strong>{m.title}</strong>
+                  {m.text}
+                </span>
+              </label>
+            ))}
+          </div>
         </fieldset>
-        <p className="muted">
+        <Alert tone="info">
           The study starts as a draft with a template consent text, the default check-ins and no
           tasks. Change them on the next page, then open the study.
-        </p>
-        {problem && <p role="alert">{problem}</p>}
-        <button type="submit" className="primary" disabled={busy}>
-          Create the study
-        </button>
+        </Alert>
+        {problem && <Alert tone="error">{problem}</Alert>}
+        <div className="actions">
+          <button type="submit" className="primary" disabled={busy}>
+            {busy ? <Spinner /> : <Icon name="plus" />}
+            Create the study
+          </button>
+          <Link className="button ghost" href="/researcher">
+            Cancel
+          </Link>
+        </div>
       </form>
-    </>
+    </div>
   );
 }

@@ -6,6 +6,9 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { api, errorMessage } from '../../lib/api';
+import { Alert } from '../ui/alert';
+import { Icon } from '../ui/icons';
+import { Spinner } from '../ui/spinner';
 
 export function LoginForm(): ReactNode {
   const router = useRouter();
@@ -17,7 +20,7 @@ export function LoginForm(): ReactNode {
 
   return (
     <form
-      className="stack"
+      className="stack login-form"
       onSubmit={(event) => {
         event.preventDefault();
         setBusy(true);
@@ -58,8 +61,9 @@ export function LoginForm(): ReactNode {
           }}
         />
       </label>
-      {problem && <p role="alert">{problem}</p>}
-      <button type="submit" className="primary" disabled={busy}>
+      {problem && <Alert tone="error">{problem}</Alert>}
+      <button type="submit" className="primary large block" disabled={busy}>
+        {busy ? <Spinner /> : <Icon name="log-in" />}
         {busy ? 'Logging in…' : 'Log in'}
       </button>
     </form>

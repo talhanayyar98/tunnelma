@@ -17,6 +17,12 @@ import {
   releaseSession,
 } from '../../lib/study/session';
 import { browserWorkStore } from '../../lib/study/work';
+import { useBeforeUnload } from '../../lib/use-before-unload';
+import { Alert } from '../ui/alert';
+import { Icon } from '../ui/icons';
+import { SiteHeader } from '../ui/site-header';
+import { Loading, Spinner } from '../ui/spinner';
+import { StateCard } from '../ui/state-card';
 import { Workspace } from './workspace';
 
 type Phase =
@@ -36,6 +42,8 @@ export default function StudyPage({ studyId }: { studyId: string }): ReactNode {
   const router = useRouter();
   const [participant] = useState(() => loadParticipant(studyId));
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
+  // Work is kept in this browser either way, but closing the tab ends nothing cleanly: ask first.
+  useBeforeUnload(phase.kind === 'ready' || phase.kind === 'finishing');
 
   useEffect(() => {
     if (!participant) return;
@@ -101,53 +109,68 @@ export default function StudyPage({ studyId }: { studyId: string }): ReactNode {
 
   if (!participant) {
     return (
-      <main>
-        <h1>Join the study first</h1>
-        <p>This browser has not joined this study. Enter the study code from your teacher.</p>
-        <Link className="button primary" href="/join">
-          Enter a study code
-        </Link>
-      </main>
+      <Frame>
+        <StateCard
+          icon="key"
+          title="Join the study first"
+          actions={
+            <Link className="button primary" href="/join">
+              Enter a study code <Icon name="arrow-right" />
+            </Link>
+          }
+        >
+          <p>This browser has not joined this study. Enter the study code from your teacher.</p>
+        </StateCard>
+      </Frame>
     );
   }
 
   switch (phase.kind) {
     case 'loading':
       return (
-        <main>
-          <p role="status">Starting your session…</p>
-        </main>
+        <Frame>
+          <Loading>Starting your session…</Loading>
+        </Frame>
       );
     case 'locked':
       return (
-        <main>
-          <h1>Open in another tab</h1>
-          <p>
-            This session is already open in another tab or window. Please continue there, or close
-            it and reload this page.
-          </p>
-        </main>
+        <Frame>
+          <StateCard icon="copy" tone="accent" title="Open in another tab">
+            <p>
+              This session is already open in another tab or window. Please continue there, or close
+              it and reload this page.
+            </p>
+          </StateCard>
+        </Frame>
       );
     case 'error':
       return (
-        <main>
-          <h1>The session could not start</h1>
-          <p role="alert">{phase.message}</p>
-          {phase.rejoin ? (
-            <Link className="button primary" href="/join">
-              Join again
-            </Link>
-          ) : (
-            <button
-              type="button"
-              onClick={() => {
-                window.location.reload();
-              }}
-            >
-              Try again
-            </button>
-          )}
-        </main>
+        <Frame>
+          <StateCard
+            icon="alert"
+            tone="bad"
+            title="The session could not start"
+            actions={
+              phase.rejoin ? (
+                <Link className="button primary" href="/join">
+                  Join again
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() => {
+                    window.location.reload();
+                  }}
+                >
+                  <Icon name="refresh" /> Try again
+                </button>
+              )
+            }
+          >
+            <p role="alert">{phase.message}</p>
+          </StateCard>
+        </Frame>
       );
     case 'ready':
       return (
@@ -160,25 +183,47 @@ export default function StudyPage({ studyId }: { studyId: string }): ReactNode {
       );
     case 'finishing':
       return (
-        <main>
-          <h1>Finishing</h1>
+        <Frame>
           {phase.problem ? (
-            <>
-              <p role="alert">{phase.problem}</p>
-              <button
-                type="button"
-                className="primary"
-                onClick={() => {
-                  void complete(phase.session, phase.reason, true);
-                }}
-              >
-                Try again
-              </button>
-            </>
+            <StateCard
+              icon="cloud-off"
+              tone="accent"
+              title="Finishing"
+              actions={
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() => {
+                    void complete(phase.session, phase.reason, true);
+                  }}
+                >
+                  <Icon name="refresh" /> Try again
+                </button>
+              }
+            >
+              <Alert tone="error">{phase.problem}</Alert>
+            </StateCard>
           ) : (
-            <p role="status">Saving your work…</p>
+            <StateCard icon="cloud" title="Finishing">
+              <p className="saving" role="status">
+                <Spinner /> Saving your work…
+              </p>
+            </StateCard>
           )}
-        </main>
+        </Frame>
       );
   }
+}
+
+/**
+ * The pages around the task view, in its dark theme. The logo is not a link: leaving is done with
+ * "Finish".
+ */
+function Frame({ children }: { children: ReactNode }): ReactNode {
+  return (
+    <div className="theme-focus focus-frame">
+      <SiteHeader brandHref={null} />
+      <main className="page">{children}</main>
+    </div>
+  );
 }

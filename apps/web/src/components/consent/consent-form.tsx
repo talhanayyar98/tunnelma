@@ -11,6 +11,10 @@ import { api, ApiRequestError, errorMessage } from '../../lib/api';
 import { loadParticipant, saveParticipant } from '../../lib/participant';
 import { Disclosure } from '../disclosure';
 import { Markdown } from '../markdown';
+import { Alert } from '../ui/alert';
+import { Icon } from '../ui/icons';
+import { Loading, Spinner } from '../ui/spinner';
+import { StateCard } from '../ui/state-card';
 
 const SIGNAL_TEXT: Record<'mouse' | 'face', string> = {
   mouse: 'I agree that features of my mouse movements (not the movements themselves) are recorded.',
@@ -53,20 +57,25 @@ export function ConsentForm({ code }: { code: string }): ReactNode {
     };
   }, [code, reloads]);
 
-  if (load.kind === 'loading') return <p role="status">Loading the study…</p>;
+  if (load.kind === 'loading') return <Loading>Loading the study…</Loading>;
   if (load.kind === 'error') {
     return (
-      <>
-        <h1>{load.unknownCode ? 'No study with this code' : 'Something went wrong'}</h1>
+      <StateCard
+        icon={load.unknownCode ? 'key' : 'alert'}
+        tone="bad"
+        title={load.unknownCode ? 'No study with this code' : 'Something went wrong'}
+        actions={
+          <Link className="button primary" href="/join">
+            <Icon name="arrow-left" /> Enter another code
+          </Link>
+        }
+      >
         <p role="alert">
           {load.unknownCode
             ? `No open study has the code ${code}. Check the code with your teacher; the study may also have closed.`
             : load.message}
         </p>
-        <Link className="button" href="/join">
-          Enter another code
-        </Link>
-      </>
+      </StateCard>
     );
   }
 
@@ -119,36 +128,40 @@ export function ConsentForm({ code }: { code: string }): ReactNode {
 
   return (
     <>
-      <p className="muted">Study</p>
-      <h1>{info.title}</h1>
+      <header className="consent-head">
+        <p className="eyebrow">Study · code {code}</p>
+        <h1>{info.title}</h1>
+        <p className="lead">Please read what taking part involves before you decide.</p>
+      </header>
       {load.joinedBefore && (
-        <p className="note">
+        <Alert tone="info" title="Welcome back">
           You have already joined this study in this browser.{' '}
           <Link href={`/study/${info.studyId}`}>Continue where you left off</Link>.
-        </p>
+        </Alert>
       )}
-      <section className="consent-text" aria-label="Consent text">
+      <section className="card consent-text" aria-label="Consent text">
         <Markdown>{info.consent.text}</Markdown>
-        <p className="muted">
-          Consent text version {info.consent.version}.{' '}
+        <footer className="consent-meta">
+          <span>Consent text version {info.consent.version}</span>
           <button type="button" className="link-button" onClick={saveCopy}>
-            Save a copy
+            <Icon name="download" size={16} /> Save a copy
           </button>
-        </p>
+        </footer>
       </section>
-      <section aria-label="What is recorded">
-        <h2>In short</h2>
+      <section className="consent-short" aria-labelledby="in-short">
+        <h2 id="in-short">In short</h2>
         <Disclosure />
       </section>
       <form
-        className="consent-form"
+        className="card consent-form"
         onSubmit={(event) => {
           event.preventDefault();
           if (agreed && !submitting) void join();
         }}
       >
+        <h2>Your decision</h2>
         {info.signals.map((signal) => (
-          <label key={signal} className="check">
+          <label key={signal} className="option">
             <input
               type="checkbox"
               checked={choices[signal] ?? false}
@@ -161,7 +174,7 @@ export function ConsentForm({ code }: { code: string }): ReactNode {
             </span>
           </label>
         ))}
-        <label className="check">
+        <label className="option" data-required="true">
           <input
             type="checkbox"
             checked={agreed}
@@ -171,9 +184,11 @@ export function ConsentForm({ code }: { code: string }): ReactNode {
           />
           <span>I have read the text above and agree to take part.</span>
         </label>
-        {problem && <p role="alert">{problem}</p>}
-        <button type="submit" className="primary" disabled={!agreed || submitting}>
+        {problem && <Alert tone="error">{problem}</Alert>}
+        <button type="submit" className="primary large" disabled={!agreed || submitting}>
+          {submitting && <Spinner />}
           {submitting ? 'Joining…' : 'Join the study'}
+          {!submitting && <Icon name="arrow-right" />}
         </button>
       </form>
     </>

@@ -11,18 +11,34 @@ import type { ActiveSession } from '../../lib/study/session';
 import { browserWorkStore } from '../../lib/study/work';
 import { CheckinCard } from '../checkin/checkin-card';
 import { Markdown } from '../markdown';
+import { Alert } from '../ui/alert';
+import { ConfirmDialog } from '../ui/dialog';
+import { Icon, PythonFileIcon } from '../ui/icons';
+import { LogoMark } from '../ui/logo';
+import { Loading, Spinner } from '../ui/spinner';
+import { CursorStore, IdeStatus } from './ide-status';
 import { RecordedPanel } from './recorded-panel';
 import { RunOutput } from './run-output';
 
 const CodeEditor = dynamic(() => import('../editor/code-editor'), {
   ssr: false,
-  loading: () => <div className="code-editor loading">Loading the editor…</div>,
+  loading: () => (
+    <div className="code-editor loading">
+      <Loading>Loading the editor…</Loading>
+    </div>
+  ),
 });
 
-const UPLOAD_TEXT: Record<UploadState, string> = {
+/** In the header; the banner below it explains the two problem states. */
+const UPLOAD_LABEL: Record<UploadState, string> = {
   ok: 'Saved',
-  retrying: 'Offline: your work is kept in this browser and sent when the connection is back',
-  stopped: 'The server no longer accepts this session',
+  retrying: 'Offline',
+  stopped: 'Not saving',
+};
+
+const UPLOAD_TEXT: Record<Exclude<UploadState, 'ok'>, string> = {
+  retrying: 'Offline: your work is kept in this browser and sent when the connection is back.',
+  stopped: 'The server no longer accepts this session.',
 };
 
 /** Prompts usually start with the task title as a heading; the page shows the title already. */
@@ -57,6 +73,7 @@ export function Workspace({ session, onFinish }: Props): ReactNode {
   );
   const [upload, setUpload] = useState<UploadState>(logger.uploadState);
   const [confirming, setConfirming] = useState(false);
+  const [cursor] = useState(() => new CursorStore());
 
   useEffect(() => {
     controller.start();
@@ -78,115 +95,175 @@ export function Workspace({ session, onFinish }: Props): ReactNode {
   const task = tasks[state.position];
   if (!task) {
     return (
-      <main>
-        <h1>{start.study.title}</h1>
-        <p>This study has no tasks yet. Please ask the research team.</p>
-      </main>
+      <div className="theme-focus focus-frame">
+        <main className="page">
+          <h1>{start.study.title}</h1>
+          <Alert tone="warning">This study has no tasks yet. Please ask the research team.</Alert>
+        </main>
+      </div>
     );
   }
   const solvedCount = tasks.filter((t) => state.solved[t.id]).length;
-  const runnerText =
-    state.runner === 'loading'
-      ? 'Starting Python… (the first time takes a few seconds)'
-      : state.runner === 'failed'
-        ? `Python could not start in this browser. Try reloading the page. (${state.runnerError ?? 'unknown error'})`
-        : 'Ctrl+Enter or ⌘+Enter also runs the code.';
+  const allSolved = solvedCount === tasks.length;
+  const solved = state.solved[task.id] ?? false;
+  const last = state.position === tasks.length - 1;
 
   return (
-    <div className="workspace">
+    <div className="workspace theme-focus">
       <header className="study-bar">
-        <span className="study-title">{start.study.title}</span>
+        <div className="study-id">
+          <LogoMark size={30} />
+          <div>
+            <span className="study-kicker">Tunnelma study</span>
+            <span className="study-title">{start.study.title}</span>
+          </div>
+        </div>
+
         <nav aria-label="Tasks" className="task-nav">
-          {tasks.map((t, i) => (
-            <button
-              key={t.id}
-              type="button"
-              title={t.title}
-              aria-label={`Task ${String(i + 1)}: ${t.title}${state.solved[t.id] ? ' (solved)' : ''}`}
-              aria-current={i === state.position ? 'step' : undefined}
-              data-solved={state.solved[t.id] ?? false}
-              onClick={() => {
-                controller.open(i);
-              }}
-            >
-              {i + 1}
-              {state.solved[t.id] && <span aria-hidden="true"> ✓</span>}
-            </button>
-          ))}
+          <ol>
+            {tasks.map((t, i) => {
+              const done = state.solved[t.id] ?? false;
+              return (
+                <li key={t.id} data-solved={done} data-current={i === state.position}>
+                  <button
+                    type="button"
+                    title={t.title}
+                    aria-label={`Task ${String(i + 1)}: ${t.title}${done ? ' (solved)' : ''}`}
+                    aria-current={i === state.position ? 'step' : undefined}
+                    data-solved={done}
+                    onClick={() => {
+                      controller.open(i);
+                    }}
+                  >
+                    {i + 1}
+                    {done && (
+                      <span className="tick" aria-hidden="true">
+                        <Icon name="check" size={10} />
+                      </span>
+                    )}
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
         </nav>
-        <span className="upload" data-state={upload} role="status">
-          {UPLOAD_TEXT[upload]}
-        </span>
-        <RecordedPanel participantCode={start.participantCode} />
-        <button
-          type="button"
-          onClick={() => {
-            setConfirming(true);
-          }}
-        >
-          Finish
-        </button>
+
+        <div className="study-tools">
+          <span
+            className="pill"
+            data-tone={upload === 'ok' ? 'ok' : upload === 'retrying' ? 'warn' : 'bad'}
+            role="status"
+          >
+            {UPLOAD_LABEL[upload]}
+          </span>
+          <RecordedPanel participantCode={start.participantCode} />
+          <span className="participant-chip" title="Your participant code">
+            <Icon name="user" size={15} />
+            <span className="visually-hidden">You take part as </span>
+            {start.participantCode}
+          </span>
+          <button
+            type="button"
+            className="accent"
+            onClick={() => {
+              setConfirming(true);
+            }}
+          >
+            <Icon name="flag" size={16} />
+            Finish
+          </button>
+        </div>
       </header>
 
-      {confirming && (
-        <div className="confirm" role="alertdialog" aria-label="Finish the session">
-          <p>
-            {solvedCount === tasks.length
-              ? 'You solved every task. Finish the session?'
-              : `You have solved ${String(solvedCount)} of ${String(tasks.length)} tasks. Finish anyway?`}{' '}
-            You can’t come back to the tasks afterwards.
-          </p>
-          <button
-            type="button"
-            className="primary"
-            onClick={() => {
-              onFinish(controller.finish());
-            }}
-          >
-            Finish the session
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setConfirming(false);
-            }}
-          >
-            Keep working
-          </button>
+      {upload !== 'ok' && (
+        <div className="study-banner">
+          <Alert tone={upload === 'retrying' ? 'warning' : 'error'}>{UPLOAD_TEXT[upload]}</Alert>
         </div>
       )}
 
       <div className="panes">
-        <article className="task-pane">
-          <p className="muted">
-            Task {state.position + 1} of {tasks.length} · {task.difficulty}
-            {state.solved[task.id] && ' · solved ✓'}
-          </p>
-          <h1>{task.title}</h1>
-          <Markdown>{promptBody(task.prompt, task.title)}</Markdown>
-          <div className="task-steps">
+        <article className="brief" aria-labelledby="task-title">
+          <div className="brief-scroll">
+            <header className="brief-head">
+              <div className="brief-meta">
+                <span className="task-count">
+                  Task {state.position + 1} of {tasks.length}
+                </span>
+                <span className="chip" data-difficulty={task.difficulty}>
+                  {task.difficulty}
+                </span>
+                {solved && (
+                  <span className="chip solved-chip">
+                    <Icon name="check" size={14} /> solved
+                  </span>
+                )}
+              </div>
+              <h1 id="task-title">{task.title}</h1>
+            </header>
+            <Markdown>{promptBody(task.prompt, task.title)}</Markdown>
+          </div>
+          <footer className="brief-nav">
             <button
               type="button"
+              className="nav-prev"
               disabled={state.position === 0}
               onClick={() => {
                 controller.open(state.position - 1);
               }}
             >
-              ← Previous task
+              <Icon name="arrow-left" size={16} /> Previous task
             </button>
             <button
               type="button"
-              disabled={state.position === tasks.length - 1}
+              className="nav-next"
+              data-ready={solved && !last}
+              disabled={last}
               onClick={() => {
                 controller.open(state.position + 1);
               }}
             >
-              Next task →
+              Next task <Icon name="arrow-right" size={16} />
             </button>
-          </div>
+          </footer>
         </article>
 
-        <section className="code-pane" aria-label="Code">
+        <section className="ide" aria-label="Code">
+          <div className="ide-tabs">
+            <span className="ide-tab">
+              <PythonFileIcon /> main.py
+            </span>
+            <div className="ide-actions">
+              <button
+                type="button"
+                className="run-button"
+                disabled={state.running || state.runner !== 'ready'}
+                onClick={() => {
+                  void controller.run();
+                }}
+              >
+                {state.running ? <Spinner /> : <Icon name="play" size={14} />}
+                {state.running ? 'Running…' : 'Run'}
+              </button>
+            </div>
+          </div>
+          <div className="ide-crumbs">
+            <span>{task.id}</span>
+            <Icon name="chevron-right" size={13} />
+            <PythonFileIcon size={13} />
+            <span className="here">main.py</span>
+            {state.runner === 'ready' && (
+              <span className="ide-hint">
+                <kbd>Ctrl</kbd>+<kbd>Enter</kbd> or <kbd>⌘</kbd>+<kbd>Enter</kbd> also runs the code
+              </span>
+            )}
+          </div>
+          {state.runner === 'failed' && (
+            <div className="runner-problem">
+              <Alert tone="error" title="Python could not start in this browser">
+                Try reloading the page. ({state.runnerError ?? 'unknown error'})
+              </Alert>
+            </div>
+          )}
           <CodeEditor
             taskId={task.id}
             initialCode={controller.initialCode(task.id)}
@@ -202,23 +279,38 @@ export function Workspace({ session, onFinish }: Props): ReactNode {
             onReady={(read) => {
               controller.attachEditor(read);
             }}
+            onCursor={cursor.set}
           />
-          <div className="run-bar">
-            <button
-              type="button"
-              className="primary"
-              disabled={state.running || state.runner !== 'ready'}
-              onClick={() => {
-                void controller.run();
-              }}
-            >
-              {state.running ? 'Running…' : 'Run'}
-            </button>
-            <span className="muted">{runnerText}</span>
-          </div>
           <RunOutput result={state.results[task.id]} />
+          <IdeStatus runner={state.runner} running={state.running} cursor={cursor} />
         </section>
       </div>
+
+      <ConfirmDialog
+        open={confirming}
+        title={allSolved ? 'Finish the session?' : 'Finish anyway?'}
+        icon="flag"
+        tone={allSolved ? 'ok' : 'accent'}
+        confirmLabel="Finish the session"
+        cancelLabel="Keep working"
+        onConfirm={() => {
+          setConfirming(false);
+          onFinish(controller.finish());
+        }}
+        onCancel={() => {
+          setConfirming(false);
+        }}
+      >
+        <p>
+          {allSolved
+            ? 'You solved every task.'
+            : `You have solved ${String(solvedCount)} of ${String(tasks.length)} tasks.`}{' '}
+          You can’t come back to the tasks afterwards.
+        </p>
+        <div className="finish-meter" aria-hidden="true">
+          <i style={{ width: `${String((solvedCount / tasks.length) * 100)}%` }} />
+        </div>
+      </ConfirmDialog>
 
       {state.checkin && (
         <CheckinCard
