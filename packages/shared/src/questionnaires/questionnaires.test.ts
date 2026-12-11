@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { QuestionnaireItem } from './items';
-import { checkAnswers, LikertItem, QuestionnaireInput } from './items';
+import { checkAnswers, LikertItem, QuestionnaireInput, storedAnswers } from './items';
 import { scoreResponse } from './scoring';
 import { QUESTIONNAIRE_TEMPLATES } from './templates';
 
@@ -86,6 +86,32 @@ describe('checkAnswers', () => {
     expect(checkAnswers(items, [{ itemId: 'c', text: 'too long' }]).map((p) => p.itemId)).toEqual([
       'a',
       'c',
+    ]);
+  });
+
+  it('refuses answers to unknown items and items answered twice', () => {
+    const problems = checkAnswers(items, [
+      { itemId: 'a', value: 3 },
+      { itemId: 'a', value: 4 },
+      { itemId: 'zz', value: 1 },
+      { itemId: 'c', text: 'ok' },
+    ]);
+    expect(problems).toEqual([
+      { itemId: 'a', problem: 'Answered twice.' },
+      { itemId: 'zz', problem: 'Not an item of this questionnaire.' },
+    ]);
+  });
+
+  it('stores only the field each item type uses, in item order, without skipped items', () => {
+    expect(
+      storedAnswers(items, [
+        { itemId: 'c', text: ' fine ', value: 2 },
+        { itemId: 'b', choices: [] },
+        { itemId: 'a', value: 5, text: 'x' },
+      ]),
+    ).toEqual([
+      { itemId: 'a', value: 5 },
+      { itemId: 'c', text: 'fine' },
     ]);
   });
 });

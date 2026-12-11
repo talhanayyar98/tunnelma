@@ -18,6 +18,7 @@ import { isDuplicateKey } from '../db';
 import { toParticipant } from '../db/mappers';
 import { HttpError } from '../http';
 import { assign } from './assignment';
+import { pendingAfter } from './questionnaires';
 import { isComplete, progressOf } from './schedule';
 import { endInactiveSessions } from './sessions';
 import { hashToken, newToken } from './tokens';
@@ -356,6 +357,7 @@ export async function participantProgress(
   await endInactiveSessions(ctx.c, now, timeoutMinutes, { participantId: participant._id });
   const sessions = await ctx.c.sessions.find({ participantId: participant._id }).toArray();
   const progress = progressOf(study, sessions, { isTest: participant.isTest, now });
+  const pending = await pendingAfter(ctx, study, sessions);
   return {
     study: { id: study._id, title: study.title, mode: study.mode, status: study.status },
     participantCode: participant.code,
@@ -364,5 +366,6 @@ export async function participantProgress(
       ...s,
       opensAt: s.opensAt?.toISOString() ?? null,
     })),
+    pending,
   };
 }

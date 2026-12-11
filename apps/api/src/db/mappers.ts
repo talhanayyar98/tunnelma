@@ -3,6 +3,7 @@ import type {
   Condition,
   ConsentRecord,
   Participant,
+  Questionnaire,
   Researcher,
   Session,
   StoredEvent,
@@ -14,6 +15,7 @@ import type {
   ConsentDoc,
   EventDoc,
   ParticipantDoc,
+  QuestionnaireDoc,
   ResearcherDoc,
   SessionDoc,
   StudyDoc,
@@ -73,6 +75,21 @@ export function toCondition(doc: ConditionDoc): Condition {
     support: doc.support,
     groupSize: doc.groupSize,
     createdAt: iso(doc.createdAt),
+    synthetic: doc.synthetic,
+  };
+}
+
+export function toQuestionnaire(doc: QuestionnaireDoc): Questionnaire {
+  return {
+    id: doc._id,
+    studyId: doc.studyId,
+    title: doc.title,
+    when: doc.when,
+    sessions: doc.sessions,
+    order: doc.order,
+    versions: doc.versions.map((v) => ({ ...v, publishedAt: iso(v.publishedAt) })),
+    createdAt: iso(doc.createdAt),
+    updatedAt: iso(doc.updatedAt),
     synthetic: doc.synthetic,
   };
 }

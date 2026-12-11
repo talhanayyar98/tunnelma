@@ -272,7 +272,7 @@ A hint card closed. File: `events_hint_closed.csv`.
 
 ### `questionnaire.response`
 
-The participant sent a questionnaire. File: `events_questionnaire_response.csv`.
+The participant sent a questionnaire. Stored by the server once it has checked the answers, so its clientTs and clientMono are server time. File: `events_questionnaire_response.csv`.
 
 | Column | Type | Unit | Required | Description |
 | --- | --- | --- | --- | --- |

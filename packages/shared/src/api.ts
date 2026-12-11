@@ -22,6 +22,7 @@ import type { StoredEvent } from './events';
 import { HintShownPayload } from './events';
 import { Id, IsoDateTime } from './ids';
 import { BATCH_MAX_EVENTS } from './limits';
+import { Questionnaire, QuestionnaireAnswer, QuestionnaireForm } from './questionnaires';
 import { ScheduleInput } from './schedule';
 import { SupportConfig } from './support';
 import { Task, TaskId, TaskVersion } from './tasks';
@@ -229,6 +230,17 @@ export const ProgressResponse = z.object({
       opensAt: IsoDateTime.nullable(),
     }),
   ),
+  /**
+   * Questionnaires after the last session that are not answered yet: they come before the next
+   * session. Empty if there are none.
+   */
+  pending: z
+    .object({
+      sessionId: Id,
+      sessionIndex: z.number().int().min(1),
+      questionnaires: z.array(QuestionnaireForm).min(1),
+    })
+    .nullable(),
 });
 export type ProgressResponse = z.infer<typeof ProgressResponse>;
 
@@ -244,6 +256,8 @@ export const StartSessionResponse = z.object({
   participantCode: ParticipantCode,
   tasks: z.array(Task),
   checkins: CheckinConfig,
+  /** Questionnaires to answer before the tasks, leaving out those already answered. */
+  questionnaires: z.array(QuestionnaireForm),
 });
 export type StartSessionResponse = z.infer<typeof StartSessionResponse>;
 
@@ -262,6 +276,30 @@ export type SupportPollRequest = z.infer<typeof SupportPollRequest>;
  */
 export const SupportPollResponse = z.object({ hints: z.array(HintShownPayload) });
 export type SupportPollResponse = z.infer<typeof SupportPollResponse>;
+
+// Questionnaires
+
+export const QuestionnaireListResponse = z.object({ questionnaires: z.array(Questionnaire) });
+export type QuestionnaireListResponse = z.infer<typeof QuestionnaireListResponse>;
+export const QuestionnaireResponse = z.object({ questionnaire: Questionnaire });
+export type QuestionnaireResponse = z.infer<typeof QuestionnaireResponse>;
+
+/** Body of `POST /sessions/:id/questionnaires`: one questionnaire's answers. */
+export const QuestionnaireSubmitRequest = z.object({
+  questionnaireId: Id,
+  version: z.number().int().min(1),
+  answers: z.array(QuestionnaireAnswer).max(100),
+  durationMs: z
+    .number()
+    .min(0)
+    .max(24 * 3_600_000),
+});
+export type QuestionnaireSubmitRequest = z.infer<typeof QuestionnaireSubmitRequest>;
+
+export const QuestionnaireSubmitResponse = z.object({
+  stored: z.boolean().describe('False if this questionnaire was already answered in the session.'),
+});
+export type QuestionnaireSubmitResponse = z.infer<typeof QuestionnaireSubmitResponse>;
 
 // Events
 

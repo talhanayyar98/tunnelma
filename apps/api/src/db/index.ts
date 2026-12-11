@@ -11,6 +11,7 @@ import type {
   LoginDoc,
   MigrationDoc,
   ParticipantDoc,
+  QuestionnaireDoc,
   ResearcherDoc,
   SessionDoc,
   StudyDoc,
@@ -26,6 +27,7 @@ export interface Collections {
   logins: Collection<LoginDoc>;
   studies: Collection<StudyDoc>;
   conditions: Collection<ConditionDoc>;
+  questionnaires: Collection<QuestionnaireDoc>;
   participants: Collection<ParticipantDoc>;
   consents: Collection<ConsentDoc>;
   sessions: Collection<SessionDoc>;
@@ -76,6 +78,7 @@ export function collectionsOf(db: Db): Collections {
     logins: db.collection('logins'),
     studies: db.collection('studies'),
     conditions: db.collection('conditions'),
+    questionnaires: db.collection('questionnaires'),
     participants: db.collection('participants'),
     consents: db.collection('consents'),
     sessions: db.collection('sessions'),
@@ -102,6 +105,7 @@ export async function ensureIndexes(c: Collections): Promise<void> {
     c.logins.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }, undefined),
     c.studies.createIndex({ joinCode: 1 }, { unique: true }, undefined),
     c.conditions.createIndex({ studyId: 1 }),
+    c.questionnaires.createIndex({ studyId: 1, order: 1 }),
     // Codes made in advance hold no token and may have no personal code: those are left out.
     c.participants.createIndex(
       { tokenHashes: 1 },

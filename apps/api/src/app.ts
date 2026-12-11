@@ -10,6 +10,7 @@ import { HttpError } from './http';
 import { rejectCrossSite } from './middleware/auth';
 import { authRoutes } from './routes/auth';
 import { participantRoutes } from './routes/participants';
+import { questionnaireRoutes } from './routes/questionnaires';
 import { researchRoutes } from './routes/research';
 import { studyRoutes } from './routes/studies';
 import { taskSetRoutes } from './routes/task-sets';
@@ -74,6 +75,7 @@ export function createApp(deps: AppDependencies): Express {
   app.use('/api', authRoutes(ctx));
   app.use('/api', participantRoutes(ctx, deps.config.SESSION_TIMEOUT_MINUTES));
   app.use('/api', studyRoutes(ctx));
+  app.use('/api', questionnaireRoutes(ctx));
   app.use('/api', researchRoutes(ctx));
   app.use('/api', taskRoutes(ctx));
   app.use('/api', taskSetRoutes(ctx));

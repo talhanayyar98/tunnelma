@@ -5,6 +5,8 @@ import type {
   CheckinConfig,
   ClientEvent,
   ConsentChoices,
+  QuestionnaireItem,
+  QuestionnaireWhen,
   ResearcherRole,
   SessionClient,
   Signals,
@@ -72,6 +74,26 @@ export interface ConditionDoc {
   support: SupportConfig;
   groupSize: number;
   createdAt: Date;
+  synthetic: boolean;
+}
+
+export interface QuestionnaireDoc {
+  _id: string;
+  studyId: string;
+  title: string;
+  when: QuestionnaireWhen;
+  /** Scheduled sessions it is shown in; null for every session (and always for `end`). */
+  sessions: number[] | null;
+  order: number;
+  /** Every version the study has used; the last is current. */
+  versions: {
+    version: number;
+    instructions: string;
+    items: QuestionnaireItem[];
+    publishedAt: Date;
+  }[];
+  createdAt: Date;
+  updatedAt: Date;
   synthetic: boolean;
 }
 

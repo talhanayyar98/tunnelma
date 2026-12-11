@@ -340,6 +340,7 @@ export async function removeSynthetic(c: Collections): Promise<Removed> {
   });
   const participants = await c.participants.deleteMany(scope);
   await c.conditions.deleteMany(scope);
+  await c.questionnaires.deleteMany(scope);
   await c.allocations.deleteMany({ studyId: { $in: studyIds } });
   await c.counters.deleteMany({
     _id: { $in: studyIds.flatMap((id) => [`participants:${id}`, `participants:${id}:test`]) },

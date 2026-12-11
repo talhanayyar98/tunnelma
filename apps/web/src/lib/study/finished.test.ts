@@ -19,6 +19,7 @@ const progress = (states: ProgressResponse['sessions'][number]['state'][]): Prog
     state,
     opensAt: state === 'waiting' ? '2026-12-18T08:00:00.000Z' : null,
   })),
+  pending: null,
 });
 
 describe('nextSession', () => {

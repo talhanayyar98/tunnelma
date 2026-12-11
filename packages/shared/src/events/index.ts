@@ -73,7 +73,7 @@ export const ClientEvent = z.discriminatedUnion('type', [
   event(
     'questionnaire.response',
     QuestionnaireResponsePayload,
-    'The participant sent a questionnaire.',
+    'The participant sent a questionnaire. Stored by the server once it has checked the answers, so its clientTs and clientMono are server time.',
   ),
 ]);
 export type ClientEvent = z.infer<typeof ClientEvent>;
@@ -89,7 +89,10 @@ export function isEventType(type: string): type is EventType {
 }
 
 /** Event types only the server makes; the API refuses them from browsers. */
-export const SERVER_EVENT_TYPES: readonly EventType[] = ['support.trigger'];
+export const SERVER_EVENT_TYPES: readonly EventType[] = [
+  'support.trigger',
+  'questionnaire.response',
+];
 
 export function isServerEventType(type: string): boolean {
   return (SERVER_EVENT_TYPES as readonly string[]).includes(type);

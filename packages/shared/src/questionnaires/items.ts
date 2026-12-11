@@ -85,6 +85,7 @@ export type QuestionnaireVersion = z.infer<typeof QuestionnaireVersion>;
 
 const sessions = z
   .array(z.number().int().min(1).max(20))
+  .min(1)
   .max(20)
   .nullable()
   .describe('Scheduled sessions it is shown in; empty for every session.');
@@ -146,6 +147,14 @@ export function checkAnswers(
 ): { itemId: string; problem: string }[] {
   const byId = new Map(answers.map((a) => [a.itemId, a]));
   const problems: { itemId: string; problem: string }[] = [];
+  const known = new Set(list.map((i) => i.id));
+  for (const [i, answer] of answers.entries()) {
+    if (!known.has(answer.itemId)) {
+      problems.push({ itemId: answer.itemId, problem: 'Not an item of this questionnaire.' });
+    } else if (answers.findIndex((a) => a.itemId === answer.itemId) !== i) {
+      problems.push({ itemId: answer.itemId, problem: 'Answered twice.' });
+    }
+  }
   for (const item of list) {
     const answer = byId.get(item.id);
     const empty =
@@ -176,4 +185,27 @@ export function checkAnswers(
     }
   }
   return problems;
+}
+
+/**
+ * The answers as stored: one per answered item, in item order, holding only the field its item
+ * type uses. Skipped items are left out.
+ */
+export function storedAnswers(
+  list: readonly QuestionnaireItem[],
+  answers: readonly QuestionnaireAnswer[],
+): QuestionnaireAnswer[] {
+  const byId = new Map(answers.map((a) => [a.itemId, a]));
+  return list.flatMap((item): QuestionnaireAnswer[] => {
+    const answer = byId.get(item.id);
+    if (item.type === 'likert') {
+      return answer?.value === undefined ? [] : [{ itemId: item.id, value: answer.value }];
+    }
+    if (item.type === 'choice') {
+      const choices = answer?.choices ?? [];
+      return choices.length === 0 ? [] : [{ itemId: item.id, choices }];
+    }
+    const text = answer?.text?.trim() ?? '';
+    return text === '' ? [] : [{ itemId: item.id, text }];
+  });
 }

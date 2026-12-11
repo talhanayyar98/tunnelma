@@ -5,13 +5,15 @@ import type { AppContext } from '../context';
 import type { Collections, ParticipantDoc, SessionDoc } from '../db';
 import { toSession } from '../db/mappers';
 import { HttpError } from '../http';
+import { dueForms, pendingAfter } from './questionnaires';
 import { progressOf } from './schedule';
 import { toPublicTask, versionKey, versionsByKey } from './tasks';
 
 /**
  * Starts the participant's next scheduled session, or continues their active one (after a
  * reload, for example). An active session silent longer than the timeout is ended first; starting
- * that scheduled session again makes a new attempt.
+ * that scheduled session again makes a new attempt. Questionnaires still to answer after the last
+ * session come first.
  */
 export async function startSession(
   ctx: AppContext,
@@ -39,6 +41,13 @@ export async function startSession(
   if (!session) {
     const sessions = await ctx.c.sessions.find({ participantId: participant._id }).toArray();
     const { next } = progressOf(study, sessions, { isTest: participant.isTest, now });
+    if (await pendingAfter(ctx, study, sessions)) {
+      throw new HttpError(
+        409,
+        'questionnaire_pending',
+        'Please answer the questionnaire about your last session first.',
+      );
+    }
     if (!next) {
       throw new HttpError(409, 'all_sessions_done', 'You have done every session of this study.');
     }
@@ -79,7 +88,10 @@ export async function startSession(
     await ctx.c.sessions.insertOne(session);
   }
 
-  const versions = await versionsByKey(ctx.c, session.tasks);
+  const [versions, questionnaires] = await Promise.all([
+    versionsByKey(ctx.c, session.tasks),
+    dueForms(ctx, study, session, 'pre'),
+  ]);
   const tasks = session.tasks.flatMap(({ id, version }) => {
     const task = versions.get(versionKey(id, version));
     return task ? [toPublicTask(task)] : [];
@@ -95,6 +107,7 @@ export async function startSession(
     participantCode: participant.code,
     tasks,
     checkins: study.checkins,
+    questionnaires,
   };
 }
 
