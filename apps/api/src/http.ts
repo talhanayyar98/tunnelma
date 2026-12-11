@@ -28,9 +28,11 @@ export function parse<S extends z.ZodType>(schema: S, value: unknown): z.output<
   return result.data;
 }
 
-/** Route parameter, or a 400 if it is missing. Express 5 types params as possibly undefined. */
-export function param(params: Record<string, string | undefined>, name: string): string {
+/** A single route parameter, or a 400 if it is missing. (Wildcard parameters are arrays.) */
+export function param(params: Record<string, string | string[]>, name: string): string {
   const value = params[name];
-  if (!value) throw new HttpError(400, 'invalid_request', `Missing ${name}.`);
+  if (typeof value !== 'string' || value === '') {
+    throw new HttpError(400, 'invalid_request', `Missing ${name}.`);
+  }
   return value;
 }
