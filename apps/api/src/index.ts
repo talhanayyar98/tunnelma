@@ -3,6 +3,7 @@ import { loadTasks } from '@tunnelma/tasks';
 import { createApp } from './app';
 import { loadConfig } from './config';
 import { createDatabase, ensureIndexes } from './db';
+import { endInactiveSessions } from './services/sessions';
 
 const config = loadConfig();
 // Tasks are read once at start; a broken task stops the API with a clear message.
@@ -13,6 +14,16 @@ const app = createApp({ database, tasks, config });
 ensureIndexes(database.collections).catch((error: unknown) => {
   console.error('[api] could not create database indexes:', error);
 });
+
+// Sessions whose browser went away without finishing are closed after SESSION_TIMEOUT_MINUTES.
+const sweep = setInterval(() => {
+  endInactiveSessions(database.collections, new Date(), config.SESSION_TIMEOUT_MINUTES).catch(
+    (error: unknown) => {
+      console.error('[api] could not end inactive sessions:', error);
+    },
+  );
+}, 10 * 60_000);
+sweep.unref();
 
 const server = app.listen(config.PORT, config.HOST, (error) => {
   if (error) {

@@ -51,7 +51,7 @@ export async function startTestApp(
   const app = createApp({
     database: appDatabase,
     tasks: TASKS,
-    config: { COOKIE_SECURE: false, LOGIN_HOURS: 12 },
+    config: { COOKIE_SECURE: false, LOGIN_HOURS: 12, SESSION_TIMEOUT_MINUTES: 120 },
     ...(options.now && { now: options.now }),
   });
   const server = app.listen(0, '127.0.0.1');
