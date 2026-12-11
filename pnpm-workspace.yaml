@@ -1,0 +1,9 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Every dependency version lives here; packages refer to it as "catalog:".
+# Checked against the npm registry on 2026-12-11.
+catalog:
+  # Pinned to 6.0.x: typescript-eslint 8.75 supports typescript <6.1.0 (TS 7 not yet).
+  typescript: 6.0.3
