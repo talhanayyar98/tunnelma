@@ -54,8 +54,8 @@ export function SessionView({ id }: { id: string }): ReactNode {
       <p className="muted">
         Started {new Date(session.startedAt).toLocaleString()} · {duration(sessionLength(session))}{' '}
         · {session.status === 'active' ? 'active' : `ended (${session.endReason ?? '?'})`} ·{' '}
-        {session.tasksSolved} tasks solved · {session.checkinsAnswered} check-ins answered ·{' '}
-        {session.client.browser}, {session.client.os}, {session.client.viewportWidth}×
+        {count(session.tasksSolved, 'task')} solved · {count(session.checkinsAnswered, 'check-in')}{' '}
+        answered · {session.client.browser}, {session.client.os}, {session.client.viewportWidth}×
         {session.client.viewportHeight}
       </p>
       {events.length === 0 ? <p>No events yet.</p> : <Timeline data={timeline} />}
@@ -100,4 +100,8 @@ export function SessionView({ id }: { id: string }): ReactNode {
       </div>
     </>
   );
+}
+
+function count(n: number, noun: string): string {
+  return `${String(n)} ${noun}${n === 1 ? '' : 's'}`;
 }
