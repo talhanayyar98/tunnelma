@@ -12,6 +12,7 @@ import { initials } from '../../lib/initials';
 import { Alert } from '../ui/alert';
 import { ConfirmDialog } from '../ui/dialog';
 import { Icon } from '../ui/icons';
+import type { IconName } from '../ui/icons';
 import { SiteHeader } from '../ui/site-header';
 import { Loading } from '../ui/spinner';
 
@@ -41,6 +42,31 @@ const ROLE_TEXT: Record<ResearcherRole, string> = {
   researcher: 'You can manage studies and download exports.',
   viewer: 'You can look at everything but change nothing.',
 };
+
+/** The researcher pages, and which paths belong to each. */
+const NAV: { href: string; label: string; icon: IconName; section: (path: string) => boolean }[] = [
+  {
+    href: '/researcher',
+    label: 'Studies',
+    icon: 'list',
+    section: (path) =>
+      path === '/researcher' ||
+      path.startsWith('/researcher/studies') ||
+      path.startsWith('/researcher/sessions'),
+  },
+  {
+    href: '/researcher/tasks',
+    label: 'Tasks',
+    icon: 'code',
+    section: (path) => path.startsWith('/researcher/tasks'),
+  },
+  {
+    href: '/researcher/task-sets',
+    label: 'Task sets',
+    icon: 'layers',
+    section: (path) => path.startsWith('/researcher/task-sets'),
+  },
+];
 
 type State =
   | { kind: 'loading' }
@@ -91,13 +117,16 @@ export function ResearcherShell({ children }: { children: ReactNode }): ReactNod
         tag="Research"
         nav={
           <nav className="site-nav" aria-label="Research">
-            <Link
-              href="/researcher"
-              data-active="true"
-              aria-current={pathname === '/researcher' ? 'page' : undefined}
-            >
-              <Icon name="list" size={16} /> Studies
-            </Link>
+            {NAV.map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                data-active={item.section(pathname)}
+                aria-current={pathname === item.href ? 'page' : undefined}
+              >
+                <Icon name={item.icon} size={16} /> {item.label}
+              </Link>
+            ))}
           </nav>
         }
         end={<UserMenu researcher={state.researcher} />}

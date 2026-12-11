@@ -133,6 +133,10 @@ hr {
   font-size: 0.875rem;
 }
 
+.mono {
+  font-family: var(--font-mono);
+}
+
 .eyebrow {
   margin: 0 0 0.35rem;
   color: var(--primary);
@@ -317,6 +321,7 @@ input[type='text'],
 input[type='email'],
 input[type='password'],
 input[type='number'],
+input[type='search'],
 textarea,
 select {
   width: 100%;
@@ -347,6 +352,10 @@ select:focus-visible {
   border-color: var(--primary);
   outline: none;
   box-shadow: var(--ring);
+}
+
+[aria-invalid='true'] {
+  border-color: var(--bad);
 }
 
 input:disabled,

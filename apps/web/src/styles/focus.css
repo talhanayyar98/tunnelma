@@ -1599,3 +1599,34 @@ body:has(.theme-focus)::before {
     width: calc(100vw - 1.5rem);
   }
 }
+
+/* Researchers' preview of a task: the task view over the whole window */
+.task-preview {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.task-preview::backdrop {
+  background: #070a13;
+}
+
+.task-preview .workspace {
+  height: 100%;
+}
+
+.preview-note {
+  display: inline-flex;
+  flex: 1;
+  gap: 0.45rem;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  color: var(--subtle);
+  font-size: 0.85rem;
+  font-weight: 550;
+}

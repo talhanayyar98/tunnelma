@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 
 import type { EditorChange } from '../../lib/editor/changes';
 import { monaco } from './monaco';
+import { defineEditorTheme, EDITOR_OPTIONS } from './theme';
 
 export interface CodeEditorProps {
   /** One model per task, so each task keeps its own undo history. */
@@ -37,48 +38,8 @@ function modelFor(taskId: string, code: string): monaco.editor.ITextModel {
   return model;
 }
 
-/**
- * A dark theme in the site's colours, on top of the familiar dark editor colours for the code.
- * Only the look: no completions or hints are added.
- */
-const THEME = 'tunnelma-dark';
 /** Editors narrower than this (in pixels) leave out the minimap. */
 const MINIMAP_MIN_WIDTH = 560;
-let themeDefined = false;
-
-function defineTheme(): void {
-  if (themeDefined) return;
-  monaco.editor.defineTheme(THEME, {
-    base: 'vs-dark',
-    inherit: true,
-    rules: [{ token: 'comment', foreground: '6a9955', fontStyle: 'italic' }],
-    colors: {
-      'editor.background': '#0d1120',
-      'editor.foreground': '#d4d4d4',
-      'editor.lineHighlightBackground': '#ffffff08',
-      'editor.lineHighlightBorder': '#00000000',
-      'editor.selectionBackground': '#4f46e566',
-      'editor.inactiveSelectionBackground': '#4f46e533',
-      'editor.selectionHighlightBackground': '#818cf826',
-      'editorCursor.foreground': '#a5b4fc',
-      'editorLineNumber.foreground': '#4b5574',
-      'editorLineNumber.activeForeground': '#c7d2fe',
-      'editorIndentGuide.background1': '#ffffff10',
-      'editorIndentGuide.activeBackground1': '#ffffff2e',
-      'editorBracketMatch.background': '#4f46e533',
-      'editorBracketMatch.border': '#818cf880',
-      'editorGutter.background': '#0d1120',
-      'editorWidget.background': '#141a2e',
-      'editorWidget.border': '#ffffff1a',
-      'minimap.background': '#0b0f1c',
-      'scrollbar.shadow': '#00000000',
-      'scrollbarSlider.background': '#ffffff14',
-      'scrollbarSlider.hoverBackground': '#ffffff24',
-      'scrollbarSlider.activeBackground': '#ffffff30',
-    },
-  });
-  themeDefined = true;
-}
 
 export default function CodeEditor(props: CodeEditorProps): ReactNode {
   const host = useRef<HTMLDivElement>(null);
@@ -91,30 +52,12 @@ export default function CodeEditor(props: CodeEditorProps): ReactNode {
 
   useEffect(() => {
     if (!host.current) return;
-    defineTheme();
+    defineEditorTheme(monaco.editor);
     const instance = monaco.editor.create(host.current, {
+      ...EDITOR_OPTIONS,
       model: null,
-      theme: THEME,
-      automaticLayout: true,
       minimap: { enabled: true, renderCharacters: false, showSlider: 'mouseover', maxColumn: 60 },
-      fontFamily: "'SF Mono', Menlo, Monaco, Consolas, 'Cascadia Mono', 'Courier New', monospace",
-      fontSize: 14,
-      lineHeight: 22,
       padding: { top: 12, bottom: 12 },
-      renderLineHighlight: 'all',
-      smoothScrolling: true,
-      cursorBlinking: 'smooth',
-      cursorSmoothCaretAnimation: 'on',
-      bracketPairColorization: { enabled: true },
-      overviewRulerBorder: false,
-      scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10, useShadows: false },
-      scrollBeyondLastLine: false,
-      // A plain editor: no completions, so the code is what the student typed.
-      quickSuggestions: false,
-      suggestOnTriggerCharacters: false,
-      wordBasedSuggestions: 'off',
-      parameterHints: { enabled: false },
-      'semanticHighlighting.enabled': false,
       ariaLabel: 'Code editor',
     });
     editor.current = instance;
