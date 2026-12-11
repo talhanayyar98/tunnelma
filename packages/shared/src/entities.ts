@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { CheckinConfig } from './checkins';
 import { Id, IsoDateTime } from './ids';
+import { SupportType } from './support';
 import { TaskId, TaskVersion } from './tasks';
 
 export const StudyMode = z
@@ -65,12 +66,6 @@ export const Study = z.object({
   synthetic: z.boolean().describe('True for demo data made by the seed script.'),
 });
 export type Study = z.infer<typeof Study>;
-
-export const SupportType = z
-  .enum(['none', 'scripted', 'llm'])
-  .describe(
-    'none: triggers are only logged. scripted: researcher-written text. llm: generated text.',
-  );
 
 export const Condition = z.object({
   id: Id.describe('Condition id.'),

@@ -280,7 +280,7 @@ One row per condition of the study.
 | `id` | id |  | yes | Condition id. |
 | `studyId` | id |  | yes | Study the condition belongs to. |
 | `name` | text |  | yes | Condition name. |
-| `support.type` | text |  | yes | none: triggers are only logged. scripted: researcher-written text. llm: generated text. Values: `none`, `scripted`, `llm`. |
+| `support.type` | text |  | yes | none: triggers are only logged. scripted: researcher-written hints. llm: generated hints (Phase 4). Values: `none`, `scripted`, `llm`. |
 | `groupSize` | integer |  | yes | 1 for solo work, 2 or more for groups. |
 | `createdAt` | datetime |  | yes | When the condition was created. |
 | `synthetic` | boolean |  | yes | True for demo data made by the seed script. |
