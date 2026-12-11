@@ -105,6 +105,8 @@ describe('StudyController', () => {
     const { controller, types, last } = setup();
     controller.start();
     controller.stop();
+    controller.start(); // React starts effects twice in development
+    controller.stop();
     expect(types()).toEqual(['task.open', 'code.snapshot']);
     expect(last('task.open')).toEqual({
       taskId: 'py-a',

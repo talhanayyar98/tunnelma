@@ -9,6 +9,7 @@ import { CheckinScheduler } from '../checkins/scheduler';
 import type { CheckinCue } from '../checkins/scheduler';
 import type { EditorChange } from '../editor/changes';
 import { EditBuffer, IdleTracker, toCodeChanges } from '../editor/changes';
+import { round3 } from '../logger/clock';
 import { isSolved, runPayloads } from '../runner/run-events';
 import type { CodeRunner, RunResult } from '../runner/types';
 import type { Work, WorkStore } from './work';
@@ -34,6 +35,8 @@ export interface StudyState {
   results: Readonly<Record<string, RunResult | undefined>>;
   running: boolean;
   runner: 'loading' | 'ready' | 'failed';
+  /** Why the runner could not start. */
+  runnerError: string | null;
   checkin: OpenCheckin | null;
   finished: boolean;
 }
@@ -71,6 +74,7 @@ export class StudyController {
   #state: StudyState;
   #read: (taskId: string) => string | null = () => null;
   #timer: ReturnType<typeof setInterval> | undefined;
+  #started = false;
   #lastSnapshotAt: number;
 
   constructor(options: StudyControllerOptions) {
@@ -91,6 +95,7 @@ export class StudyController {
       results: {},
       running: false,
       runner: 'loading',
+      runnerError: null,
       checkin: null,
       finished: false,
     };
@@ -100,8 +105,11 @@ export class StudyController {
       () => {
         this.#set({ runner: 'ready' });
       },
-      () => {
-        this.#set({ runner: 'failed' });
+      (error: unknown) => {
+        this.#set({
+          runner: 'failed',
+          runnerError: error instanceof Error ? error.message : String(error),
+        });
       },
     );
   }
@@ -125,10 +133,11 @@ export class StudyController {
 
   // --- Lifecycle ---
 
-  /** Opens the current task and starts the one-second tick. */
+  /** Opens the current task (the first time) and starts the one-second tick. */
   start(): void {
-    if (this.#timer !== undefined || !this.task) return;
-    this.#opened();
+    if (this.#timer !== undefined || !this.task || this.#state.finished) return;
+    if (!this.#started) this.#opened();
+    this.#started = true;
     this.#timer = setInterval(() => {
       this.tick();
     }, TICK_MS);
@@ -184,7 +193,9 @@ export class StudyController {
     this.#buffer(task.id).add(toCodeChanges(changes));
     this.#scheduler.edited();
     const idleMs = this.#idle.end(this.#o.logger.now());
-    if (idleMs !== null) this.#log('editor.idle', { taskId: task.id, state: 'end', idleMs });
+    if (idleMs !== null) {
+      this.#log('editor.idle', { taskId: task.id, state: 'end', idleMs: round3(idleMs) });
+    }
   }
 
   focusChanged(focused: boolean): void {
@@ -304,7 +315,9 @@ export class StudyController {
     if (!task) return;
     this.#flushEdits();
     const idleMs = this.#idle.end(this.#o.logger.now());
-    if (idleMs !== null) this.#log('editor.idle', { taskId: task.id, state: 'end', idleMs });
+    if (idleMs !== null) {
+      this.#log('editor.idle', { taskId: task.id, state: 'end', idleMs: round3(idleMs) });
+    }
   }
 
   #flushEdits(): void {
@@ -346,7 +359,7 @@ export class StudyController {
       ...(answer && { itemId: answer.itemId }),
       ...(answer?.valence !== undefined && { valence: answer.valence }),
       ...(answer?.arousal !== undefined && { arousal: answer.arousal }),
-      rtMs: Math.max(0, this.#o.logger.now() - open.shownAt),
+      rtMs: round3(Math.max(0, this.#o.logger.now() - open.shownAt)),
     });
     this.#scheduler.closed();
     this.#set({ checkin: null });
