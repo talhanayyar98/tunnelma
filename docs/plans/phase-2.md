@@ -2,7 +2,7 @@
 
 Goal (BUILD_SPEC §7): a researcher creates a task with tests and scripted hints in the dashboard without touching code, puts it in a task set, and runs a 2-condition, 3-session study with test participants. Both conditions get the same task set, each participant's sessions are linked, every session records its task versions, and the export lets the conditions be compared. One Playwright test covers that flow.
 
-Phase 1 is merged into `main` (PRs #2 and #3). This plan changes the Phase 1 data model in several places. §2 lists every change, and they need your approval before work starts. The open questions are in §8.
+Phase 1 is merged into `main` (PRs #2 and #3). This plan changes the Phase 1 data model in several places; §2 lists every change. The plan, including these changes, was approved on 2026-12-11; the decisions are in §8.
 
 ## 1. What gets built
 
@@ -31,10 +31,10 @@ Phase 1 is merged into `main` (PRs #2 and #3). This plan changes the Phase 1 dat
 
      Test participants use their own blocks, so trial runs never take real allocation slots. Each participant records how and when they were assigned.
 
-   - **Schedule:** sessions 1..N, each with a title, a task set and optional opening rules (question 2). Every condition gets the same sessions and the same tasks in the same order. When the study opens, the exact task versions are fixed (question 3).
+   - **Schedule:** sessions 1..N, each with a title, a task set and optional opening rules (decision 2). Every condition gets the same sessions and the same tasks in the same order. When the study opens, the exact task versions are fixed (decision 3).
    - **Participants:**
      - A list with each participant's code, condition, sessions done (for example "2 of 3"), test flag, consent and withdrawal.
-     - Personal codes can be generated in bulk (question 1), for test participants or for manual assignment. They come as a printable list and a CSV, and are shown only once.
+     - Personal codes can be generated in bulk (decision 1), for test participants or for manual assignment. They come as a printable list and a CSV, and are shown only once.
      - A researcher can withdraw a participant on their behalf after typing the participant code to confirm.
    - **Retention:** the existing "days to keep data after the study closes" setting now takes effect (see "Data lifecycle" below).
 4. **Support engine** (in the API, as the reuse plan §3.6 decided):
@@ -67,7 +67,7 @@ Phase 1 is merged into `main` (PRs #2 and #3). This plan changes the Phase 1 dat
      - a technology-acceptance section (usefulness, ease of use, intention to use). Its item text is a marked placeholder that researchers replace with the exact items of their instrument.
    - After the study opens, a saved change creates a new version, as the consent text does.
 6. **Data quality**, per study and on each session's page. For each session it shows:
-   - events received, and the share of expected events (question 4);
+   - events received, and the share of expected events (decision 4);
    - events rejected;
    - the longest silence while the page was visible and online;
    - time hidden and time offline, and page reloads;
@@ -87,7 +87,7 @@ Phase 1 is merged into `main` (PRs #2 and #3). This plan changes the Phase 1 dat
 
 ### Student side
 
-1. **Coming back for later sessions** (question 1):
+1. **Coming back for later sessions** (decision 1):
    - At first join, the participant gets a personal code (for example `K7MP-4QXT`) to keep, with copy and download buttons. Next time they enter it on the join page and continue as the same participant.
    - The browser forgets the participant once a session is finished, so on a shared lab computer the next student does not continue as the previous one.
    - With manual assignment the study code does not work; participants join with the personal code the researcher handed out.
@@ -112,7 +112,7 @@ Phase 1 is merged into `main` (PRs #2 and #3). This plan changes the Phase 1 dat
 
 - **Withdrawal:**
   - The participant and their consent record are marked withdrawn.
-  - Their events, sessions and questionnaire answers are left out of exports at once, and the next sweep deletes them (every 10 minutes; question 5).
+  - Their events, sessions and questionnaire answers are left out of exports at once, and the next sweep deletes them (every 10 minutes; decision 5).
   - The participant row (code, condition, withdrawal time, deletion time) and the consent record stay as a tombstone, so the study keeps a correct count of who joined and who withdrew.
 - **Retention:**
   - Closing a study records `closedAt`. When `closedAt` plus `retentionDays` has passed, the sweep deletes all participant data of the study and keeps its settings and the audit log.
@@ -149,7 +149,7 @@ The demo study becomes a 2-condition, 3-session study:
 
 16 synthetic participants are spread over sessions 1–3. Some drop out and one withdraws. Their triggers and hints come from the real rules module. The 7 bundled tasks get 2–3 scripted hints each.
 
-## 2. Data model changes (need approval)
+## 2. Data model changes
 
 | Collection | Change |
 | --- | --- |
@@ -164,7 +164,7 @@ The demo study becomes a 2-condition, 3-session study:
 | `conditions` | `support` grows from `{ type }` to `{ type, rules[], cooldownSec, graceSec, maxPerTask, templates[] }`. |
 | `participants` | `tokenHash` becomes `tokenHashes[]` (one per device). Added: `personalCodeHash` (unique), `assignment` (`method`, `block?`, `at`), `joinedAt`, `dataDeletedAt`. A participant can exist before joining (codes made in advance): `joinedAt` is then empty, and so is `conditionId` until assignment. Test participants get codes `T001`, `T002`, …, so the code pattern widens from `P\d{3,}` to `[PT]\d{3,}`. |
 | `sessions` | `index` now means the scheduled session (1..N). Added: `attempt` (2 if, for example, session 2 timed out and the participant started it again) and `rejectedEvents`. `endReason` adds `withdrawn`. |
-| `events` | The envelope adds `pageLoadId` and `seq` (question 4). Stored events add `source` (`client \| server`): `support.trigger` is made by the server and carries the session time of the moment it fired. |
+| `events` | The envelope adds `pageLoadId` and `seq` (decision 4). Stored events add `source` (`client \| server`): `support.trigger` is made by the server and carries the session time of the moment it fired. |
 
 ### Event schema 1.1.0 (a minor bump: new types and optional fields)
 
@@ -185,7 +185,7 @@ Phase 1 events stay valid: they carry version 1.0.0 and no `seq`.
 | Student | `POST /participants/login` (personal code → token; rate-limited), `GET /participants/me` (progress through the schedule), `POST /participants/me/withdraw`, `POST /sessions/:id/support` (every 5 s while the task view is visible: sends the session time, returns new hints and lets time-based rules fire). `POST /participants` also returns the personal code. `POST /sessions` starts the next scheduled session and returns its questionnaires. |
 | Researcher, tasks | `GET/POST /tasks`, `GET/PUT/DELETE /tasks/:id`, `POST /tasks/:id/archive`, `GET /tasks/:id/versions/:version`, `GET /tasks/:id/yaml`, `POST /tasks/import` |
 | Researcher, task sets | `GET/POST /task-sets`, `GET/PUT /task-sets/:id`, `POST /task-sets/:id/archive`, `GET /task-sets/:id/yaml`, `POST /task-sets/import` |
-| Researcher, per study | `GET/POST /studies/:id/conditions`, `PATCH/DELETE /conditions/:id`, `GET/POST /studies/:id/questionnaires`, `PUT/DELETE /questionnaires/:id`, `GET /questionnaire-templates`, `GET/POST /studies/:id/participants` (POST generates codes), `POST /participants/:id/withdraw`, `GET /studies/:id/quality`, `POST /studies/:id/task-versions` (switch to newer task versions; only if question 3 is answered that way), `GET /audit?studyId=` |
+| Researcher, per study | `GET/POST /studies/:id/conditions`, `PATCH/DELETE /conditions/:id`, `GET/POST /studies/:id/questionnaires`, `PUT/DELETE /questionnaires/:id`, `GET /questionnaire-templates`, `GET/POST /studies/:id/participants` (POST generates codes), `POST /participants/:id/withdraw`, `GET /studies/:id/quality`, `POST /studies/:id/task-versions` (switch to newer task versions), `GET /audit?studyId=` |
 
 Roles stay as in Phase 1: viewers read, researchers also edit, generate codes, withdraw and export, and admins also see the whole audit log.
 
@@ -269,14 +269,16 @@ docs/                     ethics/biometrics.md; ADR 0008 (returning participants
 6. **Instrument wording.** NASA-TLX is public domain and ships with its official wording. TAM and UTAUT item wording is copyrighted, so that template has placeholders that researchers replace.
 7. **Hidden tests still reach the browser** (a Phase 1 known issue). Hints, reference solutions and other conditions' settings do not.
 
-## 8. Open questions (my recommendation in brackets)
+## 8. Decisions
 
-1. **How do participants come back for sessions 2 and 3?** BUILD_SPEC asks for persistent pseudonymous ids, but not how a student proves who they are on another day or another computer. [A personal code made at first join and shown once, with copy and download, that the student types next time. Only its hash is stored. Researchers can also generate codes in advance, which manual assignment and test participants need. The browser forgets the participant after Finish, for shared lab computers.]
-2. **When does a later session open?** [After the participant's previous session has ended. Each session can also have two optional rules: an opening date, and a minimum gap after the previous session (for example 6 days). Test participants ignore both.]
-3. **Task versions in an open study.** Editing a task creates a new version. Should studies that are already running pick it up? [No. Opening a study fixes its task versions, and the study page offers "use the newer version" as an explicit, audited action. Both conditions always get the same version.]
-4. **"% of expected events received".** This needs a way to notice missing events. [Add `pageLoadId` (one per page load) and `seq` (1, 2, 3, … within it) to the envelope; a gap in `seq` is a lost event. The alternative is an estimate from the once-a-minute `clock.sync` events, which misses short losses.]
-5. **When is a withdrawn participant's data deleted?** [It is left out of exports at once and deleted by the next sweep, within 10 minutes. A tombstone row and the consent record stay. The alternative is a grace period, for example 7 days, in which a researcher can undo a mistaken withdrawal.]
-6. **Live monitor.** BUILD_SPEC §6.2 lists one, but no phase includes it. [Add a small "active now" panel to the data-quality tab: active sessions, last seen and events per minute. It uses the same numbers. The alternative is to leave it for Phase 5.]
+Plan approved on 2026-12-11, with the recommendations:
+
+1. **Returning participants:** a personal code made at first join and shown once, with copy and download; the student types it next time, and only its hash is stored. Researchers can also generate codes in advance, for manual assignment and test participants. The browser forgets the participant after Finish. Recorded in ADR 0008.
+2. **Opening of later sessions:** after the participant's previous session has ended, plus two optional rules per session: an opening date and a minimum gap after the previous session. Test participants ignore both.
+3. **Task versions in an open study:** fixed when the study opens; "use the newer versions" is an explicit, audited action. Recorded in ADR 0010.
+4. **Expected events:** the envelope gets `pageLoadId` and `seq`.
+5. **Withdrawal:** data is left out of exports at once and deleted by the next sweep, within 10 minutes; a tombstone row and the consent record stay.
+6. **Live monitor:** a small "active now" panel in the data-quality tab.
 
 **Not in this phase:**
 
