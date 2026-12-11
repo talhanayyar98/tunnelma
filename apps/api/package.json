@@ -15,7 +15,9 @@
   },
   "dependencies": {
     "@tunnelma/shared": "workspace:*",
+    "@tunnelma/tasks": "workspace:*",
     "express": "catalog:",
+    "fflate": "catalog:",
     "mongodb": "catalog:",
     "zod": "catalog:"
   },

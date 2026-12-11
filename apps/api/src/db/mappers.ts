@@ -1,0 +1,125 @@
+import type {
+  ClientEvent,
+  Condition,
+  ConsentRecord,
+  Participant,
+  Researcher,
+  Session,
+  StoredEvent,
+  Study,
+} from '@tunnelma/shared';
+
+import type {
+  ConditionDoc,
+  ConsentDoc,
+  EventDoc,
+  ParticipantDoc,
+  ResearcherDoc,
+  SessionDoc,
+  StudyDoc,
+} from './types';
+
+/** Documents to API objects: `_id` becomes `id`, Dates become ISO strings. */
+
+const iso = (date: Date): string => date.toISOString();
+const isoOrNull = (date: Date | null): string | null => (date ? date.toISOString() : null);
+
+export function toResearcher(doc: ResearcherDoc): Researcher {
+  return {
+    id: doc._id,
+    email: doc.email,
+    name: doc.name,
+    role: doc.role,
+    createdAt: iso(doc.createdAt),
+    disabledAt: isoOrNull(doc.disabledAt),
+  };
+}
+
+export function toStudy(doc: StudyDoc): Study {
+  return {
+    id: doc._id,
+    title: doc.title,
+    description: doc.description,
+    mode: doc.mode,
+    status: doc.status,
+    joinCode: doc.joinCode,
+    signals: doc.signals,
+    consentVersions: doc.consentVersions.map((v) => ({ ...v, publishedAt: iso(v.publishedAt) })),
+    checkins: doc.checkins,
+    taskIds: doc.taskIds,
+    retentionDays: doc.retentionDays,
+    createdBy: doc.createdBy,
+    createdAt: iso(doc.createdAt),
+    updatedAt: iso(doc.updatedAt),
+    synthetic: doc.synthetic,
+  };
+}
+
+export function toCondition(doc: ConditionDoc): Condition {
+  return {
+    id: doc._id,
+    studyId: doc.studyId,
+    name: doc.name,
+    support: doc.support,
+    groupSize: doc.groupSize,
+    createdAt: iso(doc.createdAt),
+    synthetic: doc.synthetic,
+  };
+}
+
+export function toParticipant(doc: ParticipantDoc): Participant {
+  return {
+    id: doc._id,
+    studyId: doc.studyId,
+    code: doc.code,
+    conditionId: doc.conditionId,
+    isTest: doc.isTest,
+    createdAt: iso(doc.createdAt),
+    withdrawnAt: isoOrNull(doc.withdrawnAt),
+    synthetic: doc.synthetic,
+  };
+}
+
+export function toConsent(doc: ConsentDoc): ConsentRecord {
+  return {
+    id: doc._id,
+    studyId: doc.studyId,
+    participantId: doc.participantId,
+    version: doc.version,
+    sha256: doc.sha256,
+    choices: doc.choices,
+    givenAt: iso(doc.givenAt),
+    withdrawnAt: isoOrNull(doc.withdrawnAt),
+  };
+}
+
+export function toSession(doc: SessionDoc): Session {
+  return {
+    id: doc._id,
+    studyId: doc.studyId,
+    participantId: doc.participantId,
+    conditionId: doc.conditionId,
+    groupId: doc.groupId,
+    index: doc.index,
+    status: doc.status,
+    startedAt: iso(doc.startedAt),
+    endedAt: isoOrNull(doc.endedAt),
+    endReason: doc.endReason,
+    lastSeenAt: iso(doc.lastSeenAt),
+    tasks: doc.tasks,
+    client: doc.client,
+    synthetic: doc.synthetic,
+  };
+}
+
+/** A stored event, with fields in the order of the data dictionary. */
+export function toEvent(doc: EventDoc): StoredEvent {
+  const { _id, serverTs, synthetic, ...rest } = doc;
+  return { eventId: _id, ...rest, serverTs: iso(serverTs), synthetic } as StoredEvent;
+}
+
+/** An accepted event as it goes into MongoDB. */
+export function toEventDoc(event: ClientEvent, serverTs: Date, synthetic = false): EventDoc {
+  const { eventId, ...rest } = event;
+  return { _id: eventId, ...rest, serverTs, synthetic };
+}
