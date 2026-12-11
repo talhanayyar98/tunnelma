@@ -37,3 +37,4 @@ catalog:
   uuid: 14.0.3
   yaml: 2.9.1
   fflate: 0.8.4
+  pyodide: 314.0.8
