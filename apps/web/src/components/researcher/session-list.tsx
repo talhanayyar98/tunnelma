@@ -1,7 +1,7 @@
 'use client';
 
 import type { SessionListItem } from '@tunnelma/shared';
-import { SessionListResponse, StudyResponse } from '@tunnelma/shared';
+import { SessionListResponse } from '@tunnelma/shared';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
@@ -40,25 +40,11 @@ export function SessionStatus({
 }
 
 export function SessionList({ studyId }: { studyId: string }): ReactNode {
-  const study = useApi(`/studies/${studyId}`, StudyResponse);
   const { data, error } = useApi(`/studies/${studyId}/sessions`, SessionListResponse);
   return (
     <>
-      <nav aria-label="Breadcrumb">
-        <ol className="crumbs">
-          <li>
-            <Link href="/researcher">Studies</Link>
-          </li>
-          <li>
-            <Link href={`/researcher/studies/${studyId}`}>
-              {study.data?.study.title ?? 'Study'}
-            </Link>
-          </li>
-          <li aria-current="page">Sessions</li>
-        </ol>
-      </nav>
       <div className="title-row">
-        <h1>Sessions</h1>
+        <h2>Sessions</h2>
         {data && <span className="pill">{data.sessions.length.toLocaleString('en')}</span>}
       </div>
       {error !== undefined && <Alert tone="error">{errorMessage(error)}</Alert>}
@@ -79,6 +65,7 @@ export function SessionList({ studyId }: { studyId: string }): ReactNode {
               <thead>
                 <tr>
                   <th>Participant</th>
+                  <th className="num">Session</th>
                   <th>Started</th>
                   <th>Length</th>
                   <th>Status</th>
@@ -95,6 +82,7 @@ export function SessionList({ studyId }: { studyId: string }): ReactNode {
                       <Link href={`/researcher/sessions/${s.id}`}>{s.participantCode}</Link>
                       {s.synthetic && <span className="tag">synthetic</span>}
                     </td>
+                    <td className="num">{s.index}</td>
                     <td className="muted nowrap">{new Date(s.startedAt).toLocaleString()}</td>
                     <td className="nowrap">{duration(sessionLength(s))}</td>
                     <td>

@@ -97,8 +97,8 @@ test('a student solves a task, and a researcher sees the session and exports it'
   expect(Number(await lane('edits').locator('span').first().innerText())).toBeGreaterThan(0);
 
   // ----- Export -----
+  // Every page of the study has the export button.
   await research.getByRole('link', { name: 'Sessions' }).click();
-  await research.getByRole('link', { name: E2E.studyTitle }).click();
   const [download] = await Promise.all([
     research.waitForEvent('download'),
     research.getByRole('link', { name: 'Download export (zip)' }).click(),

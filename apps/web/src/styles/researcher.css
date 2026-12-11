@@ -1068,3 +1068,37 @@
 .schedule-tasks .code-chip {
   margin-left: 0.3rem;
 }
+
+/* A study's pages. */
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin: -0.5rem 0 1.5rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.tabs a {
+  display: inline-flex;
+  gap: 0.4rem;
+  align-items: center;
+  margin-bottom: -1px;
+  padding: 0.6rem 0.85rem;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.tabs a:hover {
+  color: var(--text);
+}
+
+.tabs a[aria-current='page'] {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+}
+
+.card-head > .actions {
+  margin-left: auto;
+}

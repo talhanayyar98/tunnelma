@@ -1,35 +1,22 @@
 'use client';
 
-import type {
-  CheckinConfig,
-  ScheduledSessionInput,
-  Study,
-  StudyMode,
-  StudyStatus,
-  StudyUpdate,
-} from '@tunnelma/shared';
-import {
-  StudyResponse,
-  TaskListResponse,
-  TaskSetListResponse,
-  TaskVersionsResponse,
-} from '@tunnelma/shared';
-import Link from 'next/link';
+import type { CheckinConfig, Study, StudyMode, StudyStatus, StudyUpdate } from '@tunnelma/shared';
+import { StudyResponse, TaskListResponse, TaskSetListResponse } from '@tunnelma/shared';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { api, errorMessage, problemText } from '../../lib/api';
-import { useApi } from '../../lib/use-api';
-import { useBeforeUnload } from '../../lib/use-before-unload';
-import { Alert } from '../ui/alert';
-import { CopyButton } from '../ui/copy-button';
-import { ConfirmDialog } from '../ui/dialog';
-import { Icon } from '../ui/icons';
-import type { IconName } from '../ui/icons';
-import { Loading, Spinner } from '../ui/spinner';
-import { useToast } from '../ui/toast';
-import { useCanEdit } from './shell';
-import { ScheduleEditor, scheduleInput, untestedTasks } from './study/schedule-editor';
+import { api, problemText } from '../../../lib/api';
+import { useApi } from '../../../lib/use-api';
+import { useBeforeUnload } from '../../../lib/use-before-unload';
+import { Alert } from '../../ui/alert';
+import { CopyButton } from '../../ui/copy-button';
+import { ConfirmDialog } from '../../ui/dialog';
+import { Icon } from '../../ui/icons';
+import { useToast } from '../../ui/toast';
+import { useCanEdit } from '../shell';
+import { NumberField, SaveBar, Section } from './form-parts';
+import { scheduleInput, untestedTasks } from './schedule-editor';
+import { useStudy } from './study-frame';
 
 interface Draft {
   title: string;
@@ -38,7 +25,6 @@ interface Draft {
   status: StudyStatus;
   consentText: string;
   checkins: CheckinConfig;
-  schedule: ScheduledSessionInput[];
   retentionDays: number | null;
 }
 
@@ -50,7 +36,6 @@ function draftOf(study: Study): Draft {
     status: study.status,
     consentText: study.consentVersions.at(-1)?.text ?? '',
     checkins: study.checkins,
-    schedule: scheduleInput(study.schedule),
     retentionDays: study.retentionDays,
   };
 }
@@ -67,22 +52,16 @@ function changes(before: Draft, after: Draft): StudyUpdate {
 }
 
 /** Things that are hard to take back, and so are asked about first. */
-type Question = 'new-code' | 'open' | 'close' | 'discard' | 'newer-versions';
+type Question = 'new-code' | 'open' | 'close' | 'discard';
 
-export function StudyEditor({ id }: { id: string }): ReactNode {
-  const { data, error } = useApi(`/studies/${id}`, StudyResponse);
-  if (error !== undefined) return <Alert tone="error">{errorMessage(error)}</Alert>;
-  if (!data) return <Loading>Loading the study…</Loading>;
-  return <Editor key={data.study.updatedAt} initial={data.study} />;
-}
-
-function Editor({ initial }: { initial: Study }): ReactNode {
+/** What the study is, its consent text and check-ins, and opening or closing it. */
+export function StudySetup(): ReactNode {
   const canEdit = useCanEdit();
   const toast = useToast();
   const tasks = useApi('/tasks', TaskListResponse);
   const taskSets = useApi('/task-sets', TaskSetListResponse);
-  const [study, setStudy] = useState(initial);
-  const [draft, setDraft] = useState(() => draftOf(initial));
+  const { study, setStudy } = useStudy();
+  const [draft, setDraft] = useState(() => draftOf(study));
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [question, setQuestion] = useState<Question | null>(null);
@@ -140,30 +119,11 @@ function Editor({ initial }: { initial: Study }): ReactNode {
     }
   };
 
-  const newerVersions = async (): Promise<void> => {
-    try {
-      const { study: saved, changed } = await api(`/studies/${study.id}/task-versions`, {
-        method: 'POST',
-        schema: TaskVersionsResponse,
-      });
-      setStudy(saved);
-      toast(
-        changed.length === 0
-          ? 'Every task already has its newest version'
-          : `${String(changed.length)} ${changed.length === 1 ? 'task uses its' : 'tasks use their'} newest version now`,
-      );
-    } catch (e) {
-      setProblem(problemText(e));
-    } finally {
-      setQuestion(null);
-    }
-  };
-
   const consentVersion = study.consentVersions.at(-1)?.version ?? 1;
   const joinUrl =
     typeof window === 'undefined' ? '' : `${window.location.origin}/join/${study.joinCode}`;
   const untested = untestedTasks(
-    draft.schedule,
+    scheduleInput(study.schedule),
     taskSets.data?.taskSets ?? [],
     tasks.data?.tasks ?? [],
   );
@@ -171,32 +131,6 @@ function Editor({ initial }: { initial: Study }): ReactNode {
 
   return (
     <>
-      <nav aria-label="Breadcrumb">
-        <ol className="crumbs">
-          <li>
-            <Link href="/researcher">Studies</Link>
-          </li>
-          <li aria-current="page">{study.title}</li>
-        </ol>
-      </nav>
-      <div className="title-row">
-        <h1>{study.title}</h1>
-        <span className="pill" data-status={study.status}>
-          {study.status}
-        </span>
-        {study.synthetic && <span className="tag">demo</span>}
-        <div className="actions">
-          <Link className="button" href={`/researcher/studies/${study.id}/sessions`}>
-            <Icon name="users" /> Sessions
-          </Link>
-          {canEdit && (
-            <a className="button" href={`/api/studies/${study.id}/export`} download>
-              <Icon name="download" /> Download export (zip)
-            </a>
-          )}
-        </div>
-      </div>
-
       <div className="editor-layout">
         <section className="card join-panel" aria-labelledby="joining-title">
           <div className="join-code-box">
@@ -326,28 +260,6 @@ function Editor({ initial }: { initial: Study }): ReactNode {
                 Saving a changed text makes version {consentVersion + 1}; each participant’s consent
                 records the version they saw.
               </p>
-            </fieldset>
-          </Section>
-
-          <Section
-            icon="layers"
-            title="Schedule"
-            hint={`${String(draft.schedule.length)} ${draft.schedule.length === 1 ? 'session' : 'sessions'}, the same for every condition`}
-          >
-            <fieldset disabled={locked} className="section-body">
-              <ScheduleEditor
-                value={draft.schedule}
-                saved={study.schedule}
-                opened={study.openedAt !== null}
-                taskSets={taskSets.data?.taskSets ?? []}
-                tasks={tasks.data?.tasks ?? []}
-                onChange={(next) => {
-                  set('schedule', next);
-                }}
-                onNewerVersions={() => {
-                  setQuestion('newer-versions');
-                }}
-              />
             </fieldset>
           </Section>
 
@@ -544,35 +456,13 @@ function Editor({ initial }: { initial: Study }): ReactNode {
           {problem && <Alert tone="error">{problem}</Alert>}
 
           {canEdit && (
-            <div className="save-bar" data-dirty={dirty}>
-              <span className="save-state" role="status">
-                {dirty ? (
-                  <>
-                    <i className="dot" aria-hidden="true" /> Unsaved changes
-                  </>
-                ) : (
-                  <>
-                    <Icon name="check" size={16} /> All changes saved
-                  </>
-                )}
-              </span>
-              {dirty && (
-                <button
-                  type="button"
-                  className="ghost"
-                  disabled={saving}
-                  onClick={() => {
-                    setQuestion('discard');
-                  }}
-                >
-                  <Icon name="undo" size={16} /> Undo changes
-                </button>
-              )}
-              <button type="submit" className="primary" disabled={!dirty || saving}>
-                {saving && <Spinner />}
-                {saving ? 'Saving…' : 'Save changes'}
-              </button>
-            </div>
+            <SaveBar
+              dirty={dirty}
+              saving={saving}
+              onUndo={() => {
+                setQuestion('discard');
+              }}
+            />
           )}
         </form>
       </div>
@@ -618,22 +508,6 @@ function Editor({ initial }: { initial: Study }): ReactNode {
         )}
       </ConfirmDialog>
       <ConfirmDialog
-        open={question === 'newer-versions'}
-        title="Use the newer task versions?"
-        icon="refresh"
-        confirmLabel="Use newer versions"
-        onConfirm={() => void newerVersions()}
-        onCancel={() => {
-          setQuestion(null);
-        }}
-      >
-        <p>
-          Sessions that start from now on get the newest version of each task. Sessions that already
-          ran keep the version they had, and the export lists both. This is recorded in the study’s
-          log.
-        </p>
-      </ConfirmDialog>
-      <ConfirmDialog
         open={question === 'close'}
         title="Close the study?"
         icon="lock"
@@ -671,54 +545,5 @@ function Editor({ initial }: { initial: Study }): ReactNode {
         <p>Everything you changed since the last save goes back to how it was.</p>
       </ConfirmDialog>
     </>
-  );
-}
-
-/** A card with a heading, for one part of the form. */
-function Section({
-  icon,
-  title,
-  hint,
-  children,
-}: {
-  icon: IconName;
-  title: string;
-  hint: string;
-  children: ReactNode;
-}): ReactNode {
-  const id = `section-${title.toLowerCase().replace(/\W+/g, '-')}`;
-  return (
-    <section className="card section" aria-labelledby={id}>
-      <header className="card-head">
-        <span className="icon-badge">
-          <Icon name={icon} size={20} />
-        </span>
-        <div>
-          <h2 id={id}>{title}</h2>
-          <p>{hint}</p>
-        </div>
-      </header>
-      {children}
-    </section>
-  );
-}
-
-function NumberField(props: {
-  label: string;
-  value: number;
-  onChange: (value: number) => void;
-}): ReactNode {
-  return (
-    <label>
-      {props.label}
-      <input
-        type="number"
-        min={0}
-        value={props.value}
-        onChange={(e) => {
-          props.onChange(Number(e.target.value));
-        }}
-      />
-    </label>
   );
 }
