@@ -48,13 +48,21 @@ describe('timelineOf', () => {
         itemId: 'confused',
         rtMs: 1_000,
       }),
+      at(30_000, 'questionnaire.response', {
+        questionnaireId: RUN,
+        version: 1,
+        when: 'post',
+        answers: [],
+        durationMs: 5_000,
+      }),
     ]);
-    expect(data.durationMs).toBe(21_000);
+    expect(data.durationMs).toBe(30_000);
     expect(data.tasks).toEqual([{ t: 1_000, kind: 'open', label: '1. py-a' }]);
     expect(data.runs).toEqual([{ t: 8_000, kind: 'failed', label: '2/3' }]);
     expect(data.checkins.map((m) => [m.kind, m.label])).toEqual([
       ['shown', 'failed runs'],
       ['answered', 'confused'],
+      ['questionnaire', 'post-session questionnaire'],
     ]);
   });
 

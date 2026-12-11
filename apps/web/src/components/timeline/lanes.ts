@@ -1,11 +1,17 @@
 /** What the timeline shows, worked out from a session's events. */
-import type { PayloadOf, StoredEvent } from '@tunnelma/shared';
+import type { PayloadOf, QuestionnaireWhen, StoredEvent } from '@tunnelma/shared';
+
+const QUESTIONNAIRE_WHEN: Record<QuestionnaireWhen, string> = {
+  pre: 'pre-session questionnaire',
+  post: 'post-session questionnaire',
+  end: 'end-of-study questionnaire',
+};
 
 export interface Marker {
   t: number;
   /**
    * For colour: passed, failed, error, timeout; shown, answered, dismissed, expired; open;
-   * delivered, trigger (logged or held back by a limit), hint, helpful, not_helpful.
+   * delivered, trigger (logged or held back by a limit), hint, helpful, not_helpful; questionnaire.
    */
   kind: string;
   label: string;
@@ -23,6 +29,7 @@ export interface TimelineData {
   edits: Float64Array;
   tasks: Marker[];
   runs: Marker[];
+  /** Check-ins and questionnaires: what the participant reported. */
   checkins: Marker[];
   /** Support triggers, hints shown and their ratings. */
   support: Marker[];
@@ -91,6 +98,9 @@ export function timelineOf(input: readonly StoredEvent[]): TimelineData {
         break;
       case 'checkin.response':
         checkins.push({ t, kind: e.payload.outcome, label: e.payload.itemId ?? e.payload.outcome });
+        break;
+      case 'questionnaire.response':
+        checkins.push({ t, kind: 'questionnaire', label: QUESTIONNAIRE_WHEN[e.payload.when] });
         break;
       case 'support.trigger':
         support.push({
@@ -164,6 +174,6 @@ export function summarize(e: StoredEvent): string {
     case 'hint.closed':
       return e.payload.reason.replace('_', ' ');
     case 'questionnaire.response':
-      return `${e.payload.when}-session questionnaire, ${String(e.payload.answers.length)} answers`;
+      return `${QUESTIONNAIRE_WHEN[e.payload.when]}, version ${String(e.payload.version)}: ${String(e.payload.answers.length)} answers`;
   }
 }

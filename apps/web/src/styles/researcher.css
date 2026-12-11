@@ -553,6 +553,10 @@
   background: var(--ok);
 }
 
+.timeline .marker[data-kind='questionnaire'] {
+  background: var(--primary);
+}
+
 .timeline .marker-label {
   position: absolute;
   top: 0.2rem;

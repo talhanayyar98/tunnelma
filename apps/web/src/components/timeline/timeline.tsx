@@ -123,7 +123,10 @@ export function Timeline({ data }: { data: TimelineData }): ReactNode {
   const lastBefore = [
     ...data.tasks.map((m) => ({ ...m, what: `opened task ${m.label}` })),
     ...data.runs.map((m) => ({ ...m, what: `run (${m.label})` })),
-    ...data.checkins.map((m) => ({ ...m, what: `check-in ${m.kind}: ${m.label}` })),
+    ...data.checkins.map((m) => ({
+      ...m,
+      what: m.kind === 'questionnaire' ? m.label : `check-in ${m.kind}: ${m.label}`,
+    })),
     ...data.support.map((m) => ({ ...m, what: `support: ${m.label}` })),
   ]
     .filter((m) => m.t <= moment)
@@ -176,8 +179,8 @@ export function Timeline({ data }: { data: TimelineData }): ReactNode {
     },
     {
       id: 'checkins',
-      label: 'Check-ins',
-      count: data.checkins.filter((m) => m.kind === 'shown').length,
+      label: 'Self-reports',
+      count: data.checkins.filter((m) => m.kind === 'shown' || m.kind === 'questionnaire').length,
       body: <Markers markers={data.checkins} start={start} span={span} />,
     },
     {
