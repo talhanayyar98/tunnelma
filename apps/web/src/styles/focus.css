@@ -1189,13 +1189,15 @@ body:has(.theme-focus)::before {
 }
 
 /*
- * The check-in: a card in the corner with a gradient edge. The options get a turning gradient
- * border on hover and keyboard focus; every option looks and moves the same, so the look does
- * not favour one answer.
+ * The check-in: a card in the corner with a gradient edge, lighter than anything else on the page
+ * and lit by a violet glow, so it stands out from the panels behind it. The options get a turning
+ * gradient border on hover and keyboard focus; every option looks and moves the same, so the look
+ * does not favour one answer.
  */
 
 .checkin {
-  --card: #12172d;
+  --card: #2d3270;
+  --border: rgb(255 255 255 / 12%);
 
   position: fixed;
   z-index: 30;
@@ -1204,23 +1206,17 @@ body:has(.theme-focus)::before {
   width: min(24rem, calc(100vw - 2rem));
   overflow: hidden;
   padding: 1.1rem 1.15rem 0.85rem;
-  border: 1px solid transparent;
+  border: 2px solid transparent;
   border-radius: 18px;
   background:
-    radial-gradient(24rem 11rem at 100% 0%, rgb(139 92 246 / 16%), transparent 70%) padding-box,
+    radial-gradient(26rem 12rem at 100% 0%, rgb(192 132 252 / 30%), transparent 70%) padding-box,
+    radial-gradient(20rem 10rem at 0% 100%, rgb(56 189 248 / 10%), transparent 70%) padding-box,
     linear-gradient(var(--card), var(--card)) padding-box,
-    conic-gradient(
-        from var(--angle),
-        rgb(99 102 241 / 75%),
-        rgb(139 92 246 / 75%),
-        rgb(217 70 239 / 70%),
-        rgb(56 189 248 / 55%),
-        rgb(99 102 241 / 75%)
-      )
-      border-box;
+    conic-gradient(from var(--angle), #818cf8, #a78bfa, #e879f9, #38bdf8, #818cf8) border-box;
   box-shadow:
-    0 24px 60px -20px rgb(0 0 0 / 80%),
-    0 0 44px -14px rgb(139 92 246 / 50%);
+    0 28px 70px -20px rgb(0 0 0 / 85%),
+    0 0 0 6px rgb(139 92 246 / 14%),
+    0 0 80px -6px rgb(139 92 246 / 65%);
   color: var(--text);
   animation:
     checkin-in 420ms var(--ease-spring),
@@ -1306,7 +1302,7 @@ body:has(.theme-focus)::before {
 }
 
 .checkin-items button {
-  --chip: #181e38;
+  --chip: #3a4084;
 
   min-height: 2.2rem;
   padding: 0.35rem 0.9rem;
@@ -1314,9 +1310,9 @@ body:has(.theme-focus)::before {
   border-radius: var(--radius-full);
   background:
     linear-gradient(var(--chip), var(--chip)) padding-box,
-    linear-gradient(rgb(148 163 184 / 24%), rgb(148 163 184 / 24%)) border-box;
+    linear-gradient(rgb(199 210 254 / 22%), rgb(199 210 254 / 22%)) border-box;
   box-shadow: none;
-  color: #dbe1ee;
+  color: #e6e9f2;
   font-size: 0.86rem;
   font-weight: 550;
   transition:
@@ -1326,7 +1322,7 @@ body:has(.theme-focus)::before {
 }
 
 .checkin-items button:is(:hover, :focus-visible):not(:disabled) {
-  --chip: #1d2344;
+  --chip: #454c96;
 
   border-color: transparent;
   background:
@@ -1435,13 +1431,13 @@ body:has(.theme-focus)::before {
 
 .scale[data-touched='false'] input[type='range']::-webkit-slider-thumb {
   border-color: #94a3b8;
-  background: #232a48;
+  background: var(--card);
   box-shadow: 0 0 0 4px rgb(148 163 184 / 12%);
 }
 
 .scale[data-touched='false'] input[type='range']::-moz-range-thumb {
   border-color: #94a3b8;
-  background: #232a48;
+  background: var(--card);
   box-shadow: 0 0 0 4px rgb(148 163 184 / 12%);
 }
 
@@ -1512,7 +1508,7 @@ body:has(.theme-focus)::before {
   margin: 0.75rem 0 0;
   padding-top: 0.65rem;
   border-top: 1px solid var(--border);
-  color: var(--subtle);
+  color: #b4bdd4;
   font-size: 0.76rem;
 }
 
