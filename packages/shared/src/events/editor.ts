@@ -14,7 +14,9 @@ export const EditorIdlePayload = z.object({
   taskId: TaskId,
   state: z
     .enum(['start', 'end'])
-    .describe('start: 30 s passed without an edit. end: editing resumed.'),
+    .describe(
+      'start: 30 s passed without an edit. end: editing resumed, or the participant left the task.',
+    ),
   idleMs: z.number().min(0).meta({
     description: 'At start: the threshold (30 000). At end: the whole idle time.',
     unit: 'ms',

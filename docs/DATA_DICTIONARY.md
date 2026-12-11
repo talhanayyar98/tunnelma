@@ -170,7 +170,7 @@ No editing for 30 s, or editing resumed after that. File: `events_editor_idle.cs
 | Column | Type | Unit | Required | Description |
 | --- | --- | --- | --- | --- |
 | `taskId` | text |  | yes | Task id, such as py-loops. |
-| `state` | text |  | yes | start: 30 s passed without an edit. end: editing resumed. Values: `start`, `end`. |
+| `state` | text |  | yes | start: 30 s passed without an edit. end: editing resumed, or the participant left the task. Values: `start`, `end`. |
 | `idleMs` | number | ms | yes | At start: the threshold (30 000). At end: the whole idle time. |
 
 ### `checkin.shown`
