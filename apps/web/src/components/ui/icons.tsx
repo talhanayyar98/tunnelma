@@ -7,6 +7,7 @@ const PATHS = {
   'arrow-up': <path d="M12 19V5M6 11l6-6 6 6" />,
   'arrow-down': <path d="M12 5v14M6 13l6 6 6-6" />,
   'chevron-down': <path d="M6 9l6 6 6-6" />,
+  'chevron-right': <path d="M9 6l6 6-6 6" />,
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
   x: <path d="M6 6l12 12M18 6L6 18" />,
   plus: <path d="M12 5v14M5 12h14" />,
@@ -195,6 +196,25 @@ export function Icon({
       focusable="false"
     >
       {PATHS[name]}
+    </svg>
+  );
+}
+
+/** A Python file in the editor's tab: two rounded squares in the language's blue and yellow. */
+export function PythonFileIcon({ size = 16 }: { size?: number }): ReactNode {
+  return (
+    <svg
+      className="icon"
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <rect x="1.5" y="1.5" width="8" height="8" rx="2.5" fill="#4b8bf5" />
+      <rect x="6.5" y="6.5" width="8" height="8" rx="2.5" fill="#f7c948" />
+      <circle cx="4.3" cy="4.3" r="0.9" fill="#0d1120" />
+      <circle cx="11.7" cy="11.7" r="0.9" fill="#0d1120" />
     </svg>
   );
 }

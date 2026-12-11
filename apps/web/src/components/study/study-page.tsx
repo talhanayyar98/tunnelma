@@ -215,12 +215,15 @@ export default function StudyPage({ studyId }: { studyId: string }): ReactNode {
   }
 }
 
-/** The pages around the task view. The logo is not a link: leaving is done with "Finish". */
+/**
+ * The pages around the task view, in its dark theme. The logo is not a link: leaving is done with
+ * "Finish".
+ */
 function Frame({ children }: { children: ReactNode }): ReactNode {
   return (
-    <>
+    <div className="theme-focus focus-frame">
       <SiteHeader brandHref={null} />
       <main className="page">{children}</main>
-    </>
+    </div>
   );
 }

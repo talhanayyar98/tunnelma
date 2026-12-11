@@ -6,6 +6,7 @@ import '../styles/tokens.css';
 import '../styles/base.css';
 import '../styles/ui.css';
 import '../styles/participant.css';
+import '../styles/focus.css';
 import '../styles/researcher.css';
 
 export const metadata: Metadata = {

@@ -1,7 +1,8 @@
 /*
  * Design tokens. The palette is "Focus indigo": primary #4F46E5, accent #F59E0B, text #0F172A,
- * background #FFF7ED. Light only (ADR 0006). Amber is used as a fill with dark text, never as text
- * on a light background, where it is too faint to read.
+ * background #FFF7ED. Light (ADR 0006); the task view gives them dark values in focus.css (ADR 0007).
+ * Amber is used as a fill with dark text, never as text on a light background, where it is too faint
+ * to read.
  */
 :root {
   color-scheme: light;

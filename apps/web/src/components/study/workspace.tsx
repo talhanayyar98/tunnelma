@@ -13,9 +13,10 @@ import { CheckinCard } from '../checkin/checkin-card';
 import { Markdown } from '../markdown';
 import { Alert } from '../ui/alert';
 import { ConfirmDialog } from '../ui/dialog';
-import { Icon } from '../ui/icons';
+import { Icon, PythonFileIcon } from '../ui/icons';
 import { LogoMark } from '../ui/logo';
 import { Loading, Spinner } from '../ui/spinner';
+import { CursorStore, IdeStatus } from './ide-status';
 import { RecordedPanel } from './recorded-panel';
 import { RunOutput } from './run-output';
 
@@ -72,6 +73,7 @@ export function Workspace({ session, onFinish }: Props): ReactNode {
   );
   const [upload, setUpload] = useState<UploadState>(logger.uploadState);
   const [confirming, setConfirming] = useState(false);
+  const [cursor] = useState(() => new CursorStore());
 
   useEffect(() => {
     controller.start();
@@ -93,17 +95,21 @@ export function Workspace({ session, onFinish }: Props): ReactNode {
   const task = tasks[state.position];
   if (!task) {
     return (
-      <main className="page">
-        <h1>{start.study.title}</h1>
-        <Alert tone="warning">This study has no tasks yet. Please ask the research team.</Alert>
-      </main>
+      <div className="theme-focus focus-frame">
+        <main className="page">
+          <h1>{start.study.title}</h1>
+          <Alert tone="warning">This study has no tasks yet. Please ask the research team.</Alert>
+        </main>
+      </div>
     );
   }
   const solvedCount = tasks.filter((t) => state.solved[t.id]).length;
   const allSolved = solvedCount === tasks.length;
+  const solved = state.solved[task.id] ?? false;
+  const last = state.position === tasks.length - 1;
 
   return (
-    <div className="workspace">
+    <div className="workspace theme-focus">
       <header className="study-bar">
         <div className="study-id">
           <LogoMark size={30} />
@@ -116,20 +122,25 @@ export function Workspace({ session, onFinish }: Props): ReactNode {
         <nav aria-label="Tasks" className="task-nav">
           <ol>
             {tasks.map((t, i) => {
-              const solved = state.solved[t.id] ?? false;
+              const done = state.solved[t.id] ?? false;
               return (
-                <li key={t.id} data-solved={solved} data-current={i === state.position}>
+                <li key={t.id} data-solved={done} data-current={i === state.position}>
                   <button
                     type="button"
                     title={t.title}
-                    aria-label={`Task ${String(i + 1)}: ${t.title}${solved ? ' (solved)' : ''}`}
+                    aria-label={`Task ${String(i + 1)}: ${t.title}${done ? ' (solved)' : ''}`}
                     aria-current={i === state.position ? 'step' : undefined}
-                    data-solved={solved}
+                    data-solved={done}
                     onClick={() => {
                       controller.open(i);
                     }}
                   >
-                    {solved ? <Icon name="check" size={15} /> : i + 1}
+                    {i + 1}
+                    {done && (
+                      <span className="tick" aria-hidden="true">
+                        <Icon name="check" size={10} />
+                      </span>
+                    )}
                   </button>
                 </li>
               );
@@ -171,25 +182,30 @@ export function Workspace({ session, onFinish }: Props): ReactNode {
       )}
 
       <div className="panes">
-        <article className="task-pane pane">
-          <div className="task-meta">
-            <span className="task-count">
-              Task {state.position + 1} of {tasks.length}
-            </span>
-            <span className="chip" data-difficulty={task.difficulty}>
-              {task.difficulty}
-            </span>
-            {state.solved[task.id] && (
-              <span className="chip solved-chip">
-                <Icon name="check" size={14} /> solved
-              </span>
-            )}
+        <article className="brief" aria-labelledby="task-title">
+          <div className="brief-scroll">
+            <header className="brief-head">
+              <div className="brief-meta">
+                <span className="task-count">
+                  Task {state.position + 1} of {tasks.length}
+                </span>
+                <span className="chip" data-difficulty={task.difficulty}>
+                  {task.difficulty}
+                </span>
+                {solved && (
+                  <span className="chip solved-chip">
+                    <Icon name="check" size={14} /> solved
+                  </span>
+                )}
+              </div>
+              <h1 id="task-title">{task.title}</h1>
+            </header>
+            <Markdown>{promptBody(task.prompt, task.title)}</Markdown>
           </div>
-          <h1>{task.title}</h1>
-          <Markdown>{promptBody(task.prompt, task.title)}</Markdown>
-          <div className="task-steps">
+          <footer className="brief-nav">
             <button
               type="button"
+              className="nav-prev"
               disabled={state.position === 0}
               onClick={() => {
                 controller.open(state.position - 1);
@@ -199,44 +215,47 @@ export function Workspace({ session, onFinish }: Props): ReactNode {
             </button>
             <button
               type="button"
-              disabled={state.position === tasks.length - 1}
+              className="nav-next"
+              data-ready={solved && !last}
+              disabled={last}
               onClick={() => {
                 controller.open(state.position + 1);
               }}
             >
               Next task <Icon name="arrow-right" size={16} />
             </button>
-          </div>
+          </footer>
         </article>
 
-        <section className="code-pane pane" aria-label="Code">
-          <div className="code-toolbar">
-            <span className="file-tab">
-              <Icon name="file" size={16} /> main.py
+        <section className="ide" aria-label="Code">
+          <div className="ide-tabs">
+            <span className="ide-tab">
+              <PythonFileIcon /> main.py
             </span>
-            <span className="runner-hint">
-              {state.runner === 'loading' ? (
-                <>
-                  <Spinner /> Starting Python… (the first time takes a few seconds)
-                </>
-              ) : state.runner === 'ready' ? (
-                <>
-                  <kbd>Ctrl</kbd>+<kbd>Enter</kbd> or <kbd>⌘</kbd>+<kbd>Enter</kbd> also runs the
-                  code
-                </>
-              ) : null}
-            </span>
-            <button
-              type="button"
-              className="primary run-button"
-              disabled={state.running || state.runner !== 'ready'}
-              onClick={() => {
-                void controller.run();
-              }}
-            >
-              {state.running ? <Spinner /> : <Icon name="play" size={14} />}
-              {state.running ? 'Running…' : 'Run'}
-            </button>
+            <div className="ide-actions">
+              <button
+                type="button"
+                className="run-button"
+                disabled={state.running || state.runner !== 'ready'}
+                onClick={() => {
+                  void controller.run();
+                }}
+              >
+                {state.running ? <Spinner /> : <Icon name="play" size={14} />}
+                {state.running ? 'Running…' : 'Run'}
+              </button>
+            </div>
+          </div>
+          <div className="ide-crumbs">
+            <span>{task.id}</span>
+            <Icon name="chevron-right" size={13} />
+            <PythonFileIcon size={13} />
+            <span className="here">main.py</span>
+            {state.runner === 'ready' && (
+              <span className="ide-hint">
+                <kbd>Ctrl</kbd>+<kbd>Enter</kbd> or <kbd>⌘</kbd>+<kbd>Enter</kbd> also runs the code
+              </span>
+            )}
           </div>
           {state.runner === 'failed' && (
             <div className="runner-problem">
@@ -260,8 +279,10 @@ export function Workspace({ session, onFinish }: Props): ReactNode {
             onReady={(read) => {
               controller.attachEditor(read);
             }}
+            onCursor={cursor.set}
           />
           <RunOutput result={state.results[task.id]} />
+          <IdeStatus runner={state.runner} running={state.running} cursor={cursor} />
         </section>
       </div>
 

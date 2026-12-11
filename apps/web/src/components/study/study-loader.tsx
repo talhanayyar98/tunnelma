@@ -9,12 +9,12 @@ import { Loading } from '../ui/spinner';
 const StudyPage = dynamic(() => import('./study-page'), {
   ssr: false,
   loading: () => (
-    <>
+    <div className="theme-focus focus-frame">
       <SiteHeader brandHref={null} />
       <main className="page">
         <Loading />
       </main>
-    </>
+    </div>
   ),
 });
 
