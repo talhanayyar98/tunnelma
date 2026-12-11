@@ -1,13 +1,19 @@
 'use client';
 
-import type { Researcher } from '@tunnelma/shared';
+import type { Researcher, ResearcherRole } from '@tunnelma/shared';
 import { MeResponse } from '@tunnelma/shared';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { createContext, use, useEffect, useState } from 'react';
+import { createContext, use, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { api, ApiRequestError, errorMessage } from '../../lib/api';
+import { initials } from '../../lib/initials';
+import { Alert } from '../ui/alert';
+import { ConfirmDialog } from '../ui/dialog';
+import { Icon } from '../ui/icons';
+import { SiteHeader } from '../ui/site-header';
+import { Loading } from '../ui/spinner';
 
 const ResearcherContext = createContext<Researcher | null>(null);
 
@@ -23,6 +29,18 @@ export function useResearcher(): Researcher {
 export function useCanEdit(): boolean {
   return useResearcher().role !== 'viewer';
 }
+
+const ROLE_LABEL: Record<ResearcherRole, string> = {
+  admin: 'Admin',
+  researcher: 'Researcher',
+  viewer: 'Viewer',
+};
+
+const ROLE_TEXT: Record<ResearcherRole, string> = {
+  admin: 'You can change everything, including accounts.',
+  researcher: 'You can manage studies and download exports.',
+  viewer: 'You can look at everything but change nothing.',
+};
 
 type State =
   | { kind: 'loading' }
@@ -55,45 +73,113 @@ export function ResearcherShell({ children }: { children: ReactNode }): ReactNod
     };
   }, [router, pathname]);
 
-  if (state.kind === 'loading') {
+  if (state.kind !== 'ready') {
     return (
-      <main className="wide">
-        <p role="status">Loading…</p>
-      </main>
-    );
-  }
-  if (state.kind === 'error') {
-    return (
-      <main className="wide">
-        <p role="alert">{state.message}</p>
-      </main>
+      <>
+        <SiteHeader brandHref="/researcher" tag="Research" />
+        <main className="page" data-size="wide">
+          {state.kind === 'loading' ? <Loading /> : <Alert tone="error">{state.message}</Alert>}
+        </main>
+      </>
     );
   }
 
+  return (
+    <ResearcherContext value={state.researcher}>
+      <SiteHeader
+        brandHref="/researcher"
+        tag="Research"
+        nav={
+          <nav className="site-nav" aria-label="Research">
+            <Link
+              href="/researcher"
+              data-active="true"
+              aria-current={pathname === '/researcher' ? 'page' : undefined}
+            >
+              <Icon name="list" size={16} /> Studies
+            </Link>
+          </nav>
+        }
+        end={<UserMenu researcher={state.researcher} />}
+      />
+      <main className="page" data-size="wide">
+        <div key={pathname} className="enter">
+          {children}
+        </div>
+      </main>
+    </ResearcherContext>
+  );
+}
+
+/** Who is logged in, with what role, and logging out (after asking). */
+function UserMenu({ researcher }: { researcher: Researcher }): ReactNode {
+  const router = useRouter();
+  const menu = useRef<HTMLDivElement>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+
   const logout = async (): Promise<void> => {
+    setBusy(true);
     await api('/auth/logout', { method: 'POST' }).catch(() => undefined);
     router.replace('/researcher/login');
   };
 
   return (
-    <ResearcherContext value={state.researcher}>
-      <header className="researcher-bar">
-        <Link href="/researcher" className="brand">
-          Tunnelma · Research
-        </Link>
-        <span className="muted">
-          {state.researcher.name} ({state.researcher.role})
+    <>
+      <button type="button" className="user-button" popoverTarget="user-menu">
+        <span className="avatar" aria-hidden="true">
+          {initials(researcher.name)}
         </span>
+        <span className="who">
+          <strong>{researcher.name}</strong>
+          <span>{ROLE_LABEL[researcher.role]}</span>
+        </span>
+        <Icon name="chevron-down" size={16} />
+      </button>
+      <div id="user-menu" ref={menu} popover="auto" className="menu">
+        <div className="menu-head">
+          <span className="avatar" data-size="large" aria-hidden="true">
+            {initials(researcher.name)}
+          </span>
+          <div>
+            <strong>{researcher.name}</strong>
+            <span>{researcher.email}</span>
+          </div>
+        </div>
+        <p className="menu-note">
+          <Icon name="shield" size={16} />
+          <span>
+            <strong>{ROLE_LABEL[researcher.role]}.</strong> {ROLE_TEXT[researcher.role]}
+          </span>
+        </p>
         <button
           type="button"
+          className="menu-item danger-text"
           onClick={() => {
-            void logout();
+            menu.current?.hidePopover();
+            setConfirming(true);
           }}
         >
-          Log out
+          <Icon name="log-out" /> Log out
         </button>
-      </header>
-      <main className="wide">{children}</main>
-    </ResearcherContext>
+      </div>
+      <ConfirmDialog
+        open={confirming}
+        title="Log out of Tunnelma?"
+        icon="log-out"
+        confirmLabel="Log out"
+        busyLabel="Logging out…"
+        busy={busy}
+        onConfirm={() => void logout()}
+        onCancel={() => {
+          setConfirming(false);
+        }}
+      >
+        <p>
+          You are logged in as {researcher.name} ({researcher.email}). Changes you have not saved on
+          this page will be lost.
+        </p>
+      </ConfirmDialog>
+    </>
   );
 }
