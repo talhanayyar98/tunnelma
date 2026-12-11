@@ -1,0 +1,316 @@
+# Data dictionary
+
+<!-- Generated from the Zod schemas in packages/shared by `pnpm dictionary`. Do not edit by hand. -->
+
+Event schema version: **1.0.0**. Every study export contains a copy of this file.
+
+## Conventions
+
+- An empty cell means the value is missing or does not apply.
+- Times are ISO 8601 in UTC, such as `2026-12-11T10:00:00.000Z`. Durations and offsets are in milliseconds.
+- Ids are UUIDv7: they sort by creation time. Participants appear only under pseudonymous ids and codes.
+- Cells of type "list" hold JSON; the fields of each element are listed below the table.
+- Booleans are written as `true` and `false`.
+- Text, including code, is exported exactly as recorded. Spreadsheet programs may treat cells starting with `=` as formulas; import the files instead of opening them directly.
+- Rows with `synthetic` = true are demo data made by the seed script. Leave them, and participants with `isTest` = true, out of analyses.
+
+## Files in an export
+
+| File | Contents |
+| --- | --- |
+| `events.jsonl` | Every event, one JSON object per line, with the payload nested under `payload`. |
+| `events_<type>.csv` | One file per event type: the envelope columns, then the payload columns. |
+| `participants.csv` | One row per participant. |
+| `sessions.csv` | One row per session. |
+| `conditions.csv` | One row per condition of the study. |
+| `consents.csv` | One row per consent given, with the exact text version. |
+| `tasks.csv` | One row per task version used in the study. |
+| `study.json` | The study settings: mode, consent texts, check-in settings and task list. |
+| `DATA_DICTIONARY.md` | This file. |
+| `README.txt` | When and by whom the export was made, and the schema version. |
+
+## Event envelope
+
+The first columns of every event file.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `eventId` | id |  | yes | Unique event id (UUIDv7, made in the browser). Duplicates are dropped. |
+| `schemaVersion` | text |  | yes | Version of the event schema the event follows, such as 1.0.0. |
+| `studyId` | id |  | yes | Study the event belongs to. |
+| `sessionId` | id |  | yes | Session the event belongs to. |
+| `participantId` | id |  | yes | Pseudonymous id of the participant. |
+| `groupId` | id |  | no | Group id in group sessions; empty for solo sessions. |
+| `clientTs` | datetime |  | yes | Wall-clock time on the participant's device when the event happened (ISO 8601, UTC). |
+| `clientMono` | number | ms | yes | Time since the session started, from the browser’s monotonic clock. Not affected by changes to the device clock; continues across page reloads. |
+| `clockOffsetMs` | number | ms | no | Estimated server time minus device time. clientTs plus this gives server-aligned time. Empty before the first clock sync. |
+| `serverTs` | datetime |  | yes | When the server received the event (ISO 8601, UTC). |
+| `synthetic` | boolean |  | yes | True for demo data made by the seed script. |
+
+## Event types
+
+### `session.start`
+
+The participant started a session. File: `events_session_start.csv`.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `sessionIndex` | integer |  | yes | Session number for this participant: 1 for the first. |
+| `taskIds` | list of text (JSON) |  | yes | Tasks of the session, in order. |
+
+### `session.end`
+
+The participant ended the session. File: `events_session_end.csv`.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `reason` | text |  | yes | finished: all tasks passed. left: the participant ended the session before that. Values: `finished`, `left`. |
+
+### `task.open`
+
+A task was opened, or the participant switched tasks. File: `events_task_open.csv`.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `taskId` | text |  | yes | Task now on screen. |
+| `taskVersion` | text |  | yes | Version of the task: a hash of its content, so any change gives a new version. |
+| `position` | integer |  | yes | Position of the task in the session, from 1. |
+| `total` | integer |  | yes | Number of tasks in the session. |
+
+### `code.edit`
+
+The code changed. Grouped per second of typing. File: `events_code_edit.csv`.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `taskId` | text |  | yes | Task id, such as py-loops. |
+| `docVersion` | integer |  | yes | Version of the code after these changes. |
+| `changes` | list (JSON) |  | yes | Changes in the order they happened; applying them one by one to the previous code gives the new code. Grouped per second of typing, so individual keystroke timing is not kept. |
+
+Each element of `changes`:
+
+| Field | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `offset` | integer |  | yes | Character position where the change starts. |
+| `deleted` | integer |  | yes | Number of characters removed at that position. |
+| `inserted` | text |  | yes | Text inserted at that position. |
+
+### `code.snapshot`
+
+The full code, every 30 s if changed and on every run. File: `events_code_snapshot.csv`.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `taskId` | text |  | yes | Task id, such as py-loops. |
+| `docVersion` | integer |  | yes | Version of the code in the editor; goes up by one with every change. |
+| `reason` | text |  | yes | open: task opened. interval: every 30 s if the code changed. run: on every run. Values: `open`, `interval`, `run`. |
+| `code` | text |  | yes | The full code. |
+
+### `code.run`
+
+The participant ran the code; the run finished. File: `events_code_run.csv`.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `taskId` | text |  | yes | Task id, such as py-loops. |
+| `runId` | id |  | yes | Id of the run; links code.error and test.result to it. |
+| `docVersion` | integer |  | yes | Version of the code that ran. |
+| `status` | text |  | yes | ok: the code ran. error: it raised an error. timeout: it hit the time limit. Values: `ok`, `error`, `timeout`. |
+| `durationMs` | number | ms | yes | How long the run took. |
+| `stdout` | text |  | yes | Printed output, cut to 4096 characters. |
+| `stdoutTruncated` | boolean |  | yes | True if stdout was cut. |
+| `stderr` | text |  | yes | Error output, cut to 4096 characters. |
+| `stderrTruncated` | boolean |  | yes | True if stderr was cut. |
+
+### `code.error`
+
+A run ended with a Python error. File: `events_code_error.csv`.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `taskId` | text |  | yes | Task id, such as py-loops. |
+| `runId` | id |  | yes | Run this belongs to (see code.run). |
+| `errorType` | text |  | yes | Python exception name, such as SyntaxError or TypeError. |
+| `message` | text |  | yes | Error message. |
+| `line` | integer |  | no | Line in the student's code; empty if unknown. |
+
+### `test.result`
+
+The hidden tests ran after a run. File: `events_test_result.csv`.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `taskId` | text |  | yes | Task id, such as py-loops. |
+| `runId` | id |  | yes | Run this belongs to (see code.run). |
+| `passed` | integer |  | yes | Tests passed. |
+| `total` | integer |  | yes | Tests run. |
+| `tests` | list (JSON) |  | yes | Result of each test. |
+
+Each element of `tests`:
+
+| Field | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `name` | text |  | yes | Test name. |
+| `passed` | boolean |  | yes | Whether the test passed. |
+| `message` | text |  | no | Why it failed; empty if it passed. |
+
+### `editor.focus`
+
+The editor gained or lost focus. File: `events_editor_focus.csv`.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `taskId` | text |  | yes | Task id, such as py-loops. |
+| `focused` | boolean |  | yes | True when the editor gained focus, false when it lost it. |
+
+### `editor.idle`
+
+No editing for 30 s, or editing resumed after that. File: `events_editor_idle.csv`.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `taskId` | text |  | yes | Task id, such as py-loops. |
+| `state` | text |  | yes | start: 30 s passed without an edit. end: editing resumed, or the participant left the task. Values: `start`, `end`. |
+| `idleMs` | number | ms | yes | At start: the threshold (30 000). At end: the whole idle time. |
+
+### `checkin.shown`
+
+A check-in card appeared, and why. File: `events_checkin_shown.csv`.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `checkinId` | id |  | yes | Id of this check-in; links it to its response. |
+| `trigger` | text |  | yes | timer: regular interval. failed_runs: several failed runs in a short time. idle_after_error: no editing for a while after a failed run. Values: `timer`, `failed_runs`, `idle_after_error`. |
+| `reason` | text |  | yes | Plain-language reason, such as "3 failed runs in 2 min". |
+| `taskId` | text |  | no | Task on screen when the check-in appeared. |
+
+### `checkin.response`
+
+A check-in card was answered, dismissed or expired. File: `events_checkin_response.csv`.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `checkinId` | id |  | yes | Check-in this answers (see checkin.shown). |
+| `outcome` | text |  | yes | answered: an option was chosen. dismissed: closed without answer. expired: closed itself. Values: `answered`, `dismissed`, `expired`. |
+| `itemId` | text |  | no | Chosen answer option; empty unless answered. |
+| `valence` | integer |  | no | Valence slider, 1 (unpleasant) to 9 (pleasant); empty if not shown. |
+| `arousal` | integer |  | no | Arousal slider, 1 (calm) to 9 (excited); empty if not shown. |
+| `rtMs` | number | ms | yes | Time from showing the card to the outcome. |
+
+### `page.state`
+
+The tab was hidden or shown, lost focus, or went offline. File: `events_page_state.csv`.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `state` | text |  | yes | visible/hidden: tab shown or hidden. focus/blur: window focused or not. online/offline: network. pagehide/pageshow: leaving or returning to the page. freeze/resume: the browser paused the tab. Values: `visible`, `hidden`, `focus`, `blur`, `online`, `offline`, `pagehide`, `pageshow`, `freeze`, `resume`. |
+
+### `clock.sync`
+
+One round of clock synchronisation with the server. File: `events_clock_sync.csv`.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `readings` | list (JSON) |  | yes | Raw readings of this sync round, so the offset can be recalculated later. |
+| `estimateMs` | number | ms | yes | Offset estimate after this round (from the fastest round trips); used as clockOffsetMs. |
+
+Each element of `readings`:
+
+| Field | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `offsetMs` | number | ms | yes | Server time minus device time in one reading. |
+| `rttMs` | number | ms | yes | Round-trip time of that reading. |
+
+## Tables
+
+### `participants.csv`
+
+One row per participant.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `id` | id |  | yes | Pseudonymous participant id. |
+| `studyId` | id |  | yes | Study the participant joined. |
+| `code` | text |  | yes | Short pseudonymous code, numbered per study: P001, P002, … |
+| `conditionId` | id |  | yes | Condition the participant is assigned to. |
+| `isTest` | boolean |  | yes | True for researchers trying the study; leave out of analyses. |
+| `createdAt` | datetime |  | yes | When the participant joined. |
+| `withdrawnAt` | datetime |  | no | When the participant withdrew; empty if not. |
+| `synthetic` | boolean |  | yes | True for demo data made by the seed script. |
+
+### `sessions.csv`
+
+One row per session.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `id` | id |  | yes | Session id. |
+| `studyId` | id |  | yes | Study the session belongs to. |
+| `participantId` | id |  | yes | Participant of the session. |
+| `conditionId` | id |  | yes | Condition the session ran under. |
+| `groupId` | id |  | no | Group id for group sessions; empty for solo sessions. |
+| `index` | integer |  | yes | Session number for this participant: 1 for the first. |
+| `status` | text |  | yes | active or ended. Values: `active`, `ended`. |
+| `startedAt` | datetime |  | yes | When the session started (server time). |
+| `endedAt` | datetime |  | no | When the session ended (server time); empty if not ended. |
+| `endReason` | text |  | no | finished: all tasks passed. left: ended before that. timeout: closed by the server after inactivity. Values: `finished`, `left`, `timeout`. |
+| `lastSeenAt` | datetime |  | yes | Last time the server received anything from the session. |
+| `tasks` | list (JSON) |  | yes | Tasks of the session and the exact version of each. |
+| `client.browser` | text |  | yes | Browser name and major version, such as Chrome 142. |
+| `client.os` | text |  | yes | Operating system, such as macOS or Windows. |
+| `client.viewportWidth` | integer | px | yes | Window width. |
+| `client.viewportHeight` | integer | px | yes | Window height. |
+| `client.timezoneOffsetMin` | integer | min | yes | Minutes to add to local time to get UTC, as JavaScript reports it. |
+| `client.language` | text |  | yes | Browser language, such as fi-FI. |
+| `synthetic` | boolean |  | yes | True for demo data made by the seed script. |
+
+Each element of `tasks`:
+
+| Field | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `id` | text |  | yes | Task id, such as py-loops. |
+| `version` | text |  | yes | Version of the task: a hash of its content, so any change gives a new version. |
+
+### `conditions.csv`
+
+One row per condition of the study.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `id` | id |  | yes | Condition id. |
+| `studyId` | id |  | yes | Study the condition belongs to. |
+| `name` | text |  | yes | Condition name. |
+| `support.type` | text |  | yes | none: triggers are only logged. scripted: researcher-written text. llm: generated text. Values: `none`, `scripted`, `llm`. |
+| `groupSize` | integer |  | yes | 1 for solo work, 2 or more for groups. |
+| `createdAt` | datetime |  | yes | When the condition was created. |
+| `synthetic` | boolean |  | yes | True for demo data made by the seed script. |
+
+### `consents.csv`
+
+One row per consent given, with the exact text version.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `id` | id |  | yes | Consent record id. |
+| `studyId` | id |  | yes | Study the consent is for. |
+| `participantId` | id |  | yes | Participant who gave it. |
+| `version` | integer |  | yes | Consent text version the participant saw. |
+| `sha256` | text |  | yes | SHA-256 of the consent text the participant saw. |
+| `choices.mouse` | boolean |  | no | Agreed to mouse features; empty if not offered. |
+| `choices.face` | boolean |  | no | Agreed to webcam features; empty if not offered. |
+| `givenAt` | datetime |  | yes | When consent was given. |
+| `withdrawnAt` | datetime |  | no | When consent was withdrawn; empty if not. |
+
+### `tasks.csv`
+
+One row per task version used in the study.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `id` | text |  | yes | Task id, such as py-loops. |
+| `version` | text |  | yes | Version of the task: a hash of its content, so any change gives a new version. |
+| `title` | text |  | yes | Task title. |
+| `language` | text |  | yes | Programming language of the task. Values: `python`. |
+| `difficulty` | text |  | yes | Rough difficulty. Values: `easy`, `medium`, `hard`. |
+| `tags` | list of text (JSON) |  | yes | Topics, such as loops or strings. |
+

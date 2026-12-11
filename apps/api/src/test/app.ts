@@ -1,0 +1,105 @@
+/** Starts the API against a throwaway MongoDB database for integration tests. */
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import type { AddressInfo } from 'node:net';
+
+import type { ResearcherRole } from '@tunnelma/shared';
+import { loadTasks } from '@tunnelma/tasks';
+
+import { createApp } from '../app';
+import type { Database, ResearcherDoc } from '../db';
+import { createDatabase, ensureIndexes } from '../db';
+import { createResearcher } from '../services/researchers';
+
+const MONGODB_URI = process.env.MONGODB_TEST_URI ?? 'mongodb://127.0.0.1:27018';
+const TASKS = loadTasks();
+export const PASSWORD = 'correct horse battery staple';
+
+export interface TestResponse {
+  status: number;
+  body: unknown;
+  headers: Headers;
+}
+
+export interface RequestOptions {
+  body?: unknown;
+  cookie?: string;
+  token?: string;
+  headers?: Record<string, string>;
+}
+
+export interface TestApp {
+  base: string;
+  database: Database;
+  request(method: string, path: string, options?: RequestOptions): Promise<TestResponse>;
+  /** Creates a researcher with the role and logs in; returns the cookie to send. */
+  login(role?: ResearcherRole): Promise<{ cookie: string; researcher: ResearcherDoc }>;
+  close(): Promise<void>;
+}
+
+export async function startTestApp(
+  options: { now?: () => Date; ping?: boolean } = {},
+): Promise<TestApp> {
+  const database = createDatabase(MONGODB_URI, `tunnelma_test_${randomUUID().slice(0, 8)}`);
+  if (!(await database.ping())) {
+    await database.close();
+    throw new Error('API tests need MongoDB on 127.0.0.1:27018. Run `docker compose up -d mongo`.');
+  }
+  await ensureIndexes(database.collections);
+  const appDatabase: Database =
+    options.ping === false ? { ...database, ping: () => Promise.resolve(false) } : database;
+  const app = createApp({
+    database: appDatabase,
+    tasks: TASKS,
+    config: { COOKIE_SECURE: false, LOGIN_HOURS: 12, SESSION_TIMEOUT_MINUTES: 120 },
+    ...(options.now && { now: options.now }),
+  });
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+  const request = async (
+    method: string,
+    path: string,
+    opts: RequestOptions = {},
+  ): Promise<TestResponse> => {
+    const headers: Record<string, string> = { ...opts.headers };
+    if (opts.body !== undefined) headers['content-type'] = 'application/json';
+    if (opts.cookie) headers.cookie = opts.cookie;
+    if (opts.token) headers.authorization = `Bearer ${opts.token}`;
+    const res = await fetch(base + path, {
+      method,
+      headers,
+      ...(opts.body !== undefined && { body: JSON.stringify(opts.body) }),
+    });
+    const type = res.headers.get('content-type') ?? '';
+    const body: unknown = type.includes('json') ? await res.json() : await res.text();
+    return { status: res.status, body, headers: res.headers };
+  };
+
+  let counter = 0;
+  return {
+    base,
+    database,
+    request,
+    async login(role = 'researcher') {
+      counter += 1;
+      const email = `${role}${String(counter)}@example.org`;
+      const researcher = await createResearcher(database.collections, {
+        email,
+        name: `Test ${role}`,
+        role,
+        password: PASSWORD,
+      });
+      const res = await request('POST', '/api/auth/login', { body: { email, password: PASSWORD } });
+      const cookie = (res.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+      if (res.status !== 200 || !cookie) throw new Error(`Login failed: ${String(res.status)}`);
+      return { cookie, researcher };
+    },
+    async close() {
+      server.close();
+      await database.db.dropDatabase();
+      await database.close();
+    },
+  };
+}

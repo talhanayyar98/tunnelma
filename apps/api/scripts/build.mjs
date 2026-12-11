@@ -9,6 +9,9 @@ await build({
   target: 'node24',
   format: 'cjs',
   sourcemap: true,
+  // CommonJS has no import.meta. The task loader only uses it without TASKS_DIR, which the API
+  // always sets, so the CommonJS equivalent is enough.
+  define: { 'import.meta.dirname': '__dirname' },
   // Optional MongoDB driver add-ons that Tunnelma doesn't install; the driver works without them.
   external: [
     '@aws-sdk/credential-providers',

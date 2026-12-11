@@ -1,8 +1,91 @@
 # Progress
 
+## Phase 1: Core research tool
+
+Status: built on branch `phase-1` on 2026-12-11 and awaiting review; not pushed yet. Plan approved on 2026-12-11 ([plans/phase-1.md](plans/phase-1.md)).
+
+### Done
+
+- **Shared schemas** (`packages/shared`):
+  - Zod schemas for ids, entities, API requests and responses, check-in settings, the consent template and the "what's being recorded" text.
+  - Event schema 1.0.0 with 14 event types.
+  - [DATA_DICTIONARY.md](DATA_DICTIONARY.md) is generated from the schemas (`pnpm dictionary`). CI fails if it is out of date, and the export's CSV columns come from the same code.
+- **Tasks** (`packages/tasks`):
+  - 7 introductory Python tasks: variables, conditionals, loops, functions, lists, strings and debugging.
+  - A loader that gives each task a content-hash version.
+  - The Python test harness. A test runs every solution and every starter code under Pyodide.
+- **API:**
+  - Researcher login: scrypt passwords, server-side logins in an httpOnly cookie, the roles admin, researcher and viewer, an attempt limit, and cross-site requests rejected ([ADR 0005](adr/0005-researcher-auth.md)).
+  - Studies:
+    - create and edit;
+    - consent texts only ever appended as new versions;
+    - a join code that can be regenerated;
+    - task order and check-in settings.
+  - Joining and consent, sessions, and event ingestion. Each event is checked on its own, duplicates are dropped by `eventId`, ids must match the participant's token, and `signal.*` is rejected.
+  - Session lists with counts, the events of a session, and the study export as a streamed zip.
+  - Sessions with no events for 2 hours (`SESSION_TIMEOUT_MINUTES`) are ended with reason `timeout`.
+  - `create-researcher`, a command that makes accounts.
+- **Student side:**
+  - Join and consent pages: nothing pre-ticked, and a "save a copy" link.
+  - The task view: Markdown prompt, the Monaco editor, run, output and tests, task navigation, the "what's being recorded" panel, finishing, and a thank-you page with the participant code.
+  - Python runs in a Web Worker with a 5 s limit.
+  - The event logger:
+    - a session clock that continues across reloads, and clock sync with the server;
+    - an IndexedDB queue with batched uploads, retry and backoff;
+    - unsent events saved when the page is hidden.
+  - The check-in card, with timer, failed-run and idle-after-error triggers, and a 700 ms guard before buttons respond.
+  - One tab at a time per participant. Drafts survive a reload.
+- **Researcher side:**
+  - Login, and the list of studies.
+  - Creating and editing studies.
+  - Per study: the sessions list and the export download.
+  - Per session: a zoomable timeline (lanes for tasks, typing, runs, check-ins and the page) and a filterable event table.
+- **Seed (`pnpm seed`):**
+  - An admin account and the demo study "Demo: introductory Python": join code `TRYME2`, course mode, all 7 tasks, check-in sliders on.
+  - 12 synthetic participants, one session each. A seeded hidden state drives each session: a profile (fluent, steady or struggling) and a strain level that rises with failed runs.
+  - The simulated code really runs through the task harness, so runs, errors and test results match the snapshots.
+  - Every session ending appears: finished, left, and timed out after closing the tab. One session has a reload, one an offline gap, and one a device clock that is 93 s off.
+  - Everything is marked `synthetic: true`. `--reset` makes the demo again and `--remove` deletes it.
+- **Tests:**
+  - 277 unit and integration tests: shared 86, tasks 24, API 63, web 104.
+  - 2 Playwright tests. One covers the whole "done when" flow on its own database (`tunnelma_e2e`):
+    1. A student joins `TRYME2`, answers a check-in after three failed runs, solves a task and finishes.
+    2. A researcher finds the session, checks the timeline lanes and the event table.
+    3. The researcher downloads the export. The test checks every CSV header against the data dictionary and finds the check-in answer under the participant's pseudonymous id.
+  - Both Playwright tests pass with the dev servers and with production builds, as CI runs them.
+
+### Changes from the plan
+
+- The demo join code is `TRYME2`, not `DEMO01`: join codes leave out 0, 1, I, L and O, which are easy to confuse.
+- The export streams the zip instead of building it in memory, so plan risk 5 (export size) no longer applies.
+- Sessions record `lastSeenAt`. That is what makes the timeout sweep possible, and it is how a closed tab ends up as `timeout`.
+- Starter code is a file of its own, `starter.py`, instead of a field in `task.yaml`.
+- The Python worker is a plain module in `apps/web/public/runner/`, not bundled. Pyodide only runs in module workers, and Turbopack bundles workers as classic ones.
+- Monaco is used directly (its ESM build) without `@monaco-editor/react`, which loads Monaco's deprecated AMD build.
+- Added dependency `react-markdown` (MIT) for task prompts and the consent text, with raw HTML switched off.
+- Researcher logins are stored in a collection named `logins`; the plan called it `researcherSessions`.
+- `editor.idle` "end" is also logged when the participant leaves the task, not only when editing resumes; the dictionary says so.
+- A `page.state` event is logged when a page loads, so every session starts with a known visibility.
+- `newId()` takes an optional time, so seeded events get ids that match their own time.
+- The seed's admin account is not marked synthetic, and `--reset` keeps it: accounts are not research data, and real studies may name it as their creator.
+- `--reset` and `--remove` delete everything inside the demo study, including sessions of people who tried it with its code. The demo's consent text says that this data is not kept.
+- The end-to-end test gets its check-in from three failed runs (the demo study's setting) instead of a short timer, which keeps it fast.
+- The end-to-end tests start their own servers and do not reuse running ones, because `pnpm dev` uses the dev database. Next.js allows only one dev server per app folder, so stop `pnpm dev` before `pnpm test:e2e`.
+
+### Not done
+
+- Nothing planned for Phase 1 is left open.
+
+### Known issues
+
+- Hidden tests run in the browser, so a determined student can read them in the network panel (plan question 3, accepted for now).
+- After a session ends by timeout, the participant's next visit starts a new session with fresh drafts.
+- The seed's check-in rules are a copy of the web app's scheduler (`apps/web/src/lib/checkins/scheduler.ts`). A change to one needs the same change in the other.
+- In Playwright's "Desktop Chrome" profile the browser reports Windows, so the editor's run shortcut is Ctrl+Enter even on a Mac host. The end-to-end test presses Control for that reason. Real browsers on a Mac get Cmd+Enter.
+
 ## Step 0: Audit, reuse plan and scaffold
 
-Status: built on branch `step-0-scaffold` on 2026-12-11, waiting for approval. The branch is not pushed yet.
+Status: built on branch `step-0-scaffold` on 2026-12-11. CI passes on GitHub (both jobs).
 
 ### Done
 
@@ -20,8 +103,7 @@ Status: built on branch `step-0-scaffold` on 2026-12-11, waiting for approval. T
 
 ### Not done
 
-- **CI is not green yet** because the branch has not been pushed. Locally the same steps pass, and the stack runs with Docker.
-- No phase plans yet; `docs/plans/phase-1.md` comes next, after approval.
+- Nothing: Step 0 is complete and merged into `main`.
 
 ### Known issues
 

@@ -7,10 +7,12 @@ WORKDIR /repo
 # Manifests first, so the install layer is reused until dependencies change.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/shared/package.json packages/shared/
+COPY packages/tasks/package.json packages/tasks/
 COPY apps/web/package.json apps/web/
 RUN pnpm install --frozen-lockfile --filter @tunnelma/web...
 COPY tsconfig.base.json ./
 COPY packages/shared packages/shared
+COPY packages/tasks packages/tasks
 COPY apps/web apps/web
 # The /api rewrite target is fixed when the app is built.
 ARG API_INTERNAL_URL=http://api:4000
@@ -23,6 +25,8 @@ ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=3000
 WORKDIR /app
 COPY --from=build /repo/apps/web/.next/standalone ./
 COPY --from=build /repo/apps/web/.next/static ./apps/web/.next/static
+# public/ holds the Pyodide runtime that the build copied there.
+COPY --from=build /repo/apps/web/public ./apps/web/public
 USER node
 EXPOSE 3000
 CMD ["node", "apps/web/server.js"]

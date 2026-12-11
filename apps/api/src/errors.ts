@@ -1,6 +1,8 @@
 import type { ApiError } from '@tunnelma/shared';
 import type { ErrorRequestHandler, RequestHandler, Response } from 'express';
 
+import { HttpError } from './http';
+
 /** Sends an error in the shared `ApiError` shape. */
 export function sendError(
   res: Response,
@@ -23,6 +25,10 @@ export const notFound: RequestHandler = (_req, res) => {
 export const errorHandler: ErrorRequestHandler = (error: unknown, _req, res, next) => {
   if (res.headersSent) {
     next(error);
+    return;
+  }
+  if (error instanceof HttpError) {
+    sendError(res, error.status, error.code, error.message, error.details);
     return;
   }
   // Body-parser errors (invalid JSON, body too large) carry a 4xx status.

@@ -1,0 +1,101 @@
+/** Test helpers: valid sample data for every schema. Not for production code. */
+import type { ClientEvent, EventType, PayloadOf } from './events';
+import { SCHEMA_VERSION } from './events';
+import { newId } from './ids';
+
+const RUN_ID = '01938f7e-8c1a-7b3e-9f2a-1c2d3e4f5a6b';
+const CHECKIN_ID = '01938f7e-8c1a-7b3e-9f2a-1c2d3e4f5a6c';
+
+/** One valid payload per event type. */
+export const SAMPLE_PAYLOADS: { [T in EventType]: PayloadOf<T> } = {
+  'session.start': { sessionIndex: 1, taskIds: ['py-variables', 'py-loops'] },
+  'session.end': { reason: 'finished' },
+  'task.open': { taskId: 'py-variables', taskVersion: '0123456789ab', position: 1, total: 2 },
+  'code.edit': {
+    taskId: 'py-variables',
+    docVersion: 3,
+    changes: [
+      { offset: 0, deleted: 0, inserted: 'x = 1' },
+      { offset: 4, deleted: 1, inserted: '2' },
+    ],
+  },
+  'code.snapshot': { taskId: 'py-variables', docVersion: 3, reason: 'run', code: 'x = 2\n' },
+  'code.run': {
+    taskId: 'py-variables',
+    runId: RUN_ID,
+    docVersion: 3,
+    status: 'error',
+    durationMs: 12.5,
+    stdout: '',
+    stdoutTruncated: false,
+    stderr: 'NameError: name y is not defined',
+    stderrTruncated: false,
+  },
+  'code.error': {
+    taskId: 'py-variables',
+    runId: RUN_ID,
+    errorType: 'NameError',
+    message: "name 'y' is not defined",
+    line: 2,
+  },
+  'test.result': {
+    taskId: 'py-variables',
+    runId: RUN_ID,
+    passed: 1,
+    total: 2,
+    tests: [
+      { name: 'test_value', passed: true },
+      { name: 'test_type', passed: false, message: 'x should be an int' },
+    ],
+  },
+  'editor.focus': { taskId: 'py-variables', focused: true },
+  'editor.idle': { taskId: 'py-variables', state: 'start', idleMs: 30_000 },
+  'checkin.shown': {
+    checkinId: CHECKIN_ID,
+    trigger: 'failed_runs',
+    reason: '3 failed runs in 2 min',
+    taskId: 'py-variables',
+  },
+  'checkin.response': {
+    checkinId: CHECKIN_ID,
+    outcome: 'answered',
+    itemId: 'confused',
+    rtMs: 2_400,
+  },
+  'page.state': { state: 'hidden' },
+  'clock.sync': {
+    readings: [
+      { offsetMs: 41.5, rttMs: 18 },
+      { offsetMs: 40.2, rttMs: 12 },
+    ],
+    estimateMs: 40.2,
+  },
+};
+
+export interface SampleIds {
+  studyId: string;
+  sessionId: string;
+  participantId: string;
+}
+
+export function sampleIds(): SampleIds {
+  return { studyId: newId(), sessionId: newId(), participantId: newId() };
+}
+
+/** A valid event of the given type, with fresh ids unless they are passed in. */
+export function sampleEvent<T extends EventType>(
+  type: T,
+  ids: SampleIds = sampleIds(),
+  clientMono = 1_000,
+): Extract<ClientEvent, { type: T }> {
+  return {
+    eventId: newId(),
+    schemaVersion: SCHEMA_VERSION,
+    ...ids,
+    type,
+    clientTs: '2026-12-11T10:00:00.000Z',
+    clientMono,
+    clockOffsetMs: 40.2,
+    payload: SAMPLE_PAYLOADS[type],
+  } as Extract<ClientEvent, { type: T }>;
+}

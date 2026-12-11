@@ -1,4 +1,10 @@
+import path from 'node:path';
+
 import { z } from 'zod';
+
+const flag = z
+  .enum(['true', 'false', '1', '0'])
+  .transform((value) => value === 'true' || value === '1');
 
 const Env = z.object({
   HOST: z.string().min(1).default('127.0.0.1'),
@@ -7,6 +13,24 @@ const Env = z.object({
     .string()
     .regex(/^mongodb(\+srv)?:\/\//, 'must start with mongodb:// or mongodb+srv://')
     .default('mongodb://127.0.0.1:27018/tunnelma'),
+  /** Folder with the task folders. The default works when running from apps/api. */
+  TASKS_DIR: z.string().min(1).default(path.resolve('../../packages/tasks/tasks')),
+  /** Send the login cookie only over https. Turn on whenever the site is served over https. */
+  COOKIE_SECURE: flag.default(false),
+  /** How long a researcher stays logged in. */
+  LOGIN_HOURS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(24 * 30)
+    .default(12),
+  /** A session with no events for this long is ended with reason "timeout". */
+  SESSION_TIMEOUT_MINUTES: z.coerce
+    .number()
+    .int()
+    .min(5)
+    .max(24 * 60)
+    .default(120),
 });
 
 export type Config = z.infer<typeof Env>;

@@ -19,11 +19,18 @@ export default defineConfig([
     '**/playwright-report/**',
     '**/test-results/**',
     '**/next-env.d.ts',
+    // Pyodide's runtime, copied from node_modules by apps/web/scripts/copy-assets.mjs.
+    'apps/web/public/pyodide/**',
   ]),
   js.configs.recommended,
   {
     files: ['**/*.{js,mjs,cjs}'],
     languageOptions: { globals: globals.node },
+  },
+  {
+    // Served as is to the browser as a module worker.
+    files: ['apps/web/public/runner/**/*.mjs'],
+    languageOptions: { globals: globals.worker },
   },
   {
     files: ['**/*.{ts,tsx}'],
@@ -39,6 +46,11 @@ export default defineConfig([
       '@typescript-eslint/explicit-module-boundary-types': 'error',
       '@typescript-eslint/consistent-type-imports': 'error',
       '@typescript-eslint/restrict-template-expressions': ['error', { allowNumber: true }],
+      // Leaving out fields with a rest pattern, or naming a placeholder _x, is intended.
+      '@typescript-eslint/no-unused-vars': [
+        'error',
+        { ignoreRestSiblings: true, argsIgnorePattern: '^_', varsIgnorePattern: '^_' },
+      ],
     },
   },
   {
