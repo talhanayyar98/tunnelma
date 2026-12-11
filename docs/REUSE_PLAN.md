@@ -1,6 +1,6 @@
 # Reuse plan (Step 0.1)
 
-Audit of the two projects in `reference/` and what Tunnelma takes from each. Written 2026-12-11. Nothing here is built yet; this plan needs approval before Step 0.2.
+Audit of the two projects in `reference/` and what Tunnelma takes from each. Written and approved 2026-12-11; the decisions are in §6.
 
 In the tables, `TUTOR/` means `reference/Multimodal Adaptive AI Tutor/` and `KIT/` means `reference/Multimodal Study Kit/`. Target paths are proposals; each phase plan confirms them. "P1"…"P5" are the phases in `BUILD_SPEC.md` §7.
 
@@ -30,7 +30,7 @@ In the tables, `TUTOR/` means `reference/Multimodal Adaptive AI Tutor/` and `KIT
 | Face engine: worker first, main-thread fallback, one serial queue, rebuild once on the other delegate, frames normalised through a 2D canvas, strictly increasing timestamps | `KIT/packages/face/src/{engine,backend,worker-entry,engine-entry,protocol,camera}.ts` | Adapt | Already contains the tutor's hard-won fixes (Continuity Camera crash, wasm abort on concurrent init) plus worker isolation. Change its output to windowed features for Tunnelma's logger, and load it only in lab mode after consent (dynamic import). | `apps/web/src/lib/signals/face/` · P4 |
 | Egress guard: in the worker, `fetch` reaches only the model and wasm; blocks MediaPipe's metrics endpoint | `KIT/packages/face/src/egress.ts` | Reuse as-is | MediaPipe Tasks 1.x posts usage metrics to `odml.pa.googleapis.com` with no opt-out. This guard keeps participants' IP addresses away from Google. | `apps/web/src/lib/signals/face/egress.ts` · P4 |
 | Face quality metrics: effective fps, dropped frames, face-present ratio, inference time p50/p95 | `KIT/packages/face/src/quality.ts` | Reuse as-is | Supplies "signal dropouts" for the live monitor and data-quality view. | `apps/web/src/lib/signals/face/quality.ts` · P4 |
-| Face options and feature switches (blendshapes, head pose, iris, landmark subsets) | `KIT/packages/face/src/options.ts` | Adapt | Keep the switches. Remove landmark export: re-identification risk and ~540 MB per 30 min. Default feature set: question 4. | `apps/web/src/lib/signals/face/options.ts` · P4 |
+| Face options and feature switches (blendshapes, head pose, iris, landmark subsets) | `KIT/packages/face/src/options.ts` | Adapt | Keep the switches. Remove landmark export: re-identification risk and ~540 MB per 30 min. Default feature set: open question 4 in §6. | `apps/web/src/lib/signals/face/options.ts` · P4 |
 | Self-hosted assets: copy wasm, download the model pinned by SHA-256, verify again in the browser | `KIT/packages/face/src/{cli,assets}.ts`, `KIT/packages/face/scripts/{build-assets,model}.mjs` | Adapt | Participants never contact a CDN or Google, and a swapped model is caught. Fold the CLI into one script. | `apps/web/scripts/face-assets.mjs`, output in `apps/web/public/face/` (git-ignored) · P4 |
 | Privacy end-to-end check: scan requests and browser storage for image data; flag unexpected origins | `KIT/packages/face/e2e/{scan,harness,privacy.e2e.test}.ts` | Adapt | Turns "no raw video leaves the browser" into a test. | `apps/web/e2e/privacy.spec.ts` · P4 |
 | Camera check screen and per-browser advice for a blocked camera | `KIT/packages/react/src/{camera-check.tsx,advice.ts}` | Adapt | Lab-mode setup needs it; the advice already covers Chrome, Firefox and Safari permission cases. | `apps/web/src/components/lab/CameraCheck.tsx` · P4 |
@@ -45,7 +45,7 @@ In the tables, `TUTOR/` means `reference/Multimodal Adaptive AI Tutor/` and `KIT
 | --- | --- | --- | --- | --- |
 | Pointer capture: `event.timeStamp` on the session clock, areas of interest tagged by a data attribute | `KIT/packages/sensors/src/pointer.ts` | Adapt | Correct timestamps and areas of interest (task text, editor, output) are useful. Raw per-sample rows are not: too many events. Keep the listeners and areas; aggregate into windows. | `apps/web/src/lib/signals/mouse.ts` · P4 |
 | Per-window mouse features: travel, mean speed, clicks, idle ratio | `TUTOR/frontend/lib/mouseSignals.ts`, `TUTOR/frontend/hooks/useMouseTracking.ts` | Adapt | The windowed summary is what `signal.mouse` should carry. Switch from `mousemove` and `Date.now()` to pointer events and the session clock. | `apps/web/src/lib/signals/windows.ts` · P4 |
-| Page context: visibility, focus/blur, pagehide/pageshow, freeze/resume, online/offline | `KIT/packages/sensors/src/page.ts` | Adapt | Not biometric, so it also runs in course mode. It tells "student was in another tab" apart from "data was lost", which the data-quality view needs. Event naming: question 2. | `apps/web/src/lib/logger/page-events.ts` · P1 |
+| Page context: visibility, focus/blur, pagehide/pageshow, freeze/resume, online/offline | `KIT/packages/sensors/src/page.ts` | Adapt | Not biometric, so it also runs in course mode. It tells "student was in another tab" apart from "data was lost", which the data-quality view needs. Emitted as `page.state` (decision 2 in §6). | `apps/web/src/lib/logger/page-events.ts` · P1 |
 | Keyboard timing | `KIT/packages/sensors/src/keyboard.ts`, `TUTOR/frontend/lib/keyboardSignals.ts` | Drop | Editor changes already arrive as `code.edit`. Keystroke timing is a behavioural biometric that would need lab-mode gating, and the spec doesn't ask for it. | none |
 
 ### 3.3 Event logging: batching, timestamps, clock sync
@@ -97,7 +97,7 @@ In the tables, `TUTOR/` means `reference/Multimodal Adaptive AI Tutor/` and `KIT
 | Trigger timing rules: consecutive readings, nothing early in a task, cooldown, maximum per task, expiry | `TUTOR/frontend/lib/nudges.ts` (`NUDGE_RULES`, `nudgeToOffer`, `helpFor`) | Adapt | Proven rules. Move them to the server and generalise into per-condition rule config. Pure functions, easy to test. | `apps/api/src/services/support/rules.ts` · P2 |
 | Support message with a "why" line and an expiry bar | `TUTOR/frontend/components/NudgeBubble.tsx` | Adapt | Already shows its reason. Add "helpful / not helpful" and dismiss. | `apps/web/src/components/support/SupportCard.tsx` · P2 |
 | Gemini call: timeout per attempt, one retry on transient errors only, a fallback text that doesn't reveal the condition, `fallback` flag stored | `TUTOR/backend/src/gemini.ts` (`askGemini`) | Adapt | Becomes `GeminiProvider` behind `LlmProvider`. The neutral fallback keeps conditions comparable when the API fails. | `apps/api/src/services/llm/{provider,gemini}.ts` · P4 |
-| Hint, chat and nudge prompts | `TUTOR/backend/src/gemini.ts` (`buildPrompt`, `buildChatPrompt`, `buildNudgePrompt`) | Drop | Written for probability maths, and they send the inferred state. Rewrite for programming with minimum task context (question 5). | none |
+| Hint, chat and nudge prompts | `TUTOR/backend/src/gemini.ts` (`buildPrompt`, `buildChatPrompt`, `buildNudgePrompt`) | Drop | Written for probability maths, and they send the inferred state. Rewrite for programming with minimum task context (open question 5 in §6). | none |
 | Tutor chat panel | `TUTOR/frontend/components/TutorChat.tsx` | Drop | Tunnelma has no tutor chat; Phase 3 chat is between students. | none |
 
 ### 3.7 ML service (Phase 4)
@@ -180,14 +180,14 @@ In the tables, `TUTOR/` means `reference/Multimodal Adaptive AI Tutor/` and `KIT
 | Face docs: how it works, worker measurements | `KIT/docs/{face,face-worker}.md` | Adapt | Reference for lab-mode docs and the model card. | `docs/` · P4 |
 | English and Finnish participant wording | `KIT/packages/react/src/{strings,finnish}.ts` | Adapt | A head start on the Finnish UI. | `apps/web/src/i18n/` · P5 |
 | CITATION.cff, CONTRIBUTING.md, SECURITY.md, CODE_OF_CONDUCT.md, issue templates | `KIT/` root, `KIT/.github/ISSUE_TEMPLATE/` | Adapt | Open-source hygiene. | repo root · P5 |
-| Apache-2.0 licence | `KIT/LICENSE` | Drop | Tunnelma is MIT (question 1). | none |
+| Apache-2.0 licence | `KIT/LICENSE` | Drop | Tunnelma is MIT (decision 1 in §6). | none |
 
 ### 3.14 Never copy
 
 | Feature / module | Source path | Decision | Why | Target location |
 | --- | --- | --- | --- | --- |
 | Real participant data and anything derived from it | `TUTOR/db-backups/`, `TUTOR/exports/`, `TUTOR/ml-service/runs/`, `TUTOR/ml-service/ab-reports/` | Drop | Personal data from your pilot and A/B study: MongoDB dumps with background answers, a feature CSV for P001–P020, trained weights, reports. | none |
-| Secrets and local settings | `TUTOR/backend/.env`, `TUTOR/ml-service/.env`, `TUTOR/.claude/settings.local.json` | Drop | Not opened during this audit. Tunnelma's `.env.example` files are written from scratch. | none |
+| Secrets and local settings | `TUTOR/backend/.env`, `TUTOR/ml-service/.env`, local tool settings (`settings.local.json`) in a dot-folder at the tutor's root | Drop | Not opened during this audit. Tunnelma's `.env.example` files are written from scratch. | none |
 | IDE extension hooks | `TUTOR/.github/modernize/`, `KIT/.github/modernize/` | Drop | Telemetry hooks from a VS Code extension, not project code (untracked in both repos). | none |
 | MediaPipe binaries and model | `TUTOR/frontend/public/mediapipe/`, `KIT/apps/demo/public/mmstudykit-face/`, `KIT/packages/face/.test-assets/` | Drop | Generated by the asset script with a hash check; git-ignored. | none |
 | Build and test output | `KIT/apps/demo/out/`, `KIT/.roundtrip/`, `**/.vitest/`, `**/.turbo/`, `KIT/.cache/`, `**/*.tsbuildinfo`, Python caches, `node_modules/`, `.venv/` | Drop | Artefacts. | none |
@@ -210,25 +210,23 @@ In the tables, `TUTOR/` means `reference/Multimodal Adaptive AI Tutor/` and `KIT
 
 ## 5. Risks and things to watch
 
-1. **Licences.** The kit is Apache-2.0; the tutor has no licence file; Tunnelma will be MIT. Git history shows you are the only author of both, so you can relicense your own code. MediaPipe and its model keep their own Apache-2.0 notice, shipped with the generated assets.
+1. **Licences.** The kit is Apache-2.0; the tutor has no licence file; Tunnelma is MIT. Git history shows Talha Bin Nayyar is the only author of both, so the code is relicensed by its author (decision 1 in §6). MediaPipe and its model keep their own Apache-2.0 notice, shipped with the generated assets.
 2. **MediaPipe sends data to Google.** Tasks 1.x posts usage metrics with no opt-out. The kit pins 1.2.3 and blocks this in the worker; the tutor uses 0.10.35, which has no metrics code but is older. Every version bump needs the network check re-run.
 3. **The kit says it will never infer emotions.** Reusing its code is fine, but Tunnelma's docs must not copy that claim. Phase 4 estimation stays non-biometric in course mode and lab-only for webcam features.
 4. **`reference/` must stay out of builds.** It holds real participant data and secrets. `.gitignore` already excludes it. Step 0.2 must also exclude it in `.dockerignore` (otherwise `docker build` sends it as build context) and in the ESLint, Prettier, TypeScript and Vitest config.
 5. **Head pose isn't fully verified.** The kit notes that the sign convention of its head-pose angles still needs checking against a recorded face clip.
 6. **Everything ported from the tutor needs tests.** It has none.
 
-## 6. Questions for you
+## 6. Decisions
 
-Needed before Step 0.2:
+Decided on 2026-12-11:
 
-1. **Licence.** Relicense the code taken from the study kit under MIT? I recommend yes.
-2. **Two non-biometric event types beyond the spec's list.** The spec's list says "e.g.", so I'd like to add:
+1. **Licence and authorship.** Code taken from the study kit is relicensed under MIT by its author. Talha Bin Nayyar is the only name in every author list (`package.json`, `LICENSE`, `CITATION.cff`, docs). No AI assistant or tool is mentioned or credited anywhere: not in commit messages or trailers, files, comments or docs.
+2. **Two extra non-biometric event types, added in Phase 1:**
    - `page.state`: visibility, focus, page hide/show, freeze/resume, online/offline. Explains gaps in the data.
    - `clock.sync`: the raw clock readings (offset and round trip). Lets the offset be re-estimated later, which matters for group timelines.
 
-   I recommend adding both in Phase 1, because changing the data model after Phase 1 needs your approval anyway.
-
-Can wait for the Phase 4 plan (my recommendation in brackets):
+Open until the Phase 4 plan (recommendation in brackets):
 
 3. **Signal granularity.** Send `signal.face` and `signal.mouse` as windowed summaries rather than per frame. [5-second windows, like the tutor.]
 4. **Default face features in lab mode.** [Eye openness, iris position, head pose, face presence and quality on by default. Blendshapes off unless the researcher enables them: they are facial-expression scores, the closest thing to emotion recognition from biometric data.]
