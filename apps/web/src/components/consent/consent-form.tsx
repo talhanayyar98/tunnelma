@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { api, ApiRequestError, errorMessage } from '../../lib/api';
+import { downloadText } from '../../lib/download';
 import { loadParticipant, saveParticipant } from '../../lib/participant';
 import { Disclosure } from '../disclosure';
 import { Markdown } from '../markdown';
@@ -110,20 +111,11 @@ export function ConsentForm({ code }: { code: string }): ReactNode {
   };
 
   const saveCopy = (): void => {
-    const blob = new Blob(
-      [
-        `# ${info.title}\n\nConsent text, version ${String(info.consent.version)}\n\n${info.consent.text}\n`,
-      ],
-      {
-        type: 'text/markdown',
-      },
+    downloadText(
+      `consent-v${String(info.consent.version)}.md`,
+      `# ${info.title}\n\nConsent text, version ${String(info.consent.version)}\n\n${info.consent.text}\n`,
+      'text/markdown',
     );
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `consent-v${String(info.consent.version)}.md`;
-    link.click();
-    URL.revokeObjectURL(url);
   };
 
   return (

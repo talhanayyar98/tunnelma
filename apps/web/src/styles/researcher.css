@@ -1102,3 +1102,48 @@
 .card-head > .actions {
   margin-left: auto;
 }
+
+/* Personal codes: on screen in a table, on paper as slips to cut out. */
+.personal-code {
+  font-family: var(--font-mono);
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.code-slips {
+  display: none;
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  .code-slips,
+  .code-slips * {
+    visibility: visible;
+  }
+
+  .code-slips {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0;
+  }
+
+  .code-slip {
+    padding: 1rem;
+    border: 1px dashed #888;
+    break-inside: avoid;
+  }
+
+  .code-slip p {
+    margin: 0 0 0.4rem;
+  }
+
+  .code-slip .personal-code {
+    font-size: 1.6rem;
+  }
+}
