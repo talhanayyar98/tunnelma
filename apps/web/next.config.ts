@@ -14,6 +14,9 @@ const config: NextConfig = {
   outputFileTracingRoot: path.resolve(process.cwd(), '../..'),
   transpilePackages: ['@tunnelma/shared'],
   poweredByHeader: false,
+  // Stop `next dev` and `next build` from writing an AGENTS.md into the project.
+  agentRules: false,
+  experimental: { agentUpgrade: false },
   rewrites() {
     return Promise.resolve([{ source: '/api/:path*', destination: `${apiUrl}/api/:path*` }]);
   },
