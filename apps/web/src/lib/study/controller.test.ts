@@ -1,0 +1,275 @@
+import type { EventType, PayloadOf, Task } from '@tunnelma/shared';
+import { DEFAULT_CHECKIN_CONFIG } from '@tunnelma/shared';
+import { describe, expect, it } from 'vitest';
+
+import type { CodeRunner, RunResult } from '../runner/types';
+import type { EventLog } from './controller';
+import { StudyController } from './controller';
+import type { Work, WorkStore } from './work';
+
+const TASKS: Task[] = ['py-a', 'py-b'].map((id) => ({
+  id,
+  version: 'abcdef012345',
+  title: id,
+  language: 'python',
+  difficulty: 'easy',
+  tags: [],
+  prompt: 'Do it.',
+  starterCode: `# ${id}\n`,
+  tests: 'def test_x():\n    pass\n',
+}));
+
+const PASS: RunResult = {
+  status: 'ok',
+  durationMs: 5,
+  stdout: '',
+  stderr: '',
+  error: null,
+  tests: [{ name: 'test_x', passed: true }],
+};
+const FAIL: RunResult = { ...PASS, tests: [{ name: 'test_x', passed: false, message: 'no' }] };
+const ERROR: RunResult = {
+  ...PASS,
+  status: 'error',
+  stderr: 'Line 1: NameError',
+  error: { type: 'NameError', message: 'x', line: 1 },
+  tests: [],
+};
+
+interface Logged {
+  type: EventType;
+  payload: unknown;
+}
+
+function setup(options: { store?: WorkStore; results?: RunResult[] } = {}) {
+  const events: Logged[] = [];
+  const clock = { t: 0 };
+  const logger: EventLog = {
+    log<T extends EventType>(type: T, payload: PayloadOf<T>) {
+      events.push({ type, payload });
+      return 'id';
+    },
+    now: () => clock.t,
+  };
+  const results = [...(options.results ?? [])];
+  const ran: string[] = [];
+  const runner: CodeRunner = {
+    ready: () => Promise.resolve(),
+    run: (code) => {
+      ran.push(code);
+      return Promise.resolve(results.shift() ?? PASS);
+    },
+    dispose: () => undefined,
+  };
+  const store = options.store ?? memoryStore();
+  const code = new Map<string, string>();
+  const controller = new StudyController({
+    sessionId: 's1',
+    tasks: TASKS,
+    checkins: DEFAULT_CHECKIN_CONFIG,
+    logger,
+    runner,
+    store,
+    random: () => 0.5,
+  });
+  controller.attachEditor((taskId) => code.get(taskId) ?? null);
+  const ticks = (seconds: number) => {
+    for (let i = 0; i < seconds; i++) {
+      clock.t += 1000;
+      controller.tick();
+    }
+  };
+  const types = () => events.map((e) => e.type);
+  const last = <T extends EventType>(type: T) =>
+    events.filter((e) => e.type === type).at(-1)?.payload as PayloadOf<T> | undefined;
+  return { controller, events, clock, code, ran, store, ticks, types, last };
+}
+
+function memoryStore(): WorkStore & { saved: Map<string, Work> } {
+  const saved = new Map<string, Work>();
+  return {
+    saved,
+    load: (id) => saved.get(id) ?? null,
+    save: (id, work) => saved.set(id, structuredClone(work)),
+    clear: (id) => saved.delete(id),
+  };
+}
+
+async function ready(controller: StudyController) {
+  await Promise.resolve();
+  expect(controller.getState().runner).toBe('ready');
+}
+
+describe('StudyController', () => {
+  it('opens the first task with a snapshot of the starter code', () => {
+    const { controller, types, last } = setup();
+    controller.start();
+    controller.stop();
+    expect(types()).toEqual(['task.open', 'code.snapshot']);
+    expect(last('task.open')).toEqual({
+      taskId: 'py-a',
+      taskVersion: 'abcdef012345',
+      position: 1,
+      total: 2,
+    });
+    expect(last('code.snapshot')).toEqual({
+      taskId: 'py-a',
+      docVersion: 0,
+      reason: 'open',
+      code: '# py-a\n',
+    });
+  });
+
+  it('groups the edits of a second into one code.edit and keeps a draft', () => {
+    const { controller, code, ticks, last, events, store } = setup();
+    controller.start();
+    controller.stop();
+    controller.edited([{ rangeOffset: 0, rangeLength: 0, text: 'x' }]);
+    controller.edited([{ rangeOffset: 1, rangeLength: 0, text: 'y' }]);
+    code.set('py-a', 'xy# py-a\n');
+    ticks(1);
+    expect(events.filter((e) => e.type === 'code.edit')).toHaveLength(1);
+    expect(last('code.edit')).toEqual({
+      taskId: 'py-a',
+      docVersion: 2,
+      changes: [
+        { offset: 0, deleted: 0, inserted: 'x' },
+        { offset: 1, deleted: 0, inserted: 'y' },
+      ],
+    });
+    expect(store.load('s1')?.tasks['py-a']).toEqual({
+      code: 'xy# py-a\n',
+      docVersion: 2,
+      solved: false,
+    });
+
+    // After a reload the draft, the version and the open task come back.
+    controller.open(1);
+    const again = setup({ store });
+    expect(again.controller.getState().position).toBe(1);
+    expect(again.controller.initialCode('py-a')).toBe('xy# py-a\n');
+    again.controller.open(0);
+    expect(again.last('code.snapshot')).toMatchObject({ taskId: 'py-a', docVersion: 2 });
+  });
+
+  it('takes a snapshot every 30 s, only if the code changed', () => {
+    const { controller, ticks, events } = setup();
+    controller.start();
+    controller.stop();
+    ticks(30);
+    expect(events.filter((e) => e.type === 'code.snapshot')).toHaveLength(1);
+    controller.edited([{ rangeOffset: 0, rangeLength: 0, text: 'x' }]);
+    ticks(30);
+    expect(events.filter((e) => e.type === 'code.snapshot')).toHaveLength(2);
+  });
+
+  it('runs the code and logs the run, the tests and a snapshot', async () => {
+    const { controller, code, ran, types, last } = setup({ results: [PASS] });
+    await ready(controller);
+    controller.start();
+    controller.stop();
+    code.set('py-a', 'print(1)\n');
+    await controller.run();
+    expect(ran).toEqual(['print(1)\n']);
+    expect(types().slice(2)).toEqual(['code.snapshot', 'code.run', 'test.result']);
+    expect(last('code.snapshot')?.reason).toBe('run');
+    expect(last('test.result')).toMatchObject({ passed: 1, total: 1 });
+    expect(controller.getState().solved['py-a']).toBe(true);
+  });
+
+  it('logs the error of a failed run', async () => {
+    const { controller, types, last } = setup({ results: [ERROR] });
+    await ready(controller);
+    await controller.run();
+    expect(types()).toEqual(['code.snapshot', 'code.run', 'code.error']);
+    expect(last('code.error')).toMatchObject({ errorType: 'NameError', line: 1 });
+    expect(controller.getState().solved['py-a']).toBe(false);
+  });
+
+  it('asks how the student feels after 3 failed runs, ignoring answers in the first 700 ms', async () => {
+    const { controller, clock, last, types } = setup({ results: [FAIL, ERROR, FAIL] });
+    await ready(controller);
+    await controller.run();
+    await controller.run();
+    await controller.run();
+    expect(controller.getState().checkin).toMatchObject({ trigger: 'failed_runs' });
+    expect(last('checkin.shown')).toMatchObject({
+      trigger: 'failed_runs',
+      reason: '3 failed runs in 2 min',
+      taskId: 'py-a',
+    });
+
+    clock.t += 300;
+    expect(controller.answerCheckin({ itemId: 'confused' })).toBe(false);
+    clock.t += 500;
+    expect(controller.answerCheckin({ itemId: 'confused' })).toBe(true);
+    expect(last('checkin.response')).toEqual({
+      checkinId: last('checkin.shown')?.checkinId,
+      outcome: 'answered',
+      itemId: 'confused',
+      rtMs: 800,
+    });
+    expect(controller.getState().checkin).toBeNull();
+    expect(types().filter((t) => t === 'checkin.response')).toHaveLength(1);
+  });
+
+  it('closes an unanswered card after 60 s', () => {
+    const { controller, ticks, last } = setup();
+    ticks(300); // the timer check-in
+    expect(controller.getState().checkin?.trigger).toBe('timer');
+    ticks(59);
+    expect(controller.getState().checkin).not.toBeNull();
+    ticks(1);
+    expect(controller.getState().checkin).toBeNull();
+    expect(last('checkin.response')).toMatchObject({ outcome: 'expired', rtMs: 60_000 });
+  });
+
+  it('logs idle periods and ends them when the student leaves the task', () => {
+    const { controller, ticks, events, last } = setup();
+    controller.start();
+    controller.stop();
+    ticks(30);
+    expect(last('editor.idle')).toEqual({ taskId: 'py-a', state: 'start', idleMs: 30_000 });
+    ticks(10);
+    controller.open(1);
+    expect(last('editor.idle')).toEqual({ taskId: 'py-a', state: 'end', idleMs: 40_000 });
+    expect(last('task.open')).toMatchObject({ taskId: 'py-b', position: 2 });
+    expect(events.filter((e) => e.type === 'editor.idle')).toHaveLength(2);
+  });
+
+  it('ends with "left" unless every task is solved, closing an open card', async () => {
+    const { controller, ticks, last } = setup();
+    ticks(300);
+    expect(controller.finish()).toBe('left');
+    expect(last('checkin.response')?.outcome).toBe('dismissed');
+    expect(last('session.end')).toEqual({ reason: 'left' });
+    expect(controller.getState().finished).toBe(true);
+    await controller.run();
+    expect(last('code.run')).toBeUndefined();
+
+    const all = setup({ results: [PASS, PASS] });
+    await ready(all.controller);
+    await all.controller.run();
+    all.controller.open(1);
+    await all.controller.run();
+    expect(all.controller.finish()).toBe('finished');
+  });
+
+  it('reports a runner that cannot start', async () => {
+    const controller = new StudyController({
+      sessionId: 's',
+      tasks: TASKS,
+      checkins: DEFAULT_CHECKIN_CONFIG,
+      logger: { log: () => null, now: () => 0 },
+      runner: {
+        ready: () => Promise.reject(new Error('no wasm')),
+        run: () => Promise.reject(new Error('no')),
+        dispose: () => undefined,
+      },
+      store: memoryStore(),
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(controller.getState().runner).toBe('failed');
+  });
+});
