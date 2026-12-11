@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest';
+
+import { CheckinConfig, DEFAULT_CHECKIN_CONFIG } from './checkins';
+import { JOIN_CODE_ALPHABET, JoinCode } from './entities';
+import { Id, newId, Slug } from './ids';
+
+describe('ids', () => {
+  it('makes UUIDv7 ids that sort by creation time', () => {
+    const ids = Array.from({ length: 50 }, () => newId());
+    for (const id of ids) expect(Id.safeParse(id).success).toBe(true);
+    expect([...ids].sort()).toEqual(ids);
+  });
+
+  it('accepts slugs and rejects other strings', () => {
+    expect(Slug.safeParse('py-loops').success).toBe(true);
+    expect(Slug.safeParse('Py Loops').success).toBe(false);
+    expect(Slug.safeParse('-loops').success).toBe(false);
+  });
+});
+
+describe('JoinCode', () => {
+  it('uses six characters without look-alikes', () => {
+    expect(JoinCode.safeParse('TRYME2').success).toBe(true);
+    expect(JoinCode.safeParse('DEMO01').success).toBe(false);
+    expect(JoinCode.safeParse('tryme2').success).toBe(false);
+    expect(JOIN_CODE_ALPHABET).not.toMatch(/[01OIL]/);
+  });
+});
+
+describe('CheckinConfig', () => {
+  it('accepts the defaults', () => {
+    expect(CheckinConfig.parse(DEFAULT_CHECKIN_CONFIG)).toEqual(DEFAULT_CHECKIN_CONFIG);
+  });
+
+  it('rejects duplicate item ids', () => {
+    const items = [
+      { id: 'bored', label: 'Bored' },
+      { id: 'bored', label: 'Also bored' },
+    ];
+    expect(CheckinConfig.safeParse({ ...DEFAULT_CHECKIN_CONFIG, items }).success).toBe(false);
+  });
+});
