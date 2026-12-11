@@ -28,6 +28,7 @@ __pycache__/
 .DS_Store
 .idea/
 .vscode/
+BUILD_SPEC.md
 # Written by a VS Code extension
 .github/modernize/
 
