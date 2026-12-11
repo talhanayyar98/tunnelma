@@ -9,7 +9,10 @@ import { api, errorMessage } from '../../lib/api';
 import { clock, duration } from '../timeline/draw';
 import { summarize, timelineOf } from '../timeline/lanes';
 import { Timeline } from '../timeline/timeline';
-import { sessionLength } from './session-list';
+import { Alert } from '../ui/alert';
+import { Icon } from '../ui/icons';
+import { Loading } from '../ui/spinner';
+import { SessionStatus, sessionLength } from './session-list';
 
 /** One session: its timeline and every event. */
 export function SessionView({ id }: { id: string }): ReactNode {
@@ -34,70 +37,94 @@ export function SessionView({ id }: { id: string }): ReactNode {
   }, [id]);
 
   const timeline = useMemo(() => (data ? timelineOf(data.events) : null), [data]);
-  if (problem) return <p role="alert">{problem}</p>;
-  if (!data || !timeline) return <p role="status">Loading…</p>;
+  if (problem) return <Alert tone="error">{problem}</Alert>;
+  if (!data || !timeline) return <Loading>Loading the session…</Loading>;
   const { session, events } = data;
   const types = [...new Set(events.map((e) => e.type))].sort();
   const shown = type === 'all' ? events : events.filter((e) => e.type === type);
 
   return (
     <>
-      <p className="muted">
-        <Link href={`/researcher/studies/${session.studyId}/sessions`}>Sessions</Link>
-      </p>
+      <nav aria-label="Breadcrumb">
+        <ol className="crumbs">
+          <li>
+            <Link href="/researcher">Studies</Link>
+          </li>
+          <li>
+            <Link href={`/researcher/studies/${session.studyId}/sessions`}>Sessions</Link>
+          </li>
+          <li aria-current="page">{session.participantCode}</li>
+        </ol>
+      </nav>
       <div className="title-row">
         <h1>
           {session.participantCode}, session {session.index}
         </h1>
+        <SessionStatus session={session} />
         {session.synthetic && <span className="tag">synthetic</span>}
       </div>
-      <p className="muted">
+      <p className="session-meta">
         Started {new Date(session.startedAt).toLocaleString()} · {duration(sessionLength(session))}{' '}
         · {session.status === 'active' ? 'active' : `ended (${session.endReason ?? '?'})`} ·{' '}
         {count(session.tasksSolved, 'task')} solved · {count(session.checkinsAnswered, 'check-in')}{' '}
         answered · {session.client.browser}, {session.client.os}, {session.client.viewportWidth}×
         {session.client.viewportHeight}
       </p>
-      {events.length === 0 ? <p>No events yet.</p> : <Timeline data={timeline} />}
-      <h2>Events</h2>
-      <label className="inline">
-        Show{' '}
-        <select
-          value={type}
-          onChange={(e) => {
-            setType(e.target.value as EventType | 'all');
-          }}
-        >
-          <option value="all">all {events.length} events</option>
-          {types.map((t) => (
-            <option key={t} value={t}>
-              {t}
-            </option>
-          ))}
-        </select>
-      </label>
-      <div className="event-list">
-        <table className="data">
-          <thead>
-            <tr>
-              <th>Time</th>
-              <th>Type</th>
-              <th>What</th>
-            </tr>
-          </thead>
-          <tbody>
-            {shown.map((e) => (
-              <tr key={e.eventId}>
-                <td>
-                  <code>{clock(e.clientMono, 10_000)}</code>
-                </td>
-                <td>{e.type}</td>
-                <td>{summarize(e)}</td>
+      {events.length === 0 ? (
+        <div className="card empty">
+          <span className="icon-badge" data-size="large">
+            <Icon name="inbox" size={26} />
+          </span>
+          <h2>No events yet</h2>
+        </div>
+      ) : (
+        <Timeline data={timeline} />
+      )}
+      <section className="table-card" aria-labelledby="events-title">
+        <div className="events-head">
+          <h2 id="events-title">Events</h2>
+          <label>
+            Show
+            <select
+              value={type}
+              onChange={(e) => {
+                setType(e.target.value as EventType | 'all');
+              }}
+            >
+              <option value="all">all {events.length} events</option>
+              {types.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <div className="event-list">
+          <table className="data">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Type</th>
+                <th>What</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {shown.map((e) => (
+                <tr key={e.eventId}>
+                  <td>
+                    <code>{clock(e.clientMono, 10_000)}</code>
+                  </td>
+                  <td>
+                    <code className="code-chip">{e.type}</code>
+                  </td>
+                  <td>{summarize(e)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
     </>
   );
 }
