@@ -2,6 +2,7 @@ export * from './checkins';
 export * from './disclosure';
 export * from './entities';
 export * from './errors';
+export * from './events';
 export * from './health';
 export * from './ids';
 export * from './limits';
