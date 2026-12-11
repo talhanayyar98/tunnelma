@@ -21,7 +21,8 @@
     "format:check": "prettier --check .",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm dictionary:check && pnpm test",
     "dictionary": "pnpm --filter @tunnelma/shared dictionary",
-    "dictionary:check": "pnpm --filter @tunnelma/shared dictionary:check"
+    "dictionary:check": "pnpm --filter @tunnelma/shared dictionary:check",
+    "seed": "pnpm --filter @tunnelma/api seed"
   },
   "devDependencies": {
     "@eslint/js": "catalog:",

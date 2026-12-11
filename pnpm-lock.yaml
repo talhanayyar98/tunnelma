@@ -336,6 +336,9 @@ importers:
       esbuild:
         specifier: 'catalog:'
         version: 0.28.2
+      pyodide:
+        specifier: 'catalog:'
+        version: 314.0.8
       tsx:
         specifier: 'catalog:'
         version: 4.23.15

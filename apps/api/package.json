@@ -11,6 +11,7 @@
     "build": "node scripts/build.mjs",
     "start": "node --env-file-if-exists=../../.env dist/index.cjs",
     "create-researcher": "tsx --env-file-if-exists=../../.env scripts/create-researcher.ts",
+    "seed": "tsx --env-file-if-exists=../../.env scripts/seed/index.ts",
     "typecheck": "tsc -p tsconfig.json && tsc -p scripts/tsconfig.json",
     "test": "vitest run"
   },
@@ -26,6 +27,7 @@
     "@types/express": "catalog:",
     "@types/node": "catalog:",
     "esbuild": "catalog:",
+    "pyodide": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
