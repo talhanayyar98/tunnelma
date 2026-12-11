@@ -2,10 +2,11 @@
 
 import type { CheckinConfig } from '@tunnelma/shared';
 import { useEffect, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 
 import { CHECKIN_ANSWER_DELAY_MS } from '../../lib/study/controller';
 import type { CheckinAnswer, OpenCheckin } from '../../lib/study/controller';
+import { Icon } from '../ui/icons';
 
 interface Props {
   checkin: OpenCheckin;
@@ -16,7 +17,8 @@ interface Props {
 
 /**
  * A small card in the corner that never takes focus from the editor. Its buttons only work after
- * a moment, so a click meant for the editor is not taken as an answer.
+ * a moment, so a click meant for the editor is not taken as an answer; a thin bar fills until then.
+ * The wording and the answers are the study's instrument: the look changes, they don't.
  */
 export function CheckinCard({ checkin, config, onAnswer, onDismiss }: Props): ReactNode {
   const [armed, setArmed] = useState(false);
@@ -42,16 +44,27 @@ export function CheckinCard({ checkin, config, onAnswer, onDismiss }: Props): Re
   };
 
   return (
-    <section className="checkin" aria-label="Check-in" aria-live="polite" data-testid="checkin">
+    <section
+      className="checkin"
+      aria-label="Check-in"
+      aria-live="polite"
+      data-testid="checkin"
+      data-armed={armed}
+      style={{ '--arm': `${String(CHECKIN_ANSWER_DELAY_MS)}ms` } as CSSProperties}
+    >
+      <span className="checkin-arm" aria-hidden="true" />
       <header>
+        <span className="icon-badge" data-tone="accent">
+          <Icon name="message" size={18} />
+        </span>
         <h2>{config.prompt}</h2>
         <button
           type="button"
-          className="close"
+          className="ghost icon-only close"
           aria-label="Close without answering"
           onClick={onDismiss}
         >
-          ×
+          <Icon name="x" />
         </button>
       </header>
       <div className="checkin-items" role="group" aria-label={config.prompt}>
@@ -86,7 +99,9 @@ export function CheckinCard({ checkin, config, onAnswer, onDismiss }: Props): Re
           </button>
         </div>
       )}
-      <p className="why">Why now: {checkin.reason}.</p>
+      <p className="why">
+        <Icon name="info" size={14} /> Why now: {checkin.reason}.
+      </p>
     </section>
   );
 }
