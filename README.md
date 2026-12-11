@@ -73,6 +73,7 @@ The browser only talks to the web server, which forwards `/api/*` to the API ([A
 
 ## Documentation
 
+- [docs/CONVENTIONS.md](docs/CONVENTIONS.md): how to work on the code: stack, commands, coding and git rules
 - [docs/PROGRESS.md](docs/PROGRESS.md): what is done, what is not and known issues
 - [docs/REUSE_PLAN.md](docs/REUSE_PLAN.md): what is reused from earlier projects, and why
 - [docs/adr/](docs/adr/README.md): architecture decisions

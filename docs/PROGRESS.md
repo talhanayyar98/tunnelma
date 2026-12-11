@@ -16,11 +16,11 @@ Status: built on branch `step-0-scaffold` on 2026-12-11, waiting for approval. T
   - Docker: production images for the API and the web app, and a compose stack with MongoDB 8, health checks and localhost-only ports ([ADR 0003](adr/0003-containers.md)).
   - CI (`.github/workflows/ci.yml`): format check, lint, type-check, unit tests, build and Playwright on every push and pull request, plus a job that builds and starts the Docker stack.
   - Placeholders for `services/ml` (Phase 4) and `packages/tasks` (Phase 1); README, ADRs 0001–0004.
+  - Project conventions in [CONVENTIONS.md](CONVENTIONS.md): stack, commands, layout, coding rules, principles and git rules.
 
 ### Not done
 
 - **CI is not green yet** because the branch has not been pushed. Locally the same steps pass, and the stack runs with Docker.
-- **The project conventions file** is written but not committed, pending a decision on its filename.
 - No phase plans yet; `docs/plans/phase-1.md` comes next, after approval.
 
 ### Known issues
