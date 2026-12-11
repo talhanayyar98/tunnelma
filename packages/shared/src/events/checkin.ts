@@ -28,8 +28,14 @@ export const CheckinResponsePayload = z.object({
   itemId: Slug.optional().describe('Chosen answer option; empty unless answered.'),
   valence: sam
     .optional()
-    .describe('Valence slider, 1 (unpleasant) to 9 (pleasant); empty if not shown.'),
-  arousal: sam.optional().describe('Arousal slider, 1 (calm) to 9 (excited); empty if not shown.'),
+    .describe(
+      'Valence slider, 1 (unpleasant) to 9 (pleasant); empty if not shown, or not moved or clicked.',
+    ),
+  arousal: sam
+    .optional()
+    .describe(
+      'Arousal slider, 1 (calm) to 9 (excited); empty if not shown, or not moved or clicked.',
+    ),
   rtMs: z
     .number()
     .min(0)

@@ -123,7 +123,7 @@ const STEPS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 
 /**
  * A 1 to 9 scale with its two ends written under it. It starts in the middle but counts as
- * unanswered (and looks dim) until it is moved.
+ * unanswered (and looks dim) until it is moved or clicked.
  */
 function Scale(props: {
   label: string;
@@ -149,6 +149,10 @@ function Scale(props: {
           value={value ?? 5}
           onChange={(event) => {
             props.onChange(Number(event.target.value));
+          }}
+          // A click on the starting point changes nothing, but it is still an answer.
+          onPointerUp={(event) => {
+            props.onChange(Number(event.currentTarget.value));
           }}
         />
       </label>
