@@ -1,0 +1,627 @@
+/* Researcher pages: studies, the study editor, sessions and the timeline. */
+
+/* Each page eases in when it opens; the shell around it stays. */
+.enter {
+  animation: rise-in 380ms var(--ease-out) both;
+}
+
+.stack {
+  display: grid;
+  gap: 1.1rem;
+}
+
+.stack label,
+.section label:not(.check, .switch-row) {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.field-hint {
+  color: var(--subtle);
+  font-size: 0.825rem;
+  font-weight: 450;
+}
+
+/* New study: the two modes as cards to pick from */
+
+.new-study {
+  max-width: 44rem;
+}
+
+.choice-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+
+.mode-legend {
+  font-size: 0.925rem;
+  font-weight: 550;
+}
+
+.choice {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-weight: 450;
+  cursor: pointer;
+  transition:
+    border-color var(--fast) ease,
+    background-color var(--fast) ease,
+    box-shadow var(--fast) ease,
+    transform var(--fast) ease;
+}
+
+.choice:hover {
+  border-color: rgb(79 70 229 / 45%);
+  transform: translateY(-1px);
+}
+
+.choice:has(input:checked) {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  box-shadow: 0 0 0 1px var(--primary);
+}
+
+.choice:has(input:checked) .icon-badge {
+  background: var(--surface);
+}
+
+.choice:has(input:focus-visible) {
+  box-shadow: var(--ring);
+}
+
+.choice input {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+}
+
+.choice strong {
+  display: block;
+  margin-bottom: 0.15rem;
+}
+
+.choice span.text {
+  padding-right: 1.5rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+/* Study editor */
+
+.editor-layout {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.join-panel {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 1.5rem;
+  align-items: center;
+  background: radial-gradient(circle at 0 0, rgb(79 70 229 / 7%), transparent 45%), var(--surface);
+}
+
+.join-code-box {
+  display: grid;
+  justify-items: center;
+  gap: 0.35rem;
+  padding: 1rem 1.4rem;
+  border: 2px dashed rgb(79 70 229 / 30%);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.join-code-box span {
+  color: var(--subtle);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.join-code {
+  color: var(--primary);
+  font-size: 1.75rem;
+  font-weight: 750;
+  letter-spacing: 0.14em;
+}
+
+.join-panel h2 {
+  margin-bottom: 0.25rem;
+}
+
+.join-panel p {
+  margin-bottom: 0.75rem;
+  font-size: 0.9rem;
+}
+
+.join-panel code:not(.join-code) {
+  word-break: break-all;
+}
+
+.section-body {
+  display: grid;
+  gap: 1rem;
+}
+
+.section-body > p {
+  margin: 0;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  align-items: end;
+}
+
+.row > label {
+  flex: 1 1 10rem;
+}
+
+/* Timing fields are short numbers: keep them together instead of spread over the row. */
+.subsection .row > label:not(.switch-row) {
+  flex: 0 1 11rem;
+}
+
+.check,
+.switch-row {
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.row > .switch-row {
+  flex: 0 0 auto;
+  min-height: 2.6rem;
+  margin-right: 0.5rem;
+}
+
+.subsection {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-warm);
+}
+
+.subsection-title {
+  margin: 0;
+  color: var(--subtle);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.answers {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.answer-row {
+  display: grid;
+  grid-template-columns: minmax(6rem, 1fr) minmax(8rem, 2fr) auto;
+  gap: 0.5rem;
+  align-items: center;
+  animation: pop-in 220ms var(--ease-out);
+}
+
+.answers > button {
+  justify-self: start;
+}
+
+/* Tasks in the study, in order, and the library to add from */
+
+.task-order {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.task-order li {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.55rem 0.6rem 0.55rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+  animation: pop-in 240ms var(--ease-out);
+}
+
+.task-index {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 0.8rem;
+  font-weight: 750;
+}
+
+.task-name {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.6rem;
+  align-items: center;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.task-actions {
+  display: flex;
+  gap: 0.15rem;
+}
+
+.task-actions .remove:hover:not(:disabled) {
+  background: var(--bad-soft);
+  color: var(--bad-ink);
+}
+
+.task-library {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.add-chip {
+  min-height: 2.1rem;
+  padding: 0.3rem 0.5rem 0.3rem 0.7rem;
+  border-style: dashed;
+  border-radius: var(--radius-full);
+  box-shadow: none;
+  font-size: 0.85rem;
+}
+
+.add-chip:hover:not(:disabled) {
+  border-style: solid;
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.add-chip .chip {
+  padding: 0.05rem 0.45rem;
+  border-radius: var(--radius-full);
+  font-size: 0.72rem;
+}
+
+/* The bar with Save, stuck to the bottom of the window */
+
+.save-bar {
+  position: sticky;
+  z-index: 10;
+  bottom: 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.75rem 0.75rem 0.75rem 1.1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: rgb(255 255 255 / 92%);
+  box-shadow: var(--shadow);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  transition:
+    border-color var(--normal) ease,
+    box-shadow var(--normal) ease;
+}
+
+.save-bar[data-dirty='true'] {
+  border-color: rgb(245 158 11 / 50%);
+  box-shadow:
+    0 0 0 3px rgb(245 158 11 / 15%),
+    var(--shadow);
+}
+
+.save-state {
+  display: inline-flex;
+  flex: 1;
+  gap: 0.5rem;
+  align-items: center;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 550;
+}
+
+.save-state .dot {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: live 1.4s ease-in-out infinite;
+}
+
+.save-state .icon {
+  color: var(--ok-ink);
+}
+
+/* Sessions */
+
+.status-cell {
+  display: inline-flex;
+}
+
+/* Session view */
+
+.session-meta {
+  margin: -0.75rem 0 1.25rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.events-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.events-head h2 {
+  margin: 0;
+}
+
+.events-head label {
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+  color: var(--muted);
+}
+
+.events-head select {
+  width: auto;
+}
+
+.event-list {
+  max-height: 34rem;
+  overflow-y: auto;
+}
+
+/* Timeline */
+
+.timeline {
+  margin: 0 0 1.5rem;
+  padding: 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.timeline .toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+
+.timeline .toolbar button {
+  min-height: 2rem;
+  padding: 0.3rem 0.7rem;
+  font-size: 0.85rem;
+}
+
+.timeline figcaption {
+  flex: 1;
+  min-width: 16rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.timeline .scroller {
+  container-type: inline-size;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-warm);
+}
+
+/* Stays in place while the session scrolls by behind it (as in the study kit). */
+.timeline .window {
+  position: sticky;
+  left: 0;
+  width: 100cqw;
+}
+
+.timeline .lane {
+  display: grid;
+  grid-template-columns: 6rem 3rem 1fr;
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.85rem;
+}
+
+.timeline .lane > strong,
+.timeline .lane > span {
+  padding: 0 0.6rem;
+}
+
+.timeline .lane > strong {
+  font-weight: 650;
+}
+
+.timeline .lane > span {
+  color: var(--subtle);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.timeline .plot {
+  position: relative;
+  height: 2.75rem;
+  overflow: hidden;
+  border-left: 1px solid var(--border);
+  background: var(--surface);
+  cursor: crosshair;
+  touch-action: pan-x;
+}
+
+.timeline svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.timeline .bars {
+  fill: var(--primary);
+  opacity: 0.65;
+}
+
+.timeline .band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--subtle);
+  opacity: 0.12;
+}
+
+.timeline .band[data-kind='offline'] {
+  background: var(--accent);
+  opacity: 0.25;
+}
+
+.timeline .band[data-kind='idle'] {
+  background: repeating-linear-gradient(
+    45deg,
+    transparent 0 4px,
+    color-mix(in srgb, var(--subtle) 35%, transparent) 4px 6px
+  );
+  opacity: 1;
+}
+
+.timeline .marker {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--primary);
+}
+
+.timeline .marker[data-kind='passed'],
+.timeline .marker[data-kind='answered'] {
+  background: var(--ok);
+}
+
+.timeline .marker[data-kind='failed'],
+.timeline .marker[data-kind='shown'] {
+  background: var(--accent);
+}
+
+.timeline .marker[data-kind='error'],
+.timeline .marker[data-kind='timeout'],
+.timeline .marker[data-kind='expired'],
+.timeline .marker[data-kind='dismissed'] {
+  background: var(--bad);
+}
+
+.timeline .marker-label {
+  position: absolute;
+  top: 0.2rem;
+  left: 4px;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.timeline .cursor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--text);
+  pointer-events: none;
+}
+
+.timeline .selection {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--primary);
+  opacity: 0.18;
+  pointer-events: none;
+}
+
+.timeline .ticks {
+  position: relative;
+  height: 1.5rem;
+  margin-left: 9rem;
+  color: var(--subtle);
+  font-size: 0.75rem;
+}
+
+.timeline .ticks span {
+  position: absolute;
+  top: 0.2rem;
+  transform: translateX(-50%);
+}
+
+.timeline .legend {
+  margin: 0.75rem 0 0;
+  font-size: 0.8rem;
+}
+
+.timeline .legend i {
+  display: inline-block;
+  width: 0.8rem;
+  height: 0.8rem;
+  margin: 0 0.25rem 0 0.75rem;
+  border-radius: 3px;
+  vertical-align: middle;
+  background: var(--subtle);
+  opacity: 0.4;
+}
+
+.timeline .legend i[data-kind='offline'] {
+  background: var(--accent);
+}
+
+.timeline .legend i[data-kind='passed'] {
+  background: var(--ok);
+  opacity: 1;
+}
+
+.timeline .legend i[data-kind='failed'] {
+  background: var(--accent);
+  opacity: 1;
+}
+
+.timeline .legend i[data-kind='error'] {
+  background: var(--bad);
+  opacity: 1;
+}
+
+@media (max-width: 40rem) {
+  .join-panel {
+    grid-template-columns: 1fr;
+  }
+
+  .answer-row {
+    grid-template-columns: 1fr 1fr auto;
+  }
+}
