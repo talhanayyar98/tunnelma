@@ -1,5 +1,77 @@
 # Progress
 
+## Phase 2: Studies over time
+
+Status: built on branch `phase-2` on 2026-12-12 and awaiting review; not pushed yet. Plan approved on 2026-12-11 ([plans/phase-2.md](plans/phase-2.md)). Decisions in [ADR 0008](adr/0008-returning-participants.md) (returning participants), [ADR 0009](adr/0009-support-engine.md) (support engine) and [ADR 0010](adr/0010-tasks-in-the-database.md) (tasks in the database), and the [biometrics note](ethics/biometrics.md), marked "to be confirmed with the university's data protection officer".
+
+### Done
+
+- **Shared schemas:**
+  - Task sets, support rules, the schedule, questionnaires (items, templates and scoring), the audit log and data quality.
+  - Event schema 1.1.0: `support.trigger`, `hint.shown`, `hint.rated`, `hint.closed` and `questionnaire.response`. The envelope gains `pageLoadId` and `seq` (numbered per page load) and `source` (`client` or `server`).
+- **Tasks in the database** ([ADR 0010](adr/0010-tasks-in-the-database.md)):
+  - `tasks` and `taskVersions`; the bundled tasks move to one YAML file each, with example tests and 2–3 scripted hints, and are imported on first start.
+  - The task and task-set API, with YAML import and export.
+  - The task library: search and filters, the editor (Markdown preview, Monaco code fields, ordered hints, reference solution), "Test this task", a preview as students see it, the version list, the studies that use each version, duplicate, archive and delete.
+  - Task set pages: create, order, archive, YAML.
+- **Study tabs:** Setup, Schedule, Conditions, Questionnaires, Participants, Sessions, Data quality and Activity.
+  - **Schedule:** sessions with a task set, an optional opening date and a minimum gap. Task versions are fixed when the study opens; switching to newer ones is an explicit, audited action.
+  - **Conditions:** `none` or `scripted` support with its rules and limits; fixed (apart from names) once the study opens. Assignment at random, in balanced blocks or chosen in advance; test participants draw from their own blocks.
+  - **Participants:** the list with condition, sessions done, consent and withdrawal; personal codes in bulk (CSV and printable slips); withdrawing a participant on their behalf after typing their code.
+- **Returning participants** ([ADR 0008](adr/0008-returning-participants.md)): a personal code shown once at first join, login with it, a progress page ("session 2 of 3", when the next opens), and the browser forgets the participant after each session.
+- **Support engine** ([ADR 0009](adr/0009-support-engine.md)):
+  - Rules on the server (`failed_runs`, `idle_after_error`, `checkin_answer`) with a grace period, a cooldown and a limit per task, the same in every condition.
+  - Every trigger is logged as `support.trigger` with its outcome. The browser polls every 5 s in every condition.
+  - Students get a hint card with "Why am I seeing this?", Helpful / Not helpful, and a close button.
+- **Questionnaires:**
+  - A builder with scale, choice and free-text items, required items, subscales and reverse scoring.
+  - Templates: NASA-TLX (raw) and technology acceptance (placeholder wording to replace).
+  - Asked before a session, after it, or after the last one. Answers are stored by the server as `questionnaire.response`; a change after the study opened, or after anyone answered, makes a new version.
+- **Data lifecycle:**
+  - Withdrawal from the progress page or "What's being recorded", or by a researcher. The data leaves views and exports at once, and a sweep every 10 minutes deletes it; the participant row and consent record stay, marked withdrawn.
+  - Retention: a closed study's participant data is deleted when its period ends, with a warning on the study page from 14 days before.
+- **Audit log:** viewing a session, exporting, making codes, withdrawals and changes to studies, conditions, questionnaires, tasks and task sets, plus deletions by the system. The Activity tab shows a study's log; admins see the whole log.
+- **Data quality:** per session, events received and the share expected (from `seq`), rejected events, the longest silence, time hidden and offline, reloads, clock offset and spread, upload delay and check-ins, with flags. An "active now" panel lists the sessions running.
+- **Timeline:** a Support lane (triggers, hints, ratings) and questionnaire answers in the renamed Self-reports lane.
+- **Export additions:** `session_summary.csv` (one row per session, for comparing conditions), `schedule.csv`, `task_versions.csv`, `tasks/<id>@<version>.yaml`, and the questionnaire codebook, answers (long format) and subscale scores. Withdrawn participants' sessions, events and answers are left out.
+- **Seed:** the demo study now has two conditions ("No support", "Scripted hints") in balanced blocks, three sessions of 3, 2 and 2 tasks, NASA-TLX after each finished session and the acceptance questionnaire at the end.
+  - 16 synthetic participants. Five drop out early, one session times out and is tried again, and one participant withdraws and has their data deleted (with the audit entries).
+  - Triggers and hints come from the API's own rules module, replayed at the browser's 5 s poll; ratings and closing follow the participant's profile.
+  - Events carry `pageLoadId` and `seq`, so the Data quality tab has coverage for the demo.
+- **Tests:**
+  - 469 unit tests (Vitest: shared 135, tasks 29, web 153, API 152).
+  - 6 Playwright tests:
+    - the Phase 2 "done when" flow: a task with a hint, a task set, a study with "No support" and "Hints", three sessions and NASA-TLX, a test code per condition; each test participant does all three sessions (a hint after three failed runs in "Hints", none in "No support"); the export has six linked sessions, one task version, `logged_only` and `delivered` triggers, and CSV headers that match the data dictionary;
+    - withdrawal during a session, after which the export has no sessions or events for that participant;
+    - the Phase 1 flow and the task library, updated for the new demo.
+
+### Changes from the plan
+
+- `questionnaire.response` is made by the server (`POST /sessions/:id/questionnaires`), not logged by the browser. The answers are checked against the version shown and stored once per session and questionnaire, and they can be sent after the session has ended.
+- There is no `GET /questionnaire-templates`: the templates are in `packages/shared`, which the web app imports.
+- A questionnaire change makes a new version once the study has opened **or** anyone has answered the current version (the plan said only "after the study opens"). A questionnaire with answers can't be deleted.
+- Questionnaires after a session are due only after a **finished** session (every task solved), only if the questionnaire existed when it ended, and only until the next session starts. While one is due, starting the next session answers 409 `questionnaire_pending`, and the progress page asks it first.
+- Withdraw is on the progress page and in "What's being recorded"; the task view has no separate participant menu.
+- The audit log is ordered and paged by id (UUIDv7 made from the entry time).
+- The "active now" panel has its own endpoint, `GET /studies/:id/live`, polled every 10 s while visible.
+- The "tested" mark of a task moves to a new version when the starter code, tests and solution are unchanged (found by the end-to-end test: the browser lost its check result when the editor reloaded after "Create task").
+- The withdraw confirmation is its own dialog, opened after "What's being recorded" closes (found by the end-to-end test: as a dialog inside a dialog, it closed both).
+- In the seed, support is laid over sessions that were already simulated: hints do not change what the simulated participant does next.
+- The seed's demo now writes audit entries, and `--reset` removes the audit entries of synthetic studies.
+- API tests get more time (60 s for setup, 30 s per test), because `pnpm check` runs every package's tests at once.
+- Playwright runs one test at a time. Side by side, the tests timed out while the dev servers compiled each page on its first visit, and they share the seeded demo study.
+
+### Not done
+
+- Nothing planned for Phase 2 is left open.
+
+### Known issues
+
+- Withdrawing from the progress page can't remove events that an earlier page load left queued in this browser; they are never accepted, as the token is refused.
+- Coverage can't see events lost at the very end of a page load, only gaps in the numbering. `events_lost` and `no_clock_sync` are flagged only for ended sessions.
+- Time-based support rules fire only while the page polls, so not while it is hidden or offline.
+- The end-to-end tests need ports 3000 and 4000, so `pnpm dev` must be stopped first (Next.js allows one dev server per app folder).
+
 ## UI refresh (between Phase 1 and Phase 2)
 
 Status: built on branch `phase-1` on 2026-12-11; not pushed yet. Decisions in [ADR 0006](adr/0006-visual-design.md) and, for the task view, [ADR 0007](adr/0007-dark-task-view.md).
