@@ -42,6 +42,18 @@ describe.each([
     queue.close();
   });
 
+  it('clears one session and keeps the others', async () => {
+    const queue = await open();
+    const a = sampleIds();
+    const b = sampleIds();
+    await queue.put([sampleEvent('page.state', a), sampleEvent('page.state', a)]);
+    await queue.put([sampleEvent('page.state', b)]);
+    await queue.clear(a.sessionId);
+    expect(await queue.count(a.sessionId)).toBe(0);
+    expect(await queue.count(b.sessionId)).toBe(1);
+    queue.close();
+  });
+
   it('stores an event added twice only once', async () => {
     const queue = await open();
     const event = sampleEvent('code.run');

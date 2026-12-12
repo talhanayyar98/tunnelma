@@ -189,6 +189,25 @@ export class Logger {
     });
   }
 
+  /**
+   * After the participant withdrew: stops logging and removes this session's events from the
+   * browser, sent or not, so nothing of theirs stays on the computer.
+   */
+  async discard(): Promise<void> {
+    this.#closed = true;
+    this.#stopTimers();
+    this.#stopWatching();
+    await this.#settle();
+    this.#unsaved.clear();
+    clearLastSeen(this.#id.sessionId);
+    clearSpill(this.#id.sessionId);
+    try {
+      await this.#queue.clear(this.#id.sessionId);
+    } finally {
+      this.#queue.close();
+    }
+  }
+
   /** For tests: resolves when every logged event is in the queue. */
   async settled(): Promise<void> {
     await this.#settle();

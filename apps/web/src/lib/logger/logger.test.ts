@@ -140,6 +140,21 @@ describe('Logger', () => {
     logger.close();
   });
 
+  it('discards the session’s events, sent or not, and stops', async () => {
+    const queue = await idbQueue('discard');
+    const { ids, server, logger } = await open({ queue });
+    logger.log('page.state', { state: 'hidden' });
+    await logger.settled();
+    saveLastSeen(ids.sessionId, { t: 5, wallClockMs: STARTED + 5 });
+    await logger.discard();
+    logger.log('page.state', { state: 'visible' });
+    expect(loadLastSeen(ids.sessionId)).toBeNull();
+    const reopened = await idbQueue('discard');
+    expect(await reopened.count(ids.sessionId)).toBe(0);
+    reopened.close();
+    expect(server.sent).toHaveLength(0);
+  });
+
   it('places a fresh session clock at the time since the session started', async () => {
     const { logger } = await open({ wall: STARTED + 2_000 });
     expect(logger.now()).toBe(2_000);
