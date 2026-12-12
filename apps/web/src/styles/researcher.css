@@ -1251,3 +1251,9 @@
   border-radius: var(--radius);
   background: var(--surface-sunken);
 }
+
+.data .row-actions {
+  width: 1%;
+  text-align: right;
+  white-space: nowrap;
+}

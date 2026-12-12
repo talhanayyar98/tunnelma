@@ -5,6 +5,7 @@ import {
   ConditionListResponse,
   CreateParticipantsResponse as CreateParticipantsSchema,
   ParticipantListResponse,
+  WithdrawResponse,
 } from '@tunnelma/shared';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
@@ -16,8 +17,10 @@ import { codesCsv } from '../../../lib/study/codes';
 import { useApi } from '../../../lib/use-api';
 import { Alert } from '../../ui/alert';
 import { CopyButton } from '../../ui/copy-button';
+import { Dialog } from '../../ui/dialog';
 import { Icon } from '../../ui/icons';
 import { Spinner } from '../../ui/spinner';
+import { useToast } from '../../ui/toast';
 import { useCanEdit } from '../shell';
 import { TableSkeleton } from '../study-list';
 import { Section } from './form-parts';
@@ -32,6 +35,7 @@ export function StudyParticipants(): ReactNode {
   const list = useApi(`/studies/${study.id}/participants`, ParticipantListResponse);
   const conditions = useApi(`/studies/${study.id}/conditions`, ConditionListResponse);
   const [made, setMade] = useState<Made | null>(null);
+  const [withdrawing, setWithdrawing] = useState<ParticipantListItem | null>(null);
   const conditionName = (id: string | null): string =>
     id === null
       ? 'assigned at first join'
@@ -80,6 +84,7 @@ export function StudyParticipants(): ReactNode {
                   <th>Status</th>
                   <th className="num">Sessions done</th>
                   <th className="num">Consent version</th>
+                  {canEdit && <th aria-label="Actions" />}
                 </tr>
               </thead>
               <tbody>
@@ -96,6 +101,21 @@ export function StudyParticipants(): ReactNode {
                       {p.sessionsDone} of {study.schedule.length}
                     </td>
                     <td className="num">{p.consentVersion ?? '–'}</td>
+                    {canEdit && (
+                      <td className="row-actions">
+                        {p.joinedAt !== null && p.withdrawnAt === null && (
+                          <button
+                            type="button"
+                            className="ghost small danger-text"
+                            onClick={() => {
+                              setWithdrawing(p);
+                            }}
+                          >
+                            Withdraw…
+                          </button>
+                        )}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -103,7 +123,97 @@ export function StudyParticipants(): ReactNode {
           </div>
         )}
       </Section>
+      {withdrawing && (
+        <WithdrawDialog
+          participant={withdrawing}
+          onClose={() => {
+            setWithdrawing(null);
+          }}
+          onWithdrawn={() => {
+            setWithdrawing(null);
+            list.reload();
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+/** Withdraws a participant on their behalf, after the researcher types the participant's code. */
+function WithdrawDialog({
+  participant,
+  onClose,
+  onWithdrawn,
+}: {
+  participant: ParticipantListItem;
+  onClose: () => void;
+  onWithdrawn: () => void;
+}): ReactNode {
+  const toast = useToast();
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const matches = typed.trim().toUpperCase() === participant.code;
+
+  const confirm = async (): Promise<void> => {
+    setBusy(true);
+    setProblem(null);
+    try {
+      await api(`/participants/${participant.id}/withdraw`, {
+        method: 'POST',
+        body: { code: participant.code },
+        schema: WithdrawResponse,
+      });
+      toast(`${participant.code} withdrawn`);
+      onWithdrawn();
+    } catch (e) {
+      setProblem(problemText(e));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog
+      open
+      role="alertdialog"
+      title={`Withdraw ${participant.code}?`}
+      icon="log-out"
+      tone="bad"
+      busy={busy}
+      onClose={onClose}
+      actions={
+        <>
+          <button type="button" disabled={busy} onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="danger"
+            disabled={!matches || busy}
+            onClick={() => void confirm()}
+          >
+            {busy && <Spinner />} {busy ? 'Withdrawing…' : 'Withdraw and delete their data'}
+          </button>
+        </>
+      }
+    >
+      <p>
+        Do this only when the participant asked to withdraw. Their sessions, events and answers are
+        left out of views and exports at once and deleted within 10 minutes; their code, condition
+        and consent record stay, marked as withdrawn. This can’t be undone.
+      </p>
+      <label>
+        Type <strong>{participant.code}</strong> to confirm
+        <input
+          autoComplete="off"
+          value={typed}
+          onChange={(e) => {
+            setTyped(e.target.value);
+          }}
+        />
+      </label>
+      {problem && <Alert tone="error">{problem}</Alert>}
+    </Dialog>
   );
 }
 
