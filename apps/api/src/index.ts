@@ -1,9 +1,11 @@
 import { loadTasks } from '@tunnelma/tasks';
 
 import { createApp } from './app';
+import { LiveHub } from './live/hub';
 import { loadConfig } from './config';
 import { createDatabase } from './db';
 import { prepareDatabase } from './db/migrations';
+import { endFinishedGroups } from './services/groups';
 import { endInactiveSessions } from './services/sessions';
 import { SWEEP_INTERVAL_MS, sweepData } from './services/withdrawal';
 
@@ -13,7 +15,9 @@ const bundledTasks = loadTasks(config.TASKS_DIR);
 const database = createDatabase(config.MONGODB_URI);
 
 let ready = false;
-const app = createApp({ database, config, ready: () => ready });
+// The live connection of group sessions (ADR 0013), on the same port as the HTTP API.
+const live = new LiveHub({ c: database.collections, ready: () => ready });
+const app = createApp({ database, config, ready: () => ready, live });
 
 /**
  * Migrations and indexes run before the API serves data. MongoDB may still be starting, so this
@@ -42,11 +46,11 @@ void prepare();
 const sweep = setInterval(() => {
   if (!ready) return;
   const now = new Date();
-  endInactiveSessions(database.collections, now, config.SESSION_TIMEOUT_MINUTES).catch(
-    (error: unknown) => {
-      console.error('[api] could not end inactive sessions:', error);
-    },
-  );
+  endInactiveSessions(database.collections, now, config.SESSION_TIMEOUT_MINUTES)
+    .then(() => endFinishedGroups(database.collections))
+    .catch((error: unknown) => {
+      console.error('[api] could not end inactive sessions and groups:', error);
+    });
   sweepData(database.collections, now).then(
     ({ participants, studies }) => {
       if (participants + studies > 0) {
@@ -77,10 +81,15 @@ const server = app.listen(config.PORT, config.HOST, (error) => {
   );
 });
 
+server.on('upgrade', live.handleUpgrade);
+
 function shutdown(signal: string): void {
   console.log(`[api] ${signal} received, shutting down`);
-  server.close(() => {
-    void database.close().finally(() => process.exit(0));
+  // Rooms save their documents and edits before the database closes.
+  void live.close().finally(() => {
+    server.close(() => {
+      void database.close().finally(() => process.exit(0));
+    });
   });
 }
 process.once('SIGTERM', () => {

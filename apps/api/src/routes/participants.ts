@@ -93,6 +93,7 @@ export function participantRoutes(ctx: AppContext, sessionTimeoutMinutes: number
 
   router.post('/participants/me/withdraw', participant, async (_req, res) => {
     const at = await withdraw(ctx.c, participantOf(res), null, ctx.now());
+    ctx.live.participantWithdrawn(participantOf(res)._id);
     const body: WithdrawResponse = { withdrawnAt: at.toISOString() };
     res.json(body);
   });
@@ -111,6 +112,7 @@ export function participantRoutes(ctx: AppContext, sessionTimeoutMinutes: number
   router.post('/sessions/:id/end', participant, async (req, res) => {
     const { reason } = parse(EndSessionRequest, req.body);
     const session = await endSession(ctx, participantOf(res), param(req.params, 'id'), reason);
+    ctx.live.sessionEnded(session);
     res.json({ session: toSession(session) });
   });
 

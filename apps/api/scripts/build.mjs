@@ -16,6 +16,9 @@ await build({
   external: [
     '@aws-sdk/credential-providers',
     '@mongodb-js/zstd',
+    // Optional speed-ups of ws; it works without them.
+    'bufferutil',
+    'utf-8-validate',
     'gcp-metadata',
     'kerberos',
     'mongodb-client-encryption',
