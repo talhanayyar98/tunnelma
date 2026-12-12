@@ -46,7 +46,15 @@ export interface SimInput {
   startMs: number;
 }
 
-export type Timed = { [T in EventType]: { at: number; type: T; payload: PayloadOf<T> } }[EventType];
+export type Timed = {
+  [T in EventType]: {
+    at: number;
+    type: T;
+    payload: PayloadOf<T>;
+    /** Only on events the server makes: session time when it stored them. */
+    serverAt?: number;
+  };
+}[EventType];
 
 export interface SimResult {
   /** Events in time order; `at` is ms since the session started (clientMono). */
