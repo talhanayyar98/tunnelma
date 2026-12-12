@@ -1266,3 +1266,111 @@
   display: block;
   margin-top: 0.15rem;
 }
+
+/* Data quality and the "active now" panel. */
+.tag[data-tone='warn'] {
+  border-color: transparent;
+  background: var(--warn-soft);
+  color: var(--warn-ink);
+}
+
+.flag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.data.quality td {
+  white-space: nowrap;
+}
+
+.data.quality tr[data-flagged] td:first-child {
+  box-shadow: inset 3px 0 0 var(--warn);
+}
+
+.quality-legend summary {
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.quality-legend dl {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0.75rem 0;
+}
+
+.quality-legend dl > div {
+  display: grid;
+  grid-template-columns: 10rem 1fr;
+  gap: 1rem;
+}
+
+.quality-legend dt {
+  font-weight: 600;
+}
+
+.quality-legend dd {
+  margin: 0;
+}
+
+.live-list {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.live-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  align-items: center;
+}
+
+.live-dot {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: var(--radius-full);
+  background: var(--ok);
+  box-shadow: 0 0 0 3px var(--ok-soft);
+}
+
+.live-list li[data-quiet] .live-dot {
+  background: var(--warn);
+  box-shadow: 0 0 0 3px var(--warn-soft);
+}
+
+.session-quality {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  align-items: center;
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: 0.9rem;
+}
+
+.session-quality dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  margin: 0;
+}
+
+.session-quality dl > div {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.session-quality dt {
+  color: var(--muted);
+}
+
+.session-quality dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}

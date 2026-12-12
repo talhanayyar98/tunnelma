@@ -1,0 +1,232 @@
+'use client';
+
+import type { LiveSession, SessionQuality } from '@tunnelma/shared';
+import { LiveResponse, QualityFlag, QualityResponse } from '@tunnelma/shared';
+import Link from 'next/link';
+import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
+
+import { api, errorMessage } from '../../../lib/api';
+import { FLAG_LABEL, percent } from '../../../lib/quality';
+import { useApi } from '../../../lib/use-api';
+import { duration } from '../../timeline/draw';
+import { Alert } from '../../ui/alert';
+import { Icon } from '../../ui/icons';
+import { TableSkeleton } from '../study-list';
+import { Section } from './form-parts';
+import { useStudy } from './study-frame';
+
+/** How often the "active now" panel asks again, while the page is visible. */
+const LIVE_POLL_MS = 10_000;
+
+/** Sessions running now, and how complete and trustworthy each session's data is. */
+export function StudyQuality(): ReactNode {
+  const { study } = useStudy();
+  const { data, error, reload, loading } = useApi(`/studies/${study.id}/quality`, QualityResponse);
+  const [onlyFlagged, setOnlyFlagged] = useState(false);
+  const sessions = data?.sessions ?? [];
+  const flagged = sessions.filter((s) => s.flags.length > 0);
+  const shown = onlyFlagged ? flagged : sessions;
+
+  return (
+    <div className="editor-layout">
+      <LivePanel studyId={study.id} />
+      <Section
+        icon="gauge"
+        title="Data quality"
+        hint={
+          data
+            ? `${String(sessions.length)} sessions, ${String(flagged.length)} flagged`
+            : 'Per session: whether every event arrived, and how far to trust the times'
+        }
+        actions={
+          <button type="button" className="ghost small" disabled={loading} onClick={reload}>
+            <Icon name="refresh" size={16} /> Refresh
+          </button>
+        }
+      >
+        {error !== undefined && <Alert tone="error">{errorMessage(error)}</Alert>}
+        {!data && error === undefined && <TableSkeleton />}
+        {data && sessions.length === 0 && <p className="muted">No sessions yet.</p>}
+        {sessions.length > 0 && (
+          <>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={onlyFlagged}
+                onChange={(e) => {
+                  setOnlyFlagged(e.target.checked);
+                }}
+              />
+              <span>Only flagged sessions</span>
+            </label>
+            <div className="table-scroll">
+              <table className="data quality">
+                <thead>
+                  <tr>
+                    <th>Session</th>
+                    <th className="num">Events</th>
+                    <th className="num">Arrived</th>
+                    <th className="num">Refused</th>
+                    <th className="num">Page loads</th>
+                    <th className="num">Longest silence</th>
+                    <th className="num">Hidden</th>
+                    <th className="num">Offline</th>
+                    <th className="num">Clock offset</th>
+                    <th className="num">Upload delay</th>
+                    <th className="num">Check-ins</th>
+                    <th>Flags</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {shown.map((s) => (
+                    <QualityRow key={s.sessionId} quality={s} />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+        <details className="quality-legend">
+          <summary>What the flags mean</summary>
+          <dl>
+            {QualityFlag.options.map((flag) => (
+              <div key={flag}>
+                <dt>{FLAG_LABEL[flag].label}</dt>
+                <dd>{FLAG_LABEL[flag].text}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="muted small">
+            “Arrived” counts the events the browser numbered; events lost at the very end of a page
+            load can’t be seen. Upload delay is the time from an event to the server storing it,
+            median and longest.
+          </p>
+        </details>
+      </Section>
+    </div>
+  );
+}
+
+function ms(value: number | null): string {
+  return value === null ? '–' : duration(value);
+}
+
+function QualityRow({ quality: q }: { quality: SessionQuality }): ReactNode {
+  return (
+    <tr data-flagged={q.flags.length > 0 || undefined}>
+      <td>
+        <Link href={`/researcher/sessions/${q.sessionId}`}>
+          {q.participantCode}, session {q.index}
+        </Link>
+        {q.status === 'active' && <span className="tag">running</span>}
+      </td>
+      <td className="num">
+        {q.received}
+        {q.expected !== null && <span className="muted"> / {q.expected}</span>}
+      </td>
+      <td className="num">{percent(q.coverage)}</td>
+      <td className="num">{q.rejected}</td>
+      <td className="num">{q.pageLoads}</td>
+      <td className="num">{ms(q.longestSilenceMs)}</td>
+      <td className="num">{q.hiddenMs > 0 ? ms(q.hiddenMs) : '–'}</td>
+      <td className="num">{q.offlineMs > 0 ? ms(q.offlineMs) : '–'}</td>
+      <td className="num">
+        {q.clockOffsetMs === null
+          ? '–'
+          : `${String(q.clockOffsetMs)} ± ${String(q.clockSpreadMs ?? 0)} ms`}
+      </td>
+      <td className="num">
+        {q.uploadDelayMedianMs === null
+          ? '–'
+          : `${ms(q.uploadDelayMedianMs)} / ${ms(q.uploadDelayMaxMs)}`}
+      </td>
+      <td className="num">
+        {q.checkinsAnswered} of {q.checkinsShown}
+      </td>
+      <td>
+        <QualityFlags flags={q.flags} />
+      </td>
+    </tr>
+  );
+}
+
+export function QualityFlags({ flags }: { flags: readonly QualityFlag[] }): ReactNode {
+  if (flags.length === 0) return <span className="muted">none</span>;
+  return (
+    <span className="flag-list">
+      {flags.map((flag) => (
+        <span key={flag} className="tag" data-tone="warn" title={FLAG_LABEL[flag].text}>
+          {FLAG_LABEL[flag].label}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** Sessions running now, asked again every few seconds while the page is visible. */
+function LivePanel({ studyId }: { studyId: string }): ReactNode {
+  const [live, setLive] = useState<{ sessions: LiveSession[]; at: number } | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  useEffect(() => {
+    let stopped = false;
+    const load = (): void => {
+      if (document.visibilityState !== 'visible') return;
+      api(`/studies/${studyId}/live`, { schema: LiveResponse }).then(
+        (body) => {
+          if (stopped) return;
+          setLive({ sessions: body.live, at: Date.now() });
+          setProblem(null);
+        },
+        (error: unknown) => {
+          if (!stopped) setProblem(errorMessage(error));
+        },
+      );
+    };
+    load();
+    const timer = setInterval(load, LIVE_POLL_MS);
+    document.addEventListener('visibilitychange', load);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', load);
+    };
+  }, [studyId]);
+
+  const sessions = live?.sessions ?? [];
+  return (
+    <Section
+      icon="activity"
+      title="Active now"
+      hint={
+        live
+          ? `${String(sessions.length)} ${sessions.length === 1 ? 'session' : 'sessions'} running · updated every ${String(LIVE_POLL_MS / 1000)} s`
+          : 'Sessions running at the moment'
+      }
+    >
+      {problem && <Alert tone="error">{problem}</Alert>}
+      {live && sessions.length === 0 && <p className="muted">Nobody is in a session right now.</p>}
+      {sessions.length > 0 && live && (
+        <ul className="live-list">
+          {sessions.map((s) => {
+            const quiet = live.at - Date.parse(s.lastSeenAt) > 2 * 60_000;
+            return (
+              <li key={s.sessionId} data-quiet={quiet || undefined}>
+                <span className="live-dot" aria-hidden="true" />
+                <Link href={`/researcher/sessions/${s.sessionId}`}>
+                  {s.participantCode}, session {s.index}
+                </Link>
+                <span className="muted small">
+                  started {duration(live.at - Date.parse(s.startedAt))} ago · last heard{' '}
+                  {duration(Math.max(0, live.at - Date.parse(s.lastSeenAt)))} ago ·{' '}
+                  {s.eventsLastMinute} events in the last minute
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Section>
+  );
+}

@@ -40,6 +40,7 @@ const TABS: { path: string; label: string; icon: IconName }[] = [
   { path: '/questionnaires', label: 'Questionnaires', icon: 'list' },
   { path: '/participants', label: 'Participants', icon: 'key' },
   { path: '/sessions', label: 'Sessions', icon: 'users' },
+  { path: '/quality', label: 'Data quality', icon: 'gauge' },
   { path: '/activity', label: 'Activity', icon: 'activity' },
 ];
 
