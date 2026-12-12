@@ -5,7 +5,7 @@ One short record per major decision: the context, what was decided and what foll
 | ADR | Decision | Status |
 | --- | --- | --- |
 | [0001](0001-monorepo-and-tooling.md) | Monorepo and tooling | Accepted |
-| [0002](0002-same-origin-api.md) | The browser reaches the API through the web server | Accepted |
+| [0002](0002-same-origin-api.md) | The browser reaches the API through the web server | Accepted, WebSockets settled by 0013 |
 | [0003](0003-containers.md) | Docker images and compose stack | Accepted |
 | [0004](0004-licence-and-authorship.md) | MIT licence and a single author | Accepted |
 | [0005](0005-researcher-auth.md) | Researcher authentication | Accepted |
@@ -16,5 +16,6 @@ One short record per major decision: the context, what was decided and what foll
 | [0010](0010-tasks-in-the-database.md) | Tasks in the database, with fixed versions | Accepted |
 | [0011](0011-violet-brand-and-google-sans.md) | A violet brand gradient and Google Sans | Accepted |
 | [0012](0012-readable-links.md) | Readable links for studies, task sets and sessions | Accepted |
+| [0013](0013-live-connection.md) | A live connection for group sessions | Accepted |
 
 Template: copy an existing record, keep the headings (Context, Decision, Consequences) and give it the next number.
