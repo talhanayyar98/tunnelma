@@ -193,6 +193,40 @@ const PATHS = {
     </>
   ),
   upload: <path d="M12 16V5M7 10l5-5 5 5M5 20h14" />,
+  braces: (
+    <path d="M8 4C6.3 4 5.5 4.8 5.5 6.5V10c0 1.2-.8 2-2 2 1.2 0 2 .8 2 2v3.5C5.5 19.2 6.3 20 8 20M16 4c1.7 0 2.5.8 2.5 2.5V10c0 1.2.8 2 2 2-1.2 0-2 .8-2 2v3.5c0 1.7-.8 2.5-2.5 2.5" />
+  ),
+  atom: (
+    <>
+      <circle cx="12" cy="12" r="1.4" fill="currentColor" />
+      <ellipse cx="12" cy="12" rx="9.5" ry="3.8" />
+      <ellipse cx="12" cy="12" rx="9.5" ry="3.8" transform="rotate(60 12 12)" />
+      <ellipse cx="12" cy="12" rx="9.5" ry="3.8" transform="rotate(120 12 12)" />
+    </>
+  ),
+  'git-branch': (
+    <>
+      <circle cx="6" cy="5.5" r="2.3" />
+      <circle cx="6" cy="18.5" r="2.3" />
+      <circle cx="18" cy="7.5" r="2.3" />
+      <path d="M6 7.8v8.4M18 9.8c0 4.4-6.4 3.4-10.5 7" />
+    </>
+  ),
+  bug: (
+    <>
+      <rect x="7" y="8" width="10" height="12.5" rx="5" />
+      <path d="M12 12v8.5M9.2 8.3a3 3 0 0 1 5.6 0M3 14h4M17 14h4M4.5 8.5l2.8 2M19.5 8.5l-2.8 2M4.5 20l2.8-2M19.5 20l-2.8-2" />
+    </>
+  ),
+  heart: (
+    <path d="M12 20.5s-7.4-4.5-9-9.2C2 8 4 4.5 7.5 4.5c2 0 3.5 1.1 4.5 2.7 1-1.6 2.5-2.7 4.5-2.7C20 4.5 22 8 21 11.3c-1.6 4.7-9 9.2-9 9.2z" />
+  ),
+  smile: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M8.5 14.5c.9 1.3 2.1 2 3.5 2s2.6-.7 3.5-2M9 9.5h.01M15 9.5h.01" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof PATHS;

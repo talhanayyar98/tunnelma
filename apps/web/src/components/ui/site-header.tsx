@@ -62,16 +62,26 @@ export function PublicNav(): ReactNode {
   );
 }
 
-/** Header, content and footer of the pages anyone can open. */
+/**
+ * Header, content and footer of the pages anyone can open. `backdrop` is decoration drawn behind
+ * the top of the page, under the header and the content.
+ */
 export function PublicPage({
   size,
+  backdrop,
   children,
 }: {
   size?: 'narrow' | 'wide' | 'full';
+  backdrop?: ReactNode;
   children: ReactNode;
 }): ReactNode {
   return (
     <>
+      {backdrop && (
+        <div className="page-backdrop" aria-hidden="true">
+          {backdrop}
+        </div>
+      )}
       <SiteHeader nav={<PublicNav />} />
       <main className="page" data-size={size}>
         {children}
