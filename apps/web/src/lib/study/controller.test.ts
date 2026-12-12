@@ -1,9 +1,9 @@
-import type { EventType, HintShownPayload, PayloadOf, Task } from '@tunnelma/shared';
+import type { EventType, HintShownPayload, PayloadOf, SharedRun, Task } from '@tunnelma/shared';
 import { DEFAULT_CHECKIN_CONFIG, newId } from '@tunnelma/shared';
 import { describe, expect, it } from 'vitest';
 
 import type { CodeRunner, RunResult } from '../runner/types';
-import type { EventLog } from './controller';
+import type { EventLog, GroupLink, GroupStart } from './controller';
 import { StudyController } from './controller';
 import type { Work, WorkStore } from './work';
 
@@ -43,7 +43,7 @@ interface Logged {
   payload: unknown;
 }
 
-function setup(options: { store?: WorkStore; results?: RunResult[] } = {}) {
+function setup(options: { store?: WorkStore; results?: RunResult[]; group?: GroupStart } = {}) {
   const events: Logged[] = [];
   const clock = { t: 0 };
   const logger: EventLog = {
@@ -73,6 +73,7 @@ function setup(options: { store?: WorkStore; results?: RunResult[] } = {}) {
     runner,
     store,
     random: () => 0.5,
+    ...(options.group && { group: options.group }),
   });
   controller.attachEditor((taskId) => code.get(taskId) ?? null);
   const ticks = (seconds: number) => {
@@ -332,5 +333,139 @@ describe('hints', () => {
     expect(again.controller.getState().hints.map((h) => h.hintId)).toEqual([a.hintId]);
     again.controller.hintsArrived([a]);
     expect(shown(again.events)).toBe(0);
+  });
+});
+
+/** A group's live connection as the controller sees it. */
+function groupLink(versions: (number | null)[] = []) {
+  const sent: string[] = [];
+  const shared: SharedRun[] = [];
+  let online = true;
+  const link: GroupLink = {
+    requestRun: (runId, taskId) => {
+      sent.push(`run.request ${taskId}`);
+      return Promise.resolve(versions.shift() ?? null);
+    },
+    shareRun: (run) => {
+      shared.push(run);
+    },
+    goto: (position) => {
+      if (online) sent.push(`task.goto ${String(position)}`);
+      return online;
+    },
+  };
+  return {
+    link,
+    sent,
+    shared,
+    goOffline: () => {
+      online = false;
+    },
+  };
+}
+
+describe('StudyController in a group', () => {
+  const MEMBER = newId();
+
+  it('starts on the group’s task and leaves the code’s edits and snapshots to the server', () => {
+    const { link } = groupLink();
+    const { controller, code, ticks, types, last } = setup({
+      group: { link, position: 1, solved: ['py-a'] },
+    });
+    controller.start();
+    controller.stop();
+    expect(controller.getState()).toMatchObject({ position: 1, solved: { 'py-a': true } });
+    controller.edited([{ rangeOffset: 0, rangeLength: 0, text: 'x' }]);
+    code.set('py-b', 'x# py-b\n');
+    ticks(40);
+    expect(types()).toEqual(['task.open', 'editor.idle']);
+    expect(last('task.open')).toMatchObject({ taskId: 'py-b', position: 2 });
+  });
+
+  it('moves only when the server says the group moved, and logs who moved it', () => {
+    const g = groupLink();
+    const { controller, last, types } = setup({ group: { link: g.link, position: 0, solved: [] } });
+    controller.start();
+    controller.stop();
+    controller.open(1);
+    expect(g.sent).toEqual(['task.goto 1']);
+    expect(controller.getState().position).toBe(0);
+    controller.groupMoved(1, MEMBER);
+    expect(controller.getState().position).toBe(1);
+    expect(last('task.open')).toMatchObject({ taskId: 'py-b', position: 2, by: MEMBER });
+    expect(types()).toEqual(['task.open', 'task.open']);
+
+    g.goOffline();
+    controller.open(0);
+    expect(controller.getState().problem).toMatch(/not connected/);
+    controller.dismissProblem();
+    expect(controller.getState().problem).toBeNull();
+  });
+
+  it('runs the shared code at the version the server gives, and shares the result', async () => {
+    const g = groupLink([5]);
+    const { controller, code, last, types } = setup({
+      group: { link: g.link, position: 0, solved: [] },
+    });
+    await ready(controller);
+    code.set('py-a', 'print(1)\n');
+    await controller.run();
+    expect(g.sent).toEqual(['run.request py-a']);
+    expect(types()).toEqual(['code.snapshot', 'code.run', 'test.result']);
+    expect(last('code.snapshot')).toEqual({
+      taskId: 'py-a',
+      docVersion: 5,
+      reason: 'run',
+      code: 'print(1)\n',
+    });
+    expect(last('code.run')).toMatchObject({ docVersion: 5 });
+    expect(g.shared).toHaveLength(1);
+    expect(g.shared[0]).toMatchObject({ taskId: 'py-a', status: 'ok' });
+    expect(controller.getState().solved['py-a']).toBe(true);
+  });
+
+  it('does not run without the server’s go-ahead', async () => {
+    const g = groupLink([null]);
+    const { controller, ran, types } = setup({ group: { link: g.link, position: 0, solved: [] } });
+    await ready(controller);
+    await controller.run();
+    expect(ran).toEqual([]);
+    expect(types()).toEqual([]);
+    expect(controller.getState().running).toBe(false);
+    expect(controller.getState().problem).toMatch(/not connected/);
+  });
+
+  it('shows another member’s run, and a full pass solves the task here too', () => {
+    const { link } = groupLink();
+    const { controller } = setup({ group: { link, position: 0, solved: [] } });
+    controller.groupRan(
+      MEMBER,
+      {
+        runId: newId(),
+        taskId: 'py-a',
+        status: 'ok',
+        durationMs: 4,
+        stdout: 'hi\n',
+        stderr: '',
+        error: null,
+        tests: [{ name: 'test_x', passed: true }],
+      },
+      true,
+    );
+    const state = controller.getState();
+    expect(state.results['py-a']?.stdout).toBe('hi\n');
+    expect(state.runBy['py-a']).toBe(MEMBER);
+    expect(state.solved['py-a']).toBe(true);
+  });
+
+  it('catches up with the group after reconnecting', () => {
+    const { link } = groupLink();
+    const { controller, last } = setup({ group: { link, position: 0, solved: [] } });
+    controller.start();
+    controller.stop();
+    controller.groupJoined({ position: 1, solved: ['py-a'] });
+    expect(controller.getState()).toMatchObject({ position: 1, solved: { 'py-a': true } });
+    expect(last('task.open')).toMatchObject({ taskId: 'py-b' });
+    expect(last('task.open')).not.toHaveProperty('by');
   });
 });
