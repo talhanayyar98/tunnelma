@@ -23,6 +23,44 @@ export function WithdrawButton({
   onWithdrawn: () => void | Promise<void>;
 }): ReactNode {
   const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        className={className}
+        onClick={() => {
+          setOpen(true);
+        }}
+      >
+        <Icon name="log-out" size={14} /> Withdraw from the study
+      </button>
+      <WithdrawDialog
+        open={open}
+        token={token}
+        onCancel={() => {
+          setOpen(false);
+        }}
+        onWithdrawn={onWithdrawn}
+      />
+    </>
+  );
+}
+
+/**
+ * The dialog that confirms withdrawing. Render it outside other dialogs and paragraphs: a dialog
+ * inside another one closes both when it opens.
+ */
+export function WithdrawDialog({
+  open,
+  token,
+  onCancel,
+  onWithdrawn,
+}: {
+  open: boolean;
+  token: string;
+  onCancel: () => void;
+  onWithdrawn: () => void | Promise<void>;
+}): ReactNode {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -43,42 +81,31 @@ export function WithdrawButton({
   };
 
   return (
-    <>
-      <button
-        type="button"
-        className={className}
-        onClick={() => {
-          setProblem(null);
-          setOpen(true);
-        }}
-      >
-        <Icon name="log-out" size={14} /> Withdraw from the study
-      </button>
-      <ConfirmDialog
-        open={open}
-        title="Withdraw from the study?"
-        icon="log-out"
-        tone="bad"
-        kind="danger"
-        confirmLabel="Withdraw and delete my data"
-        busyLabel="Withdrawing…"
-        cancelLabel="Stay in the study"
-        busy={busy}
-        onConfirm={() => void confirm()}
-        onCancel={() => {
-          setOpen(false);
-        }}
-      >
-        <p>
-          Everything recorded about you in this study, your work and your answers, will be deleted
-          within 10 minutes, and you can’t take part again. This can’t be undone.
-        </p>
-        <p>
-          The research team keeps only your participant code and the time you withdrew, so they know
-          you left. You don’t need to give a reason.
-        </p>
-        {problem && <Alert tone="error">{problem}</Alert>}
-      </ConfirmDialog>
-    </>
+    <ConfirmDialog
+      open={open}
+      title="Withdraw from the study?"
+      icon="log-out"
+      tone="bad"
+      kind="danger"
+      confirmLabel="Withdraw and delete my data"
+      busyLabel="Withdrawing…"
+      cancelLabel="Stay in the study"
+      busy={busy}
+      onConfirm={() => void confirm()}
+      onCancel={() => {
+        setProblem(null);
+        onCancel();
+      }}
+    >
+      <p>
+        Everything recorded about you in this study, your work and your answers, will be deleted
+        within 10 minutes, and you can’t take part again. This can’t be undone.
+      </p>
+      <p>
+        The research team keeps only your participant code and the time you withdrew, so they know
+        you left. You don’t need to give a reason.
+      </p>
+      {problem && <Alert tone="error">{problem}</Alert>}
+    </ConfirmDialog>
   );
 }

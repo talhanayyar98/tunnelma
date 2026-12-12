@@ -6,9 +6,12 @@ import type { ReactNode } from 'react';
 import { Disclosure } from '../disclosure';
 import { Dialog } from '../ui/dialog';
 import { Icon } from '../ui/icons';
-import { WithdrawButton } from './withdraw-button';
+import { WithdrawDialog } from './withdraw-button';
 
-/** The "What's being recorded" button and the dialog it opens, with the way to withdraw. */
+/**
+ * The "What's being recorded" button and the dialog it opens, with the way to withdraw. Withdrawing
+ * closes this dialog and opens its own: opened inside this one, it closed both.
+ */
 export function RecordedPanel({
   participantCode,
   token,
@@ -19,6 +22,7 @@ export function RecordedPanel({
   onWithdrawn: () => Promise<void>;
 }): ReactNode {
   const [open, setOpen] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
   const close = (): void => {
     setOpen(false);
   };
@@ -53,15 +57,26 @@ export function RecordedPanel({
         <Disclosure />
         <p className="withdraw-line">
           You can stop at any time.{' '}
-          <WithdrawButton
-            token={token}
-            onWithdrawn={async () => {
+          <button
+            type="button"
+            className="link-button small danger-text"
+            onClick={() => {
               close();
-              await onWithdrawn();
+              setWithdrawing(true);
             }}
-          />
+          >
+            <Icon name="log-out" size={14} /> Withdraw from the study
+          </button>
         </p>
       </Dialog>
+      <WithdrawDialog
+        open={withdrawing}
+        token={token}
+        onCancel={() => {
+          setWithdrawing(false);
+        }}
+        onWithdrawn={onWithdrawn}
+      />
     </>
   );
 }
