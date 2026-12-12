@@ -1,6 +1,7 @@
 /**
- * Demo data: an admin account, a demo study (join code TRYME2, course mode, all 7 tasks) and 12
- * synthetic participants with one session each.
+ * Demo data: an admin account, a demo study (join code TRYME2, course mode, two conditions, three
+ * sessions over the seven tasks, two questionnaires) and 16 synthetic participants, some of whom
+ * drop out and one of whom withdraws.
  *
  *   pnpm seed            add the demo data
  *   pnpm seed --reset    remove the synthetic data, then add it again
@@ -22,7 +23,7 @@ import { createDatabase } from '../../src/db';
 import { prepareDatabase } from '../../src/db/migrations';
 import { generatePassword } from '../../src/services/passwords';
 import { createResearcher } from '../../src/services/researchers';
-import { DEMO_JOIN_CODE, DEMO_TASKS, buildDemo, insertDemo, removeSynthetic } from './demo';
+import { DEMO_JOIN_CODE, buildDemo, insertDemo, removeSynthetic } from './demo';
 
 const { values } = parseArgs({
   options: {
@@ -89,13 +90,21 @@ try {
     });
     await insertDemo(c, demo);
 
+    const conditionName = new Map(demo.conditions.map((c) => [c._id, c.name]));
     console.log(
-      `Created "${demo.study.title}" (join code ${DEMO_JOIN_CODE}) with ${String(demo.participants.length)} synthetic sessions:`,
+      `Created "${demo.study.title}" (join code ${DEMO_JOIN_CODE}) with ${String(demo.participants.length)} synthetic participants:`,
     );
     for (const p of demo.participants) {
+      const { code, conditionId, withdrawnAt } = p.participant;
       console.log(
-        `  ${p.participant.code}  ${p.persona.profile.padEnd(10)} ${String(p.sim.solved)}/${String(DEMO_TASKS.length)} solved  ${String(p.sim.checkins).padStart(2)} check-ins  ${String(p.events.length).padStart(5)} events  ${p.sim.ending}`,
+        `  ${code}  ${p.plan.profile.padEnd(10)} ${conditionName.get(conditionId ?? '') ?? ''}${withdrawnAt ? '  withdrew; data deleted' : ''}`,
       );
+      for (const s of p.sessions) {
+        const { index, attempt, tasks } = s.session;
+        console.log(
+          `    session ${String(index)}${attempt > 1 ? ` (attempt ${String(attempt)})` : ''}  ${String(s.sim.solved)}/${String(tasks.length)} solved  ${String(s.sim.checkins).padStart(2)} check-ins  ${String(s.triggers).padStart(2)} triggers  ${String(s.hints).padStart(2)} hints  ${String(s.events.length).padStart(5)} events  ${s.sim.ending}`,
+        );
+      }
     }
   }
 } catch (error) {

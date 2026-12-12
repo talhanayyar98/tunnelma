@@ -33,7 +33,7 @@ test('a student solves a task, and a researcher sees the session and exports it'
   await page.getByLabel('I have saved my code.').check();
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByRole('button', { name: 'Start the session' }).click();
-  await expect(page.getByText('Task 1 of 7')).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText('Task 1 of 3')).toBeVisible({ timeout: 60_000 });
   await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeEnabled({
     timeout: 90_000,
   });

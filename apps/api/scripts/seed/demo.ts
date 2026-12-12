@@ -1,10 +1,11 @@
 /** The demo study and its synthetic participants, as MongoDB documents. */
-import type { SessionClient } from '@tunnelma/shared';
+import type { QuestionnaireAnswer, SessionClient, SupportConfig } from '@tunnelma/shared';
 import {
   ClientEvent,
   DEFAULT_ASSIGNMENT,
   DEFAULT_CHECKIN_CONFIG,
   DEFAULT_SUPPORT,
+  QUESTIONNAIRE_TEMPLATES,
   SCHEMA_VERSION,
   newId,
 } from '@tunnelma/shared';
@@ -12,51 +13,79 @@ import type { TaskSource } from '@tunnelma/tasks';
 
 import type {
   AllocationDoc,
+  AuditDoc,
   Collections,
   ConditionDoc,
   ConsentDoc,
   EventDoc,
   ParticipantDoc,
+  QuestionnaireDoc,
   SessionDoc,
   StudyDoc,
   TaskSetDoc,
 } from '../../src/db';
 import { toEventDoc } from '../../src/db/mappers';
-import { blockSizeOf } from '../../src/services/assignment';
+import { blockOrder, blockSizeOf } from '../../src/services/assignment';
 import { sha256 } from '../../src/services/studies';
 import { hashToken, newToken } from '../../src/services/tokens';
 import { Random } from './random';
-import type { Persona, RunPython, SimResult } from './simulate';
+import type { Persona, Profile, RunPython, SimResult, Timed } from './simulate';
 import { simulate } from './simulate';
+import { addSupport } from './support';
 
 export const DEMO_JOIN_CODE = 'TRYME2';
 export const SEED = 20_261_211;
 
-/** In the order of the tasks' difficulty, the debugging task last. */
-export const DEMO_TASKS = [
-  'py-variables',
-  'py-conditionals',
-  'py-loops',
-  'py-functions',
-  'py-lists',
-  'py-strings',
-  'py-debugging',
+/** The scheduled sessions: three tasks, then two and two, in order of difficulty. */
+export const DEMO_SESSIONS: { title: string; tasks: string[] }[] = [
+  { title: 'Basics', tasks: ['py-variables', 'py-conditionals', 'py-loops'] },
+  { title: 'Functions and lists', tasks: ['py-functions', 'py-lists'] },
+  { title: 'Strings and debugging', tasks: ['py-strings', 'py-debugging'] },
+];
+export const DEMO_TASKS = DEMO_SESSIONS.flatMap((s) => s.tasks);
+
+/** General hints of the scripted condition, given once a task has no hints of its own left. */
+const TEMPLATES = [
+  'Read the error message from the bottom up: the last line says what went wrong, and the line number says where.',
+  'Work through the example in the task by hand, then add a `print` to your code to see where it starts to differ.',
 ];
 
-/** One of each special case, so the demo shows them all. */
-export const PERSONAS: Persona[] = [
-  { profile: 'fluent' },
-  { profile: 'steady' },
-  { profile: 'struggling', closeAt: 1 },
-  { profile: 'steady', reloadAt: 1 },
-  { profile: 'fluent', clockOffsetMs: 93_412 },
-  { profile: 'struggling' },
-  { profile: 'steady', offlineAt: 3 },
-  { profile: 'fluent' },
-  { profile: 'steady' },
-  { profile: 'struggling' },
-  { profile: 'steady' },
-  { profile: 'fluent', reloadAt: 4 },
+/** A participant of the demo, in the order they joined. */
+export interface DemoPlan {
+  profile: Profile;
+  /**
+   * One entry per session they start, with its special cases (see Persona). A session that times
+   * out is started again; anything else moves them on to the next scheduled session.
+   */
+  sessions: Omit<Persona, 'profile' | 'clockOffsetMs'>[];
+  /** Server time minus device time, the same in every session. */
+  clockOffsetMs?: number;
+  /** Does not answer the questionnaires after their last session. */
+  skipsQuestionnaires?: boolean;
+  /** Withdraws the day after their last session; the sweep then deletes their data. */
+  withdraws?: boolean;
+}
+
+const ALL: DemoPlan['sessions'] = [{}, {}, {}];
+
+/** One of each special case, so the demo shows them all; five drop out before the end. */
+export const PLANS: DemoPlan[] = [
+  { profile: 'fluent', sessions: ALL },
+  { profile: 'steady', sessions: ALL },
+  { profile: 'struggling', sessions: [{ closeAt: 1 }, {}, {}, {}] },
+  { profile: 'steady', sessions: [{ reloadAt: 1 }, {}, {}] },
+  { profile: 'fluent', sessions: ALL, clockOffsetMs: 93_412 },
+  { profile: 'struggling', sessions: [{}] },
+  { profile: 'steady', sessions: [{ offlineAt: 1 }, {}] },
+  { profile: 'fluent', sessions: ALL, skipsQuestionnaires: true },
+  { profile: 'struggling', sessions: ALL },
+  { profile: 'steady', sessions: [{}], withdraws: true },
+  { profile: 'steady', sessions: ALL },
+  { profile: 'fluent', sessions: [{}, { reloadAt: 0 }, {}] },
+  { profile: 'struggling', sessions: [{}, {}] },
+  { profile: 'steady', sessions: ALL },
+  { profile: 'fluent', sessions: [{}] },
+  { profile: 'steady', sessions: [{}, { offlineAt: 0 }, {}] },
 ];
 
 const CONSENT_TEXT = `## Demo study
@@ -87,25 +116,39 @@ const VIEWPORTS: [number, number][] = [
   [2560, 1271],
 ];
 
-export interface DemoParticipant {
-  participant: ParticipantDoc;
-  consent: ConsentDoc;
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+export interface DemoSession {
   session: SessionDoc;
   events: EventDoc[];
   persona: Persona;
   sim: SimResult;
+  triggers: number;
+  hints: number;
+}
+
+export interface DemoParticipant {
+  plan: DemoPlan;
+  participant: ParticipantDoc;
+  consent: ConsentDoc;
+  /** Empty for the participant who withdrew: the sweep deleted them. */
+  sessions: DemoSession[];
 }
 
 export interface Demo {
-  taskSet: TaskSetDoc;
+  taskSets: TaskSetDoc[];
   study: StudyDoc;
-  condition: ConditionDoc;
+  conditions: ConditionDoc[];
+  questionnaires: QuestionnaireDoc[];
   /** The blocks the participants were assigned from, so people who try the demo go on after them. */
   allocations: AllocationDoc[];
   participants: DemoParticipant[];
+  audit: AuditDoc[];
 }
 
-/** Builds the whole demo. `now` places the sessions on the six days before it. */
+/** Builds the whole demo. `now` places the sessions on the 13 days before it. */
 export function buildDemo(options: {
   researcherId: string;
   tasks: Map<string, TaskSource>;
@@ -113,25 +156,25 @@ export function buildDemo(options: {
   now: Date;
 }): Demo {
   const random = new Random(SEED);
-  const tasks = DEMO_TASKS.map((id) => {
+  const taskOf = (id: string): TaskSource => {
     const task = options.tasks.get(id);
     if (!task) throw new Error(`Task ${id} is missing.`);
     return task;
-  });
-  const day = 24 * 60 * 60_000;
-  const firstDay = Math.floor(options.now.getTime() / day) * day - 6 * day;
-  const createdAt = new Date(firstDay - day + 10 * 60 * 60_000);
+  };
+  const firstDay = Math.floor(options.now.getTime() / DAY) * DAY - 13 * DAY;
+  const createdAt = new Date(firstDay - DAY + 10 * HOUR);
+  const synthetic = true;
 
-  const taskSet: TaskSetDoc = {
+  const taskSets = DEMO_SESSIONS.map((s, i): TaskSetDoc => ({
     _id: newId(createdAt.getTime()),
-    title: 'Demo: all seven tasks',
-    description: 'The bundled tasks in order of difficulty, for the demo study.',
-    taskIds: DEMO_TASKS,
+    title: `Demo ${String(i + 1)}: ${s.title.toLowerCase()}`,
+    description: `The tasks of session ${String(i + 1)} of the demo study.`,
+    taskIds: s.tasks,
     createdBy: null,
     createdAt,
     updatedAt: createdAt,
     archivedAt: null,
-  };
+  }));
   const studyId = newId(createdAt.getTime());
   const study: StudyDoc = {
     _id: studyId,
@@ -146,15 +189,13 @@ export function buildDemo(options: {
       { version: 1, text: CONSENT_TEXT, sha256: sha256(CONSENT_TEXT), publishedAt: createdAt },
     ],
     checkins: { ...DEFAULT_CHECKIN_CONFIG, sliders: true },
-    schedule: [
-      {
-        title: 'Session 1',
-        taskSetId: taskSet._id,
-        opensAt: null,
-        minGapHours: null,
-        tasks: tasks.map((t) => ({ id: t.id, version: t.version })),
-      },
-    ],
+    schedule: DEMO_SESSIONS.map((s, i) => ({
+      title: s.title,
+      taskSetId: taskSets[i]?._id ?? null,
+      opensAt: null,
+      minGapHours: i === 0 ? null : 24,
+      tasks: s.tasks.map((id) => ({ id, version: taskOf(id).version })),
+    })),
     assignment: DEFAULT_ASSIGNMENT,
     retentionDays: null,
     openedAt: createdAt,
@@ -163,77 +204,235 @@ export function buildDemo(options: {
     createdBy: options.researcherId,
     createdAt,
     updatedAt: createdAt,
-    synthetic: true,
+    synthetic,
   };
-  const condition: ConditionDoc = {
+  const condition = (name: string, support: SupportConfig): ConditionDoc => ({
     _id: newId(createdAt.getTime()),
     studyId,
-    name: 'No support',
-    support: { ...DEFAULT_SUPPORT, type: 'none' },
+    name,
+    support,
     groupSize: 1,
     createdAt,
-    synthetic: true,
-  };
-  // With one condition every block is that condition, filled in the order people joined.
-  const blockSize = blockSizeOf(study.assignment, 1);
-  const allocations: AllocationDoc[] = Array.from(
-    { length: Math.ceil(PERSONAS.length / blockSize) },
-    (_, i): AllocationDoc => {
-      const order = Array.from({ length: blockSize }, () => condition._id);
-      const next = Math.min(blockSize, PERSONAS.length - i * blockSize);
-      return {
-        _id: `${studyId}:real:${String(i + 1)}`,
-        studyId,
-        pool: 'real',
-        block: i + 1,
-        order,
-        next,
-      };
-    },
+    synthetic,
+  });
+  const conditions = [
+    condition('No support', { ...DEFAULT_SUPPORT, type: 'none' }),
+    condition('Scripted hints', { ...DEFAULT_SUPPORT, type: 'scripted', templates: TEMPLATES }),
+  ];
+  const questionnaires = QUESTIONNAIRE_TEMPLATES.map((template, order): QuestionnaireDoc => ({
+    _id: newId(createdAt.getTime()),
+    studyId,
+    title: template.questionnaire.title,
+    when: template.questionnaire.when,
+    sessions: template.questionnaire.sessions,
+    order,
+    versions: [
+      {
+        version: 1,
+        instructions: template.questionnaire.instructions,
+        items: template.questionnaire.items,
+        publishedAt: createdAt,
+      },
+    ],
+    createdAt,
+    updatedAt: createdAt,
+    synthetic,
+  }));
+  const [tlx, acceptance] = questionnaires;
+  if (!tlx || !acceptance) throw new Error('The questionnaire templates are missing.');
+
+  // Block randomisation, as the API does it: each block holds each condition equally often.
+  const blockSize = blockSizeOf(study.assignment, conditions.length);
+  const allocations = Array.from(
+    { length: Math.ceil(PLANS.length / blockSize) },
+    (_, i): AllocationDoc => ({
+      _id: `${studyId}:real:${String(i + 1)}`,
+      studyId,
+      pool: 'real',
+      block: i + 1,
+      order: blockOrder(
+        conditions.map((c) => c._id),
+        blockSize,
+        (n) => random.int(0, n - 1),
+      ),
+      next: Math.min(blockSize, PLANS.length - i * blockSize),
+    }),
   );
 
-  const participants = PERSONAS.map((persona, index): DemoParticipant => {
-    // Two sessions a day, in the morning and the afternoon (UTC).
-    const startMs =
+  const audit: AuditDoc[] = [];
+  const participants = PLANS.map((plan, index): DemoParticipant => {
+    const block = Math.floor(index / blockSize);
+    const conditionId = allocations[block]?.order[index % blockSize] ?? '';
+    const support = conditions.find((c) => c._id === conditionId)?.support ?? DEFAULT_SUPPORT;
+    // First sessions on the first four days, in the morning or the afternoon (UTC).
+    let startMs =
       firstDay +
-      Math.floor(index / 2) * day +
-      (index % 2 ? 12 : 8) * 60 * 60_000 +
-      random.int(0, 150) * 60_000 +
+      Math.floor(index / 4) * DAY +
+      (index % 2 ? 12 : 8) * HOUR +
+      random.int(0, 150) * MINUTE +
       random.int(0, 59_999);
     const joinedAt = new Date(startMs - random.between(60_000, 200_000));
     const participantId = newId(joinedAt.getTime());
-    const sessionId = newId(startMs);
-    const sim = simulate({
-      persona,
-      tasks,
-      checkins: study.checkins,
-      random,
-      run: options.run,
-      startMs,
-    });
-    const events = stamp(sim, { studyId, sessionId, participantId }, startMs);
-    const lastSeen = Math.max(...events.map((e) => e.serverTs.getTime()));
-    const ended = sim.ending === 'timeout' ? lastSeen : lastSeen + random.between(150, 600);
+    const code = `P${String(index + 1).padStart(3, '0')}`;
     const [width, height] = random.pick(VIEWPORTS);
+    const client: SessionClient = {
+      ...random.pick(CLIENTS),
+      viewportWidth: width,
+      viewportHeight: height,
+      language: random.weighted({ 'fi-FI': 5, 'en-US': 2, 'en-GB': 1, 'sv-FI': 1 }),
+    };
+
+    const sessions: DemoSession[] = [];
+    let sessionIndex = 1;
+    let attempt = 1;
+    for (const [k, special] of plan.sessions.entries()) {
+      const scheduled = DEMO_SESSIONS[sessionIndex - 1];
+      if (!scheduled) break;
+      const tasks = scheduled.tasks.map(taskOf);
+      const sessionId = newId(startMs);
+      const persona: Persona = {
+        profile: plan.profile,
+        ...special,
+        ...(plan.clockOffsetMs !== undefined && { clockOffsetMs: plan.clockOffsetMs }),
+      };
+      const sim = simulate({
+        persona,
+        tasks,
+        checkins: study.checkins,
+        random,
+        run: options.run,
+        startMs,
+        sessionIndex,
+      });
+      const supported = addSupport({
+        sim,
+        support,
+        tasks,
+        checkins: study.checkins,
+        session: { _id: sessionId, startedAt: new Date(startMs) },
+        profile: plan.profile,
+        random,
+      });
+      const ids = { studyId, sessionId, participantId };
+      const full: SimResult = { ...sim, events: supported.events };
+      const work = stamp(full, ids, startMs);
+      const lastSeen = Math.max(...work.map((e) => e.serverTs.getTime()));
+      const ended = sim.ending === 'timeout' ? lastSeen : lastSeen + random.between(150, 600);
+
+      // Questionnaires follow a finished session: the workload one after each, and the
+      // acceptance one after the last.
+      const answered: Timed[] = [];
+      const last = k === plan.sessions.length - 1;
+      if (sim.ending === 'finished' && !(plan.skipsQuestionnaires && last)) {
+        let at = ended - startMs + random.between(1_000, 4_000);
+        const due = sessionIndex === DEMO_SESSIONS.length ? [tlx, acceptance] : [tlx];
+        for (const q of due) {
+          const durationMs = Math.round(random.between(35_000, 150_000));
+          at += durationMs + random.between(200, 900);
+          answered.push({
+            at,
+            type: 'questionnaire.response',
+            payload: {
+              questionnaireId: q._id,
+              version: 1,
+              when: q.when,
+              answers:
+                q === tlx
+                  ? workload(full.events, plan.profile, random)
+                  : acceptanceAnswers(participantEvents(sessions, full.events), random),
+              durationMs,
+            },
+            serverAt: at,
+          });
+        }
+      }
+      const events = [...work, ...stamp({ ...sim, events: answered }, ids, startMs)];
+
+      sessions.push({
+        persona,
+        sim: full,
+        events,
+        triggers: supported.triggers,
+        hints: supported.hints,
+        session: {
+          _id: sessionId,
+          studyId,
+          participantId,
+          conditionId,
+          groupId: null,
+          index: sessionIndex,
+          attempt,
+          status: 'ended',
+          startedAt: new Date(startMs),
+          endedAt: new Date(ended),
+          endReason: sim.ending,
+          lastSeenAt: new Date(sim.ending === 'timeout' ? lastSeen : ended),
+          tasks: tasks.map((t) => ({ id: t.id, version: t.version })),
+          rejectedEvents: 0,
+          client,
+          synthetic,
+        },
+      });
+
+      if (sim.ending === 'timeout') {
+        // Back a few hours later: the server has ended the silent session, so this is attempt 2.
+        attempt += 1;
+        startMs = ended + random.between(3, 6) * HOUR;
+      } else {
+        sessionIndex += 1;
+        attempt = 1;
+        const nextDay = Math.floor(ended / DAY) * DAY + random.int(2, 4) * DAY;
+        startMs = nextDay + random.between(8, 16) * HOUR;
+      }
+    }
+
+    let withdrawnAt: Date | null = null;
+    let dataDeletedAt: Date | null = null;
+    if (plan.withdraws) {
+      const lastEnd = Math.max(...sessions.map((s) => s.session.endedAt?.getTime() ?? 0));
+      withdrawnAt = new Date(lastEnd + DAY + random.between(0, 4 * HOUR));
+      dataDeletedAt = new Date(withdrawnAt.getTime() + random.between(10_000, 10 * MINUTE));
+      const target = { kind: 'participant' as const, id: participantId, label: code };
+      const events = sessions.reduce((n, s) => n + s.events.length, 0);
+      audit.push(
+        {
+          _id: newId(withdrawnAt.getTime()),
+          at: withdrawnAt,
+          actorId: null,
+          action: 'participant.withdraw',
+          studyId,
+          target,
+          details: 'by the participant',
+        },
+        {
+          _id: newId(dataDeletedAt.getTime()),
+          at: dataDeletedAt,
+          actorId: null,
+          action: 'participant.data_deleted',
+          studyId,
+          target,
+          details: `withdrawn; ${String(events)} events and ${String(sessions.length)} sessions deleted`,
+        },
+      );
+    }
 
     return {
-      persona,
-      sim,
-      events,
+      plan,
+      sessions: plan.withdraws ? [] : sessions,
       participant: {
         _id: participantId,
         studyId,
-        code: `P${String(index + 1).padStart(3, '0')}`,
-        conditionId: condition._id,
-        assignment: { method: 'block', block: Math.floor(index / blockSize) + 1, at: joinedAt },
+        code,
+        conditionId,
+        assignment: { method: 'block', block: block + 1, at: joinedAt },
         tokenHashes: [hashToken(newToken())], // nobody holds the token
         personalCodeHash: null,
         isTest: false,
         createdAt: joinedAt,
         joinedAt,
-        withdrawnAt: null,
-        dataDeletedAt: null,
-        synthetic: true,
+        withdrawnAt,
+        dataDeletedAt,
+        synthetic,
       },
       consent: {
         _id: newId(joinedAt.getTime()),
@@ -243,41 +442,88 @@ export function buildDemo(options: {
         sha256: sha256(CONSENT_TEXT),
         choices: {},
         givenAt: joinedAt,
-        withdrawnAt: null,
-      },
-      session: {
-        _id: sessionId,
-        studyId,
-        participantId,
-        conditionId: condition._id,
-        groupId: null,
-        index: 1,
-        attempt: 1,
-        status: 'ended',
-        startedAt: new Date(startMs),
-        endedAt: new Date(ended),
-        endReason: sim.ending,
-        lastSeenAt: new Date(sim.ending === 'timeout' ? lastSeen : ended),
-        tasks: tasks.map((t) => ({ id: t.id, version: t.version })),
-        rejectedEvents: 0,
-        client: {
-          ...random.pick(CLIENTS),
-          viewportWidth: width,
-          viewportHeight: height,
-          language: random.weighted({ 'fi-FI': 5, 'en-US': 2, 'en-GB': 1, 'sv-FI': 1 }),
-        },
-        synthetic: true,
+        withdrawnAt,
       },
     };
   });
 
-  return { taskSet, study, condition, allocations, participants };
+  return { taskSets, study, conditions, questionnaires, allocations, participants, audit };
+}
+
+const clamp = (n: number, min: number, max: number): number => Math.min(max, Math.max(min, n));
+
+/** Share of runs that failed, as the support rules judge them. */
+function failedShare(events: readonly Timed[]): number {
+  const passed = new Set(
+    events.flatMap((e) =>
+      e.type === 'test.result' && e.payload.total > 0 && e.payload.passed === e.payload.total
+        ? [e.payload.runId]
+        : [],
+    ),
+  );
+  const runs = events.flatMap((e) => (e.type === 'code.run' ? [e.payload] : []));
+  if (runs.length === 0) return 0;
+  return runs.filter((r) => r.status !== 'ok' || !passed.has(r.runId)).length / runs.length;
+}
+
+/** Raw NASA-TLX answers that follow how the session went. */
+function workload(
+  events: readonly Timed[],
+  profile: Profile,
+  random: Random,
+): QuestionnaireAnswer[] {
+  const strain = clamp(
+    { fluent: 0.15, steady: 0.35, struggling: 0.55 }[profile] +
+      0.5 * failedShare(events) +
+      random.normal(0, 0.1),
+    0,
+    1,
+  );
+  const scale = (base: number, sd = 10): number =>
+    clamp(Math.round((base + random.normal(0, sd)) / 5) * 5, 0, 100);
+  return [
+    { itemId: 'mental', value: scale(30 + 50 * strain) },
+    { itemId: 'physical', value: scale(5 + 15 * strain, 5) },
+    { itemId: 'temporal', value: scale(20 + 40 * strain) },
+    { itemId: 'performance', value: scale(10 + 40 * strain) },
+    { itemId: 'effort', value: scale(30 + 45 * strain) },
+    { itemId: 'frustration', value: scale(10 + 65 * strain, 12) },
+  ];
+}
+
+/** Every event of a participant so far: their earlier sessions and this one. */
+function participantEvents(earlier: readonly DemoSession[], current: readonly Timed[]): Timed[] {
+  return [...earlier.flatMap((s) => s.sim.events), ...current];
+}
+
+/**
+ * Acceptance answers on 1–7: usefulness follows how the hints were rated, ease of use how the
+ * runs went, and intention both.
+ */
+function acceptanceAnswers(events: readonly Timed[], random: Random): QuestionnaireAnswer[] {
+  const ratings = events.flatMap((e) => (e.type === 'hint.rated' ? [e.payload.rating] : []));
+  const helpful = ratings.filter((r) => r === 'helpful').length;
+  const balance = ratings.length > 0 ? (2 * helpful - ratings.length) / ratings.length : 0;
+  const useful = 4.2 + 1.2 * balance;
+  const easy = 5.6 - 2 * failedShare(events);
+  const point = (base: number): number => clamp(Math.round(base + random.normal(0, 0.8)), 1, 7);
+  return [
+    { itemId: 'pu-1', value: point(useful) },
+    { itemId: 'pu-2', value: point(useful) },
+    { itemId: 'pu-3', value: point(useful - 0.3) },
+    { itemId: 'peou-1', value: point(easy) },
+    { itemId: 'peou-2', value: point(easy + 0.2) },
+    { itemId: 'peou-3', value: point(easy) },
+    { itemId: 'bi-1', value: point((useful + easy) / 2) },
+    { itemId: 'bi-2', value: point((useful + easy) / 2 - 0.3) },
+  ];
 }
 
 /**
  * Turns simulated events into stored ones: the envelope as the browser fills it (device clock,
- * the latest clock offset estimate) and the time the server received them (the uploader sends
- * every 2 s, and holds events while offline). Every event is checked against the schema.
+ * the latest clock offset estimate, the page load and its sequence number) and the time the
+ * server received them (the uploader sends every 2 s, and holds events while offline). Events
+ * the server made carry its own time instead. Every event is checked against the schema.
  */
 export function stamp(
   sim: SimResult,
@@ -286,12 +532,35 @@ export function stamp(
 ): EventDoc[] {
   let estimate: number | undefined;
   let load = 0;
+  const pages = sim.loads.map((at) => ({
+    id: newId(Math.floor(startMs + at - sim.clockOffsetMs)),
+    seq: 0,
+  }));
   return sim.events.map((timed) => {
     while (load < sim.loads.length && timed.at >= (sim.loads[load] ?? Infinity)) {
       estimate = undefined; // a new page has no estimate until its first sync
       load += 1;
     }
+    if (timed.serverAt !== undefined) {
+      const event = ClientEvent.parse({
+        eventId:
+          timed.type === 'support.trigger'
+            ? timed.payload.triggerId
+            : newId(Math.floor(startMs + timed.serverAt)),
+        schemaVersion: SCHEMA_VERSION,
+        ...ids,
+        // The participant's time as far as the server can tell.
+        clientTs: new Date(startMs + timed.at).toISOString(),
+        clientMono: timed.at,
+        type: timed.type,
+        payload: timed.payload,
+      });
+      return toEventDoc(event, new Date(Math.ceil(startMs + timed.serverAt)), true, 'server');
+    }
     if (timed.type === 'clock.sync') estimate = timed.payload.estimateMs;
+    const page = pages[Math.max(0, load - 1)];
+    if (!page) throw new Error('An event before the page loaded.');
+    page.seq += 1;
     const deviceMs = startMs + timed.at - sim.clockOffsetMs;
     const event = ClientEvent.parse({
       eventId: newId(Math.floor(deviceMs)),
@@ -299,6 +568,8 @@ export function stamp(
       ...ids,
       clientTs: new Date(deviceMs).toISOString(),
       clientMono: timed.at,
+      pageLoadId: page.id,
+      seq: page.seq,
       ...(estimate !== undefined && { clockOffsetMs: estimate }),
       type: timed.type,
       payload: timed.payload,
@@ -318,8 +589,9 @@ export interface Removed {
 
 /**
  * Removes synthetic data: everything marked `synthetic: true`, plus everything inside a
- * synthetic study (such as sessions of people who tried the demo with its join code), and the
- * task sets only synthetic studies use. Real studies and researcher accounts are not touched.
+ * synthetic study (such as sessions of people who tried the demo with its join code, and the
+ * study's audit log), and the task sets only synthetic studies use. Real studies, their audit
+ * logs and researcher accounts are not touched.
  * Events go first, the study last, so an interrupted run can simply be repeated.
  */
 export async function removeSynthetic(c: Collections): Promise<Removed> {
@@ -342,6 +614,7 @@ export async function removeSynthetic(c: Collections): Promise<Removed> {
   await c.conditions.deleteMany(scope);
   await c.questionnaires.deleteMany(scope);
   await c.allocations.deleteMany({ studyId: { $in: studyIds } });
+  await c.audit.deleteMany({ studyId: { $in: studyIds } });
   await c.counters.deleteMany({
     _id: { $in: studyIds.flatMap((id) => [`participants:${id}`, `participants:${id}:test`]) },
   });
@@ -358,11 +631,13 @@ export async function removeSynthetic(c: Collections): Promise<Removed> {
   };
 }
 
-/** Inserts the demo. The participant counter is set so people who try it get P013 onwards. */
+/** Inserts the demo. The participant counter is set so people who try it get P017 onwards. */
 export async function insertDemo(c: Collections, demo: Demo): Promise<void> {
-  await c.taskSets.insertOne(demo.taskSet);
+  const sessions = demo.participants.flatMap((p) => p.sessions);
+  await c.taskSets.insertMany(demo.taskSets);
   await c.studies.insertOne(demo.study);
-  await c.conditions.insertOne(demo.condition);
+  await c.conditions.insertMany(demo.conditions);
+  await c.questionnaires.insertMany(demo.questionnaires);
   await c.allocations.insertMany(demo.allocations);
   await c.counters.insertOne({
     _id: `participants:${demo.study._id}`,
@@ -370,6 +645,7 @@ export async function insertDemo(c: Collections, demo: Demo): Promise<void> {
   });
   await c.participants.insertMany(demo.participants.map((p) => p.participant));
   await c.consents.insertMany(demo.participants.map((p) => p.consent));
-  await c.sessions.insertMany(demo.participants.map((p) => p.session));
-  await c.events.insertMany(demo.participants.flatMap((p) => p.events));
+  await c.sessions.insertMany(sessions.map((s) => s.session));
+  await c.events.insertMany(sessions.flatMap((s) => s.events));
+  if (demo.audit.length > 0) await c.audit.insertMany(demo.audit);
 }

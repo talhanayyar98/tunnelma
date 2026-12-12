@@ -44,6 +44,8 @@ export interface SimInput {
   run: RunPython;
   /** Server time of the session start, ms since the epoch. Used for ids. */
   startMs: number;
+  /** Scheduled session number, from 1. */
+  sessionIndex: number;
 }
 
 export type Timed = {
@@ -212,7 +214,10 @@ class Session {
   play(): SimResult {
     const { tasks } = this.#in;
     this.#pageLoaded();
-    this.#emit('session.start', { sessionIndex: 1, taskIds: tasks.map((t) => t.id) });
+    this.#emit('session.start', {
+      sessionIndex: this.#in.sessionIndex,
+      taskIds: tasks.map((t) => t.id),
+    });
     this.#sync(5);
 
     let ending: SimResult['ending'] = 'left';
