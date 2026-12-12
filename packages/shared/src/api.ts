@@ -20,7 +20,7 @@ import {
 } from './entities';
 import type { StoredEvent } from './events';
 import { HintShownPayload } from './events';
-import { Id, IsoDateTime } from './ids';
+import { Id, IsoDateTime, Slug } from './ids';
 import { BATCH_MAX_EVENTS } from './limits';
 import { Questionnaire, QuestionnaireAnswer, QuestionnaireForm } from './questionnaires';
 import { ScheduleInput } from './schedule';
@@ -172,6 +172,8 @@ export type StudyResponse = z.infer<typeof StudyResponse>;
 
 export const JoinInfo = z.object({
   studyId: Id,
+  /** For the participant's links, such as /study/intro-python-2027. */
+  studySlug: Slug,
   title: z.string(),
   mode: StudyMode,
   consent: z.object({ version: z.number().int().min(1), text: z.string() }),
@@ -196,6 +198,7 @@ export type JoinRequest = z.input<typeof JoinRequest>;
 
 export const JoinResponse = z.object({
   studyId: Id,
+  studySlug: Slug,
   participantId: Id,
   code: ParticipantCode,
   /** Secret for the participant's later requests in this browser; only its hash is stored. */

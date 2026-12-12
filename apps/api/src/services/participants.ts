@@ -55,6 +55,7 @@ export function joinInfo(study: StudyDoc): JoinInfo {
   if (!consent) throw new Error(`Study ${study._id} has no consent text.`);
   return {
     studyId: study._id,
+    studySlug: study.slug,
     title: study.title,
     mode: study.mode,
     consent: { version: consent.version, text: consent.text },
@@ -232,6 +233,7 @@ export async function join(
   await ctx.c.consents.insertOne(record);
   return {
     studyId: study._id,
+    studySlug: study.slug,
     participantId: participant._id,
     code: participant.code,
     token,
@@ -252,6 +254,7 @@ export async function login(ctx: AppContext, personalCode: string): Promise<Pers
   return {
     status: 'joined',
     studyId: study._id,
+    studySlug: study.slug,
     participantId: participant._id,
     code: participant.code,
     token,

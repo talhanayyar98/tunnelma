@@ -132,6 +132,7 @@ describe('joining', () => {
     const res = await app.request('GET', `/api/join/${study.joinCode.toLowerCase()}`);
     expect(JoinInfo.parse(res.body)).toEqual({
       studyId: study.id,
+      studySlug: study.slug,
       title: 'Study',
       mode: 'course',
       consent: { version: 1, text: DEFAULT_CONSENT_TEXT },
