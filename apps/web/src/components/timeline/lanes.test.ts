@@ -15,6 +15,7 @@ function at<T extends EventType>(t: number, type: T, payload: PayloadOf<T>): Sto
     ...base,
     payload,
     serverTs: '2026-12-11T10:00:00.000Z',
+    source: 'client',
     synthetic: false,
   };
 }
@@ -47,13 +48,51 @@ describe('timelineOf', () => {
         itemId: 'confused',
         rtMs: 1_000,
       }),
+      at(30_000, 'questionnaire.response', {
+        questionnaireId: RUN,
+        version: 1,
+        when: 'post',
+        answers: [],
+        durationMs: 5_000,
+      }),
     ]);
-    expect(data.durationMs).toBe(21_000);
+    expect(data.durationMs).toBe(30_000);
     expect(data.tasks).toEqual([{ t: 1_000, kind: 'open', label: '1. py-a' }]);
     expect(data.runs).toEqual([{ t: 8_000, kind: 'failed', label: '2/3' }]);
     expect(data.checkins.map((m) => [m.kind, m.label])).toEqual([
       ['shown', 'failed runs'],
       ['answered', 'confused'],
+      ['questionnaire', 'post-session questionnaire'],
+    ]);
+  });
+
+  it('puts triggers, hints and ratings in the support lane', () => {
+    const trigger = {
+      triggerId: RUN,
+      rule: 'failed_runs',
+      reason: '3 failed runs in 2 min',
+      taskId: 'py-a',
+    } as const;
+    const data = timelineOf([
+      at(10_000, 'support.trigger', { ...trigger, outcome: 'delivered', hintId: RUN }),
+      at(11_000, 'hint.shown', {
+        hintId: RUN,
+        triggerId: RUN,
+        taskId: 'py-a',
+        kind: 'task',
+        hintIndex: 1,
+        text: 'Check the loop bounds.',
+        why: '3 failed runs in 2 min',
+      }),
+      at(15_000, 'hint.rated', { hintId: RUN, rating: 'not_helpful' }),
+      at(16_000, 'hint.closed', { hintId: RUN, reason: 'dismissed' }),
+      at(30_000, 'support.trigger', { ...trigger, outcome: 'cooldown' }),
+    ]);
+    expect(data.support).toEqual([
+      { t: 10_000, kind: 'delivered', label: 'failed runs: delivered' },
+      { t: 11_000, kind: 'hint', label: 'hint 1 shown' },
+      { t: 15_000, kind: 'not_helpful', label: 'not helpful' },
+      { t: 30_000, kind: 'trigger', label: 'failed runs: cooldown' },
     ]);
   });
 
@@ -93,6 +132,7 @@ describe('summarize', () => {
       const e = {
         ...sampleEvent(type, ids),
         serverTs: '2026-12-11T10:00:00.000Z',
+        source: 'client' as const,
         synthetic: false,
       };
       expect(summarize(e).length).toBeGreaterThan(0);

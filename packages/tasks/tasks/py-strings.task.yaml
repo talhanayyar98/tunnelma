@@ -1,0 +1,57 @@
+format: tunnelma-task/1
+id: py-strings
+title: Counting vowels
+language: python
+difficulty: medium
+tags: [strings, loops]
+prompt: |
+  # Counting vowels
+
+  Write a function `count_vowels(text)` that returns how many vowels (a, e, i, o, u) the text has. Count capital letters too.
+
+  ```python
+  count_vowels("banana")         # 3
+  count_vowels("PYTHON is fun")  # 3
+  count_vowels("")               # 0
+  ```
+starterCode: |
+  def count_vowels(text):
+      count = 0
+      # Look at each letter of text.
+      return count
+
+
+  print(count_vowels("banana"))
+exampleTests: ''
+tests: |
+  def check(text, expected):
+      got = count_vowels(text)
+      assert got == expected, f"count_vowels({text!r}) returned {got!r}, expected {expected}."
+
+
+  def test_lowercase():
+      check("banana", 3)
+      check("rhythm", 0)
+
+
+  def test_capitals():
+      check("PYTHON is fun", 3)
+      check("AEIOU aeiou", 10)
+
+
+  def test_empty():
+      check("", 0)
+hints:
+  - A `for` loop can go through a string one letter at a time.
+  - '`letter in "aeiou"` tells you whether a letter is a vowel.'
+  - Capital letters count too. Is there a way to compare letters without caring about case?
+solution: |
+  def count_vowels(text):
+      count = 0
+      for letter in text.lower():
+          if letter in "aeiou":
+              count += 1
+      return count
+
+
+  print(count_vowels("banana"))

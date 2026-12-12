@@ -75,8 +75,9 @@ describe('Logger', () => {
     const [event] = await queue.peek(ids.sessionId, 10);
     expect(event).toMatchObject({
       eventId: id,
-      schemaVersion: '1.0.0',
+      schemaVersion: '1.1.0',
       ...ids,
+      seq: 1,
       type: 'editor.focus',
       clientTs: '2026-12-11T10:00:01.500Z',
       clientMono: 1_500,
@@ -100,7 +101,31 @@ describe('Logger', () => {
     await logger.settled();
     expect(await queue.count(ids.sessionId)).toBe(0);
     expect(error).toHaveBeenCalledOnce();
+    // A refused event takes no number, so the numbers show no gap.
+    logger.log('editor.focus', { taskId: 'py-loops', focused: true });
+    await logger.settled();
+    expect((await queue.peek(ids.sessionId, 10))[0]?.seq).toBe(1);
     logger.close();
+  });
+
+  it('numbers events within the page load, and a new page load starts again', async () => {
+    const first = await open();
+    for (const focused of [true, false, true]) {
+      first.logger.log('editor.focus', { taskId: 'py-loops', focused });
+    }
+    await first.logger.settled();
+    const events = await first.queue.peek(first.ids.sessionId, 10);
+    expect(events.map((e) => e.seq)).toEqual([1, 2, 3]);
+    expect(new Set(events.map((e) => e.pageLoadId)).size).toBe(1);
+    first.logger.close();
+
+    const second = await open();
+    second.logger.log('editor.focus', { taskId: 'py-loops', focused: true });
+    await second.logger.settled();
+    const [next] = await second.queue.peek(second.ids.sessionId, 10);
+    expect(next?.seq).toBe(1);
+    expect(next?.pageLoadId).not.toBe(events[0]?.pageLoadId);
+    second.logger.close();
   });
 
   it('sends what is queued and empties the queue', async () => {
@@ -113,6 +138,21 @@ describe('Logger', () => {
     expect(server.sent[0]?.events).toHaveLength(DEFAULT_CHECKIN_ITEMS.length);
     expect(await queue.count(ids.sessionId)).toBe(0);
     logger.close();
+  });
+
+  it('discards the session’s events, sent or not, and stops', async () => {
+    const queue = await idbQueue('discard');
+    const { ids, server, logger } = await open({ queue });
+    logger.log('page.state', { state: 'hidden' });
+    await logger.settled();
+    saveLastSeen(ids.sessionId, { t: 5, wallClockMs: STARTED + 5 });
+    await logger.discard();
+    logger.log('page.state', { state: 'visible' });
+    expect(loadLastSeen(ids.sessionId)).toBeNull();
+    const reopened = await idbQueue('discard');
+    expect(await reopened.count(ids.sessionId)).toBe(0);
+    reopened.close();
+    expect(server.sent).toHaveLength(0);
   });
 
   it('places a fresh session clock at the time since the session started', async () => {

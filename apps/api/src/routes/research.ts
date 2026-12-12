@@ -1,16 +1,39 @@
-import type { SessionEventsResponse, SessionListResponse } from '@tunnelma/shared';
+import type {
+  AuditResponse,
+  LiveResponse,
+  QualityResponse,
+  SessionEventsResponse,
+  SessionListResponse,
+} from '@tunnelma/shared';
+import { Id } from '@tunnelma/shared';
 import { Router } from 'express';
-import type { z } from 'zod';
+import { z } from 'zod';
 
 import type { AppContext } from '../context';
 import { toEvent } from '../db/mappers';
 import { exportFileName, writeStudyExport } from '../export/study-export';
-import { HttpError, param } from '../http';
+import { HttpError, param, parse } from '../http';
 import { requireResearcher, researcherOf } from '../middleware/auth';
+import { audit, auditEntries } from '../services/audit';
+import { liveSessions, studyQuality } from '../services/quality';
 import { sessionsWithStats } from '../services/session-stats';
 import { findStudy } from '../services/studies';
 
-/** Researcher views of collected data: session lists, one session's events, and the export. */
+const AuditQuery = z.object({
+  studyId: Id.optional(),
+  before: Id.optional(),
+  limit: z.coerce.number().int().min(1).max(500).default(100),
+});
+
+/** Participants who withdrew: their data is left out at once, before the sweep deletes it. */
+async function withdrawnIds(ctx: AppContext, studyId: string): Promise<string[]> {
+  return ctx.c.participants.distinct('_id', { studyId, withdrawnAt: { $ne: null } });
+}
+
+/**
+ * Researcher views of collected data: session lists, one session's events, the export, and the
+ * activity log. Viewing a session and exporting are themselves logged.
+ */
 export function researchRoutes(ctx: AppContext): Router {
   const router = Router();
   const viewer = requireResearcher(ctx.c, 'viewer', ctx.now);
@@ -18,8 +41,9 @@ export function researchRoutes(ctx: AppContext): Router {
 
   router.get('/studies/:id/sessions', viewer, async (req, res) => {
     const study = await findStudy(ctx, param(req.params, 'id'));
+    const withdrawn = await withdrawnIds(ctx, study._id);
     const sessions = await ctx.c.sessions
-      .find({ studyId: study._id })
+      .find({ studyId: study._id, participantId: { $nin: withdrawn } })
       .sort({ startedAt: -1 })
       .toArray();
     const body: z.infer<typeof SessionListResponse> = {
@@ -28,15 +52,53 @@ export function researchRoutes(ctx: AppContext): Router {
     res.json(body);
   });
 
+  router.get('/studies/:id/quality', viewer, async (req, res) => {
+    const study = await findStudy(ctx, param(req.params, 'id'));
+    const [sessions, live] = await Promise.all([
+      studyQuality(ctx, study),
+      liveSessions(ctx, study),
+    ]);
+    const body: QualityResponse = { sessions, live };
+    res.json(body);
+  });
+
+  router.get('/studies/:id/live', viewer, async (req, res) => {
+    const study = await findStudy(ctx, param(req.params, 'id'));
+    const body: LiveResponse = { live: await liveSessions(ctx, study) };
+    res.json(body);
+  });
+
   router.get('/sessions/:id/events', viewer, async (req, res) => {
     const session = await ctx.c.sessions.findOne({ _id: param(req.params, 'id') });
     if (!session) throw new HttpError(404, 'not_found', 'No such session.');
+    const participant = await ctx.c.participants.findOne(
+      { _id: session.participantId },
+      { projection: { withdrawnAt: 1 } },
+    );
+    if (participant?.withdrawnAt) {
+      throw new HttpError(
+        410,
+        'withdrawn',
+        'The participant withdrew; this data is being deleted.',
+      );
+    }
     const [item] = await sessionsWithStats(ctx, [session]);
     const events = await ctx.c.events
       .find({ sessionId: session._id })
       .sort({ clientMono: 1 })
       .toArray();
     if (!item) throw new Error('Session stats missing.');
+    await audit(ctx.c, {
+      actor: researcherOf(res),
+      action: 'session.view',
+      studyId: session.studyId,
+      target: {
+        kind: 'session',
+        id: session._id,
+        label: `${item.participantCode}, session ${String(session.index)}`,
+      },
+      at: ctx.now(),
+    });
     const body: SessionEventsResponse = { session: item, events: events.map(toEvent) };
     res.json(body);
   });
@@ -44,18 +106,42 @@ export function researchRoutes(ctx: AppContext): Router {
   // Viewers can look at data but not take it away.
   router.get('/studies/:id/export', researcher, async (req, res) => {
     const study = await findStudy(ctx, param(req.params, 'id'));
+    const by = researcherOf(res);
+    await audit(ctx.c, {
+      actor: by,
+      action: 'study.export',
+      studyId: study._id,
+      target: { kind: 'study', id: study._id, label: study.title },
+      at: ctx.now(),
+    });
     res.set({
       'content-type': 'application/zip',
       'content-disposition': `attachment; filename="${exportFileName(study, ctx.now())}"`,
     });
     try {
-      await writeStudyExport(ctx, study, researcherOf(res), res);
+      await writeStudyExport(ctx, study, by, res);
       res.end();
     } catch (error) {
       // Headers are already sent; cut the download so it cannot be mistaken for a full export.
       console.error('[api] export failed:', error);
       res.destroy(error instanceof Error ? error : undefined);
     }
+  });
+
+  // Researchers see a study's activity; only admins see the whole log.
+  router.get('/audit', viewer, async (req, res) => {
+    const query = parse(AuditQuery, req.query);
+    if (query.studyId) await findStudy(ctx, query.studyId);
+    else if (researcherOf(res).role !== 'admin') {
+      throw new HttpError(403, 'forbidden', 'Only admins can see the whole activity log.');
+    }
+    const entries = await auditEntries(ctx.c, query, query.limit + 1);
+    const page = entries.slice(0, query.limit);
+    const body: AuditResponse = {
+      entries: page,
+      next: entries.length > query.limit ? (page.at(-1)?.id ?? null) : null,
+    };
+    res.json(body);
   });
 
   return router;

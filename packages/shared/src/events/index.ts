@@ -12,6 +12,13 @@ import { ClockSyncPayload, PageStatePayload } from './context';
 import { EditorFocusPayload, EditorIdlePayload } from './editor';
 import { envelopeShape, storedShape } from './envelope';
 import { SessionEndPayload, SessionStartPayload, TaskOpenPayload } from './session';
+import {
+  HintClosedPayload,
+  HintRatedPayload,
+  HintShownPayload,
+  QuestionnaireResponsePayload,
+  SupportTriggerPayload,
+} from './support';
 
 export * from './checkin';
 export * from './code';
@@ -19,6 +26,7 @@ export * from './context';
 export * from './editor';
 export * from './envelope';
 export * from './session';
+export * from './support';
 
 function event<T extends string, P extends z.ZodType>(type: T, payload: P, description: string) {
   return z
@@ -26,7 +34,7 @@ function event<T extends string, P extends z.ZodType>(type: T, payload: P, descr
     .describe(description);
 }
 
-/** Every event type in schema 1.0.0, as sent by the browser. */
+/** Every event type in schema 1.1.0. All but `support.trigger` come from the browser. */
 export const ClientEvent = z.discriminatedUnion('type', [
   event('session.start', SessionStartPayload, 'The participant started a session.'),
   event('session.end', SessionEndPayload, 'The participant ended the session.'),
@@ -54,6 +62,19 @@ export const ClientEvent = z.discriminatedUnion('type', [
     'The tab was hidden or shown, lost focus, or went offline.',
   ),
   event('clock.sync', ClockSyncPayload, 'One round of clock synchronisation with the server.'),
+  event(
+    'support.trigger',
+    SupportTriggerPayload,
+    'A support rule fired, and what followed. Made by the server, in every condition.',
+  ),
+  event('hint.shown', HintShownPayload, 'A hint appeared, with its "Why am I seeing this?" line.'),
+  event('hint.rated', HintRatedPayload, 'The participant rated a hint.'),
+  event('hint.closed', HintClosedPayload, 'A hint card closed.'),
+  event(
+    'questionnaire.response',
+    QuestionnaireResponsePayload,
+    'The participant sent a questionnaire. Stored by the server once it has checked the answers, so its clientTs and clientMono are server time.',
+  ),
 ]);
 export type ClientEvent = z.infer<typeof ClientEvent>;
 export type EventType = ClientEvent['type'];
@@ -65,6 +86,16 @@ export const EVENT_TYPES = EVENT_SCHEMAS.map((schema) => schema.shape.type.value
 
 export function isEventType(type: string): type is EventType {
   return (EVENT_TYPES as string[]).includes(type);
+}
+
+/** Event types only the server makes; the API refuses them from browsers. */
+export const SERVER_EVENT_TYPES: readonly EventType[] = [
+  'support.trigger',
+  'questionnaire.response',
+];
+
+export function isServerEventType(type: string): boolean {
+  return (SERVER_EVENT_TYPES as readonly string[]).includes(type);
 }
 
 /** Biometric event types: rejected in course mode and without consent. */

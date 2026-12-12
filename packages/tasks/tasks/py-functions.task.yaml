@@ -1,0 +1,66 @@
+format: tunnelma-task/1
+id: py-functions
+title: Temperature converter
+language: python
+difficulty: easy
+tags: [functions, arithmetic]
+prompt: |
+  # Temperature converter
+
+  Write two functions:
+
+  - `to_fahrenheit(celsius)` returns the temperature in Fahrenheit: multiply by 9, divide by 5, then add 32.
+  - `to_celsius(fahrenheit)` does the opposite.
+
+  ```python
+  to_fahrenheit(100)  # 212.0
+  to_celsius(32)      # 0.0
+  ```
+
+  Converting a value one way and then back should give the value you started with.
+starterCode: |
+  def to_fahrenheit(celsius):
+      pass
+
+
+  def to_celsius(fahrenheit):
+      pass
+
+
+  print(to_fahrenheit(20))
+exampleTests: ''
+tests: |
+  def close(a, b):
+      return isinstance(a, (int, float)) and abs(a - b) < 1e-9
+
+
+  def test_to_fahrenheit():
+      for c, f in [(0, 32), (100, 212), (-40, -40), (37, 98.6)]:
+          got = to_fahrenheit(c)
+          assert close(got, f), f"to_fahrenheit({c}) returned {got!r}, expected {f}."
+
+
+  def test_to_celsius():
+      for f, c in [(32, 0), (212, 100), (-40, -40)]:
+          got = to_celsius(f)
+          assert close(got, c), f"to_celsius({f}) returned {got!r}, expected {c}."
+
+
+  def test_round_trip():
+      for c in [-12.5, 0, 21, 300]:
+          got = to_celsius(to_fahrenheit(c))
+          assert close(got, c), f"to_celsius(to_fahrenheit({c})) returned {got!r}, expected {c}."
+hints:
+  - 'Follow the steps in the description in order: multiply by 9, divide by 5, then add 32.'
+  - A function needs `return` to give its result back; `print` only shows it.
+  - 'For `to_celsius`, undo the steps in reverse order: what comes first?'
+solution: |
+  def to_fahrenheit(celsius):
+      return celsius * 9 / 5 + 32
+
+
+  def to_celsius(fahrenheit):
+      return (fahrenheit - 32) * 5 / 9
+
+
+  print(to_fahrenheit(20))

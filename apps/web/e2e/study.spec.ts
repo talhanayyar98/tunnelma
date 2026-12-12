@@ -2,16 +2,10 @@
  * Phase 1 "done when": a student joins, solves a task and answers a check-in; a researcher sees
  * the session on the timeline and downloads an export whose CSV columns match the data dictionary.
  */
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
-
-import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
-import { strFromU8, unzipSync } from 'fflate';
 
 import { E2E } from './env';
-
-const DICTIONARY = path.resolve(import.meta.dirname, '../../../docs/DATA_DICTIONARY.md');
+import { downloadExport, records, watchConsole } from './helpers';
 
 test('a student solves a task, and a researcher sees the session and exports it', async ({
   page,
@@ -27,7 +21,13 @@ test('a student solves a task, and a researcher sees the session and exports it'
   await expect(page.getByRole('heading', { name: E2E.studyTitle })).toBeVisible();
   await page.getByLabel('I have read the text above and agree to take part.').check();
   await page.getByRole('button', { name: 'Join the study' }).click();
-  await expect(page.getByText('Task 1 of 7')).toBeVisible({ timeout: 60_000 });
+
+  // The personal code is shown once, to come back with; then the progress page.
+  await expect(page.getByTestId('personal-code')).toHaveText(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+  await page.getByLabel('I have saved my code.').check();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Start session 1' }).click();
+  await expect(page.getByText('Task 1 of 3')).toBeVisible({ timeout: 60_000 });
   await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeEnabled({
     timeout: 90_000,
   });
@@ -97,28 +97,9 @@ test('a student solves a task, and a researcher sees the session and exports it'
   expect(Number(await lane('edits').locator('span').first().innerText())).toBeGreaterThan(0);
 
   // ----- Export -----
+  // Every page of the study has the export button.
   await research.getByRole('link', { name: 'Sessions' }).click();
-  await research.getByRole('link', { name: E2E.studyTitle }).click();
-  const [download] = await Promise.all([
-    research.waitForEvent('download'),
-    research.getByRole('link', { name: 'Download export (zip)' }).click(),
-  ]);
-  const files = unzipSync(readFileSync(await download.path()));
-  const text = (name: string): string => {
-    const file = files[name];
-    if (!file) throw new Error(`${name} is missing from the export`);
-    return strFromU8(file);
-  };
-
-  const dictionary = text('DATA_DICTIONARY.md');
-  expect(dictionary).toBe(readFileSync(DICTIONARY, 'utf8'));
-  const tables = dictionaryTables(dictionary);
-  const csvs = Object.keys(files).filter((name) => name.endsWith('.csv'));
-  expect(csvs.sort()).toEqual([...tables.keys()].filter((name) => name.endsWith('.csv')).sort());
-  for (const name of csvs) {
-    const [header] = parseCsv(text(name));
-    expect(header, name).toEqual(tables.get(name));
-  }
+  const text = await downloadExport(research);
 
   // The check-in answer is in the export, under the participant's pseudonymous id.
   const participant = records(text('participants.csv')).find((p) => p.code === code);
@@ -130,79 +111,3 @@ test('a student solves a task, and a researcher sees the session and exports it'
   ]);
   expect([...studentProblems, ...researchProblems]).toEqual([]);
 });
-
-/** Console errors and page errors, except those matching `allowed`. */
-function watchConsole(page: Page, allowed?: RegExp): string[] {
-  const problems: string[] = [];
-  page.on('console', (message) => {
-    const text = message.text();
-    if (message.type() === 'error' && !allowed?.test(text)) problems.push(text);
-  });
-  page.on('pageerror', (error) => problems.push(error.message));
-  return problems;
-}
-
-/**
- * The columns the dictionary lists for each export file: `events_<type>.csv` gets the envelope
- * table followed by its type's table; the other tables are named after their file.
- */
-function dictionaryTables(markdown: string): Map<string, string[]> {
-  const sections = new Map<string, string[]>();
-  let heading = '';
-  // Column tables list the CSV columns; Field tables describe the elements of a JSON list column.
-  let columns = false;
-  for (const line of markdown.split('\n')) {
-    const title = /^#{2,3} (.+)$/.exec(line);
-    if (title) {
-      heading = (title[1] ?? '').replaceAll('`', '');
-      sections.set(heading, []);
-      continue;
-    }
-    if (line.startsWith('| Column |')) columns = true;
-    if (line.startsWith('| Field |')) columns = false;
-    const column = /^\| `([^`]+)` \|/.exec(line);
-    if (columns && column?.[1]) sections.get(heading)?.push(column[1]);
-  }
-  const envelope = sections.get('Event envelope') ?? [];
-  const tables = new Map<string, string[]>();
-  for (const [name, columns] of sections) {
-    if (name.endsWith('.csv')) tables.set(name, columns);
-    else if (/^[a-z]+\.[a-z]+$/.test(name)) {
-      tables.set(`events_${name.replaceAll('.', '_')}.csv`, [...envelope, ...columns]);
-    }
-  }
-  return tables;
-}
-
-/** RFC 4180 CSV, as the export writes it. */
-function parseCsv(csv: string): string[][] {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let field = '';
-  let quoted = false;
-  for (let i = 0; i < csv.length; i += 1) {
-    const char = csv.charAt(i);
-    if (quoted) {
-      if (char === '"' && csv.charAt(i + 1) === '"') {
-        field += '"';
-        i += 1;
-      } else if (char === '"') quoted = false;
-      else field += char;
-    } else if (char === '"') quoted = true;
-    else if (char === ',') {
-      row.push(field);
-      field = '';
-    } else if (char === '\n') {
-      rows.push([...row, field]);
-      row = [];
-      field = '';
-    } else field += char;
-  }
-  if (field || row.length) rows.push([...row, field]);
-  return rows;
-}
-
-function records(csv: string): Record<string, string>[] {
-  const [header = [], ...rows] = parseCsv(csv);
-  return rows.map((row) => Object.fromEntries(header.map((name, i) => [name, row[i] ?? ''])));
-}

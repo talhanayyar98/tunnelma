@@ -12,7 +12,7 @@
  * check-in rules of apps/web/src/lib/checkins/scheduler.ts, mirrored below.
  */
 import type { CheckinConfig, EventType, PayloadOf } from '@tunnelma/shared';
-import { IDLE_THRESHOLD_MS, RUN_OUTPUT_LIMIT, newId } from '@tunnelma/shared';
+import { IDLE_THRESHOLD_MS, RUN_OUTPUT_LIMIT, newId, testsOf } from '@tunnelma/shared';
 import type { TaskSource } from '@tunnelma/tasks';
 import type { HarnessResult } from '@tunnelma/tasks/harness';
 
@@ -44,9 +44,19 @@ export interface SimInput {
   run: RunPython;
   /** Server time of the session start, ms since the epoch. Used for ids. */
   startMs: number;
+  /** Scheduled session number, from 1. */
+  sessionIndex: number;
 }
 
-export type Timed = { [T in EventType]: { at: number; type: T; payload: PayloadOf<T> } }[EventType];
+export type Timed = {
+  [T in EventType]: {
+    at: number;
+    type: T;
+    payload: PayloadOf<T>;
+    /** Only on events the server makes: session time when it stored them. */
+    serverAt?: number;
+  };
+}[EventType];
 
 export interface SimResult {
   /** Events in time order; `at` is ms since the session started (clientMono). */
@@ -204,7 +214,10 @@ class Session {
   play(): SimResult {
     const { tasks } = this.#in;
     this.#pageLoaded();
-    this.#emit('session.start', { sessionIndex: 1, taskIds: tasks.map((t) => t.id) });
+    this.#emit('session.start', {
+      sessionIndex: this.#in.sessionIndex,
+      taskIds: tasks.map((t) => t.id),
+    });
     this.#sync(5);
 
     let ending: SimResult['ending'] = 'left';
@@ -397,7 +410,7 @@ class Session {
     this.#emit('code.snapshot', { taskId, docVersion, reason: 'run', code: this.#code });
     this.#snapshotVersion = docVersion;
 
-    const result = this.#in.run(this.#code, task.tests);
+    const result = this.#in.run(this.#code, testsOf(task));
     const durationMs = round3(this.#random.between(5, 35));
     this.#pass(durationMs + this.#random.between(1, 5));
     const cut = (text: string): { text: string; truncated: boolean } => ({

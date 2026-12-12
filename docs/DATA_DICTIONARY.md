@@ -2,7 +2,7 @@
 
 <!-- Generated from the Zod schemas in packages/shared by `pnpm dictionary`. Do not edit by hand. -->
 
-Event schema version: **1.0.0**. Every study export contains a copy of this file.
+Event schema version: **1.1.0**. Every study export contains a copy of this file.
 
 ## Conventions
 
@@ -22,9 +22,15 @@ Event schema version: **1.0.0**. Every study export contains a copy of this file
 | `events_<type>.csv` | One file per event type: the envelope columns, then the payload columns. |
 | `participants.csv` | One row per participant. |
 | `sessions.csv` | One row per session. |
+| `session_summary.csv` | One row per session with counts from its events: the table for comparing conditions. |
 | `conditions.csv` | One row per condition of the study. |
 | `consents.csv` | One row per consent given, with the exact text version. |
-| `tasks.csv` | One row per task version used in the study. |
+| `task_versions.csv` | One row per task version the study used: those its sessions got and those its schedule fixed. |
+| `schedule.csv` | One row per task of each scheduled session, with the task version it uses. |
+| `questionnaire_items.csv` | The questionnaire codebook: one row per item of every version. |
+| `questionnaire_answers.csv` | One row per answer (long format); skipped items have no row. |
+| `questionnaire_scores.csv` | One row per questionnaire response and subscale: the subscale mean. |
+| `tasks/<id>@<version>.yaml` | The exact content of each task version in `task_versions.csv`, in the task file format, without the reference solution. |
 | `study.json` | The study settings: mode, consent texts, check-in settings and task list. |
 | `DATA_DICTIONARY.md` | This file. |
 | `README.txt` | When and by whom the export was made, and the schema version. |
@@ -43,8 +49,11 @@ The first columns of every event file.
 | `groupId` | id |  | no | Group id in group sessions; empty for solo sessions. |
 | `clientTs` | datetime |  | yes | Wall-clock time on the participant's device when the event happened (ISO 8601, UTC). |
 | `clientMono` | number | ms | yes | Time since the session started, from the browser’s monotonic clock. Not affected by changes to the device clock; continues across page reloads. |
+| `pageLoadId` | id |  | no | Id of the page load that made the event. With seq it shows lost events. Empty for events made by the server and before schema 1.1.0. |
+| `seq` | integer |  | no | Number of the event within its page load: 1, 2, 3, … A missing number is a lost event. Empty for events made by the server and before schema 1.1.0. |
 | `clockOffsetMs` | number | ms | no | Estimated server time minus device time. clientTs plus this gives server-aligned time. Empty before the first clock sync. |
 | `serverTs` | datetime |  | yes | When the server received the event (ISO 8601, UTC). |
+| `source` | text |  | yes | client: made in the participant's browser. server: made by the API (support.trigger); its clientTs and clientMono are the server's estimate of the participant's time. Values: `client`, `server`. |
 | `synthetic` | boolean |  | yes | True for demo data made by the seed script. |
 
 ## Event types
@@ -221,6 +230,72 @@ Each element of `readings`:
 | `offsetMs` | number | ms | yes | Server time minus device time in one reading. |
 | `rttMs` | number | ms | yes | Round-trip time of that reading. |
 
+### `support.trigger`
+
+A support rule fired, and what followed. Made by the server, in every condition. File: `events_support_trigger.csv`.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `triggerId` | id |  | yes | Id of this trigger; links it to the hint it led to. |
+| `rule` | text |  | yes | failed_runs: several failed runs in a short time. idle_after_error: no editing for a while after a failed run. checkin_answer: a check-in answered with one of the chosen options. Values: `failed_runs`, `idle_after_error`, `checkin_answer`. |
+| `reason` | text |  | yes | Plain-language reason, such as "3 failed runs in 2 min". |
+| `taskId` | text |  | yes | Task on screen when the rule fired. |
+| `outcome` | text |  | yes | delivered: a hint was given. logged_only: the condition gives no support. cooldown: too soon after the last hint. too_early: the task had only just opened. task_limit: the most hints for this task were given. no_hint_left: no scripted hint was left to give. Values: `delivered`, `logged_only`, `cooldown`, `too_early`, `task_limit`, `no_hint_left`. |
+| `hintId` | id |  | no | Hint given (see hint.shown); empty unless delivered. |
+
+### `hint.shown`
+
+A hint appeared, with its "Why am I seeing this?" line. File: `events_hint_shown.csv`.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `hintId` | id |  | yes | Id of the hint; links it to its rating and closing. |
+| `triggerId` | id |  | yes | Trigger that led to it (see support.trigger). |
+| `taskId` | text |  | yes | Task id, such as py-loops. |
+| `kind` | text |  | yes | task: one of the task's scripted hints. template: a general hint of the condition. Values: `task`, `template`. |
+| `hintIndex` | integer |  | yes | Position of the hint in its list, from 1. |
+| `text` | text |  | yes | Hint text as shown. |
+| `why` | text |  | yes | The "Why am I seeing this?" line as shown. |
+
+### `hint.rated`
+
+The participant rated a hint. File: `events_hint_rated.csv`.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `hintId` | id |  | yes | Hint rated (see hint.shown). |
+| `rating` | text |  | yes | The participant’s rating. Values: `helpful`, `not_helpful`. |
+
+### `hint.closed`
+
+A hint card closed. File: `events_hint_closed.csv`.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `hintId` | id |  | yes | Hint closed (see hint.shown). |
+| `reason` | text |  | yes | dismissed: the participant closed it. task_changed: they moved to another task. session_end: the session ended. Values: `dismissed`, `task_changed`, `session_end`. |
+
+### `questionnaire.response`
+
+The participant sent a questionnaire. Stored by the server once it has checked the answers, so its clientTs and clientMono are server time. File: `events_questionnaire_response.csv`.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `questionnaireId` | id |  | yes | Questionnaire answered. |
+| `version` | integer |  | yes | Questionnaire version shown. |
+| `when` | text |  | yes | pre: before a session. post: after a session. end: once, after the last session of the study. Values: `pre`, `post`, `end`. |
+| `answers` | list (JSON) |  | yes | One element per answered item; skipped items are left out. |
+| `durationMs` | number | ms | yes | Time from showing the questionnaire to sending it. |
+
+Each element of `answers`:
+
+| Field | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `itemId` | text |  | yes | Item answered. |
+| `value` | number |  | no | Scale answer; empty for other item types. |
+| `text` | text |  | no | Free-text answer; empty for other item types. |
+| `choices` | list of text (JSON) |  | no | Chosen option ids; empty for other item types. |
+
 ## Tables
 
 ### `participants.csv`
@@ -231,11 +306,16 @@ One row per participant.
 | --- | --- | --- | --- | --- |
 | `id` | id |  | yes | Pseudonymous participant id. |
 | `studyId` | id |  | yes | Study the participant joined. |
-| `code` | text |  | yes | Short pseudonymous code, numbered per study: P001, P002, … |
-| `conditionId` | id |  | yes | Condition the participant is assigned to. |
+| `code` | text |  | yes | Short pseudonymous code, numbered per study: P001, P002, … for participants, T001, … for test participants. |
+| `conditionId` | id |  | no | Condition the participant is assigned to; empty for a code made in advance and not used yet. |
+| `assignment.method` | text |  | no | random: each participant gets a condition at random. block: permuted blocks, so the conditions stay balanced. manual: researchers choose the condition when they make participant codes. Values: `random`, `block`, `manual`. |
+| `assignment.block` | integer |  | no | Block the participant was drawn from (block method); empty otherwise. |
+| `assignment.at` | datetime |  | no | When the participant was assigned. |
 | `isTest` | boolean |  | yes | True for researchers trying the study; leave out of analyses. |
-| `createdAt` | datetime |  | yes | When the participant joined. |
+| `createdAt` | datetime |  | yes | When the participant joined, or their code was made. |
+| `joinedAt` | datetime |  | no | When the participant gave consent and joined; empty for a code not used yet. |
 | `withdrawnAt` | datetime |  | no | When the participant withdrew; empty if not. |
+| `dataDeletedAt` | datetime |  | no | When the participant’s sessions and events were deleted; empty if they are kept. |
 | `synthetic` | boolean |  | yes | True for demo data made by the seed script. |
 
 ### `sessions.csv`
@@ -249,11 +329,12 @@ One row per session.
 | `participantId` | id |  | yes | Participant of the session. |
 | `conditionId` | id |  | yes | Condition the session ran under. |
 | `groupId` | id |  | no | Group id for group sessions; empty for solo sessions. |
-| `index` | integer |  | yes | Session number for this participant: 1 for the first. |
+| `index` | integer |  | yes | Scheduled session this is: 1 for the first session of the study’s schedule. |
+| `attempt` | integer |  | yes | Attempt at the scheduled session: 2 or more if an earlier attempt timed out. |
 | `status` | text |  | yes | active or ended. Values: `active`, `ended`. |
 | `startedAt` | datetime |  | yes | When the session started (server time). |
 | `endedAt` | datetime |  | no | When the session ended (server time); empty if not ended. |
-| `endReason` | text |  | no | finished: all tasks passed. left: ended before that. timeout: closed by the server after inactivity. Values: `finished`, `left`, `timeout`. |
+| `endReason` | text |  | no | finished: all tasks passed. left: ended before that. timeout: closed by the server after inactivity. withdrawn: the participant withdrew. Values: `finished`, `left`, `timeout`, `withdrawn`. |
 | `lastSeenAt` | datetime |  | yes | Last time the server received anything from the session. |
 | `tasks` | list (JSON) |  | yes | Tasks of the session and the exact version of each. |
 | `client.browser` | text |  | yes | Browser name and major version, such as Chrome 142. |
@@ -262,6 +343,7 @@ One row per session.
 | `client.viewportHeight` | integer | px | yes | Window height. |
 | `client.timezoneOffsetMin` | integer | min | yes | Minutes to add to local time to get UTC, as JavaScript reports it. |
 | `client.language` | text |  | yes | Browser language, such as fi-FI. |
+| `rejectedEvents` | integer |  | yes | Events of the session the server refused. |
 | `synthetic` | boolean |  | yes | True for demo data made by the seed script. |
 
 Each element of `tasks`:
@@ -270,6 +352,37 @@ Each element of `tasks`:
 | --- | --- | --- | --- | --- |
 | `id` | text |  | yes | Task id, such as py-loops. |
 | `version` | text |  | yes | Version of the task: a hash of its content, so any change gives a new version. |
+
+### `session_summary.csv`
+
+One row per session with counts from its events: the table for comparing conditions.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `sessionId` | id |  | yes | Session (see sessions.csv). |
+| `participantId` | id |  | yes | Participant (see participants.csv). |
+| `participantCode` | text |  | yes | Short pseudonymous code, numbered per study: P001, P002, … for participants, T001, … for test participants. |
+| `isTest` | boolean |  | yes | True for test participants, who are left out of analyses. |
+| `conditionId` | id |  | yes | Condition (see conditions.csv). |
+| `condition` | text |  | yes | Name of the condition. |
+| `session` | integer |  | yes | Scheduled session number. |
+| `attempt` | integer |  | yes | Attempt at that scheduled session. |
+| `status` | text |  | yes | active or ended. Values: `active`, `ended`. |
+| `endReason` | text |  | no | finished: all tasks passed. left: ended before that. timeout: closed by the server after inactivity. withdrawn: the participant withdrew. Values: `finished`, `left`, `timeout`, `withdrawn`. |
+| `startedAt` | datetime |  | yes | When the session started (server time). |
+| `endedAt` | datetime |  | no | When it ended (server time); empty if not ended. |
+| `durationMs` | number | ms | no | From start to end, server time; empty if not ended. |
+| `tasks` | integer |  | yes | Tasks in the session. |
+| `tasksSolved` | integer |  | yes | Tasks whose tests all passed at least once. |
+| `runs` | integer |  | yes | Code runs. |
+| `failedRuns` | integer |  | yes | Runs that ended in an error or a time limit, or whose tests did not all pass (as the support rules count them). |
+| `checkinsShown` | integer |  | yes | Check-ins shown. |
+| `checkinsAnswered` | integer |  | yes | Check-ins answered. |
+| `triggers` | integer |  | yes | Support triggers, in every condition (see events_support_trigger.csv). |
+| `hintsDelivered` | integer |  | yes | Triggers that gave a hint. |
+| `hintsShown` | integer |  | yes | Hints the participant saw. |
+| `hintsHelpful` | integer |  | yes | Hints rated helpful. |
+| `hintsNotHelpful` | integer |  | yes | Hints rated not helpful. |
 
 ### `conditions.csv`
 
@@ -280,7 +393,12 @@ One row per condition of the study.
 | `id` | id |  | yes | Condition id. |
 | `studyId` | id |  | yes | Study the condition belongs to. |
 | `name` | text |  | yes | Condition name. |
-| `support.type` | text |  | yes | none: triggers are only logged. scripted: researcher-written text. llm: generated text. Values: `none`, `scripted`, `llm`. |
+| `support.type` | text |  | yes | none: triggers are only logged. scripted: researcher-written hints. llm: generated hints (Phase 4). Values: `none`, `scripted`, `llm`. |
+| `support.rules` | list of value (JSON) |  | yes | When support is triggered. Triggers are logged in every condition. |
+| `support.cooldownSec` | integer |  | yes | Minimum seconds between two hints for the same participant. |
+| `support.graceSec` | integer |  | yes | No hint in the first seconds after a task is opened. |
+| `support.maxPerTask` | integer |  | yes | Most hints a participant gets per task. |
+| `support.templates` | list of text (JSON) |  | yes | General hint texts, given in order once a task has no scripted hints left. |
 | `groupSize` | integer |  | yes | 1 for solo work, 2 or more for groups. |
 | `createdAt` | datetime |  | yes | When the condition was created. |
 | `synthetic` | boolean |  | yes | True for demo data made by the seed script. |
@@ -301,16 +419,107 @@ One row per consent given, with the exact text version.
 | `givenAt` | datetime |  | yes | When consent was given. |
 | `withdrawnAt` | datetime |  | no | When consent was withdrawn; empty if not. |
 
-### `tasks.csv`
+### `task_versions.csv`
 
-One row per task version used in the study.
+One row per task version the study used: those its sessions got and those its schedule fixed.
 
 | Column | Type | Unit | Required | Description |
 | --- | --- | --- | --- | --- |
 | `id` | text |  | yes | Task id, such as py-loops. |
 | `version` | text |  | yes | Version of the task: a hash of its content, so any change gives a new version. |
+| `revision` | integer |  | yes | Revision of the task, counting from 1: the same version as a number people can read. |
 | `title` | text |  | yes | Task title. |
 | `language` | text |  | yes | Programming language of the task. Values: `python`. |
 | `difficulty` | text |  | yes | Rough difficulty. Values: `easy`, `medium`, `hard`. |
 | `tags` | list of text (JSON) |  | yes | Topics, such as loops or strings. |
+| `hints` | integer |  | yes | Number of scripted hints in this version. |
+| `createdAt` | datetime |  | yes | When this version was saved. |
+
+### `schedule.csv`
+
+One row per task of each scheduled session, with the task version it uses.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `session` | integer |  | yes | Scheduled session number. |
+| `title` | text |  | yes | Title of the scheduled session. |
+| `taskSetId` | id |  | no | Task set the session takes its tasks from. |
+| `opensAt` | datetime |  | no | Earliest time it opens; empty if no date is set. |
+| `minGapHours` | number | h | no | Least time after the previous session; empty if none. |
+| `position` | integer |  | no | Position of the task in the session; empty if the study has not opened yet. |
+| `taskId` | text |  | no | Task id, such as py-loops. |
+| `taskVersion` | text |  | no | Version of the task: a hash of its content, so any change gives a new version. |
+
+### `questionnaire_items.csv`
+
+The questionnaire codebook: one row per item of every version.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `questionnaireId` | id |  | yes | Questionnaire. |
+| `title` | text |  | yes | Title of the questionnaire. |
+| `when` | text |  | yes | pre: before a session. post: after a session. end: once, after the last session of the study. Values: `pre`, `post`, `end`. |
+| `sessions` | list of integer (JSON) |  | no | Scheduled sessions it is asked in; empty for every session. |
+| `version` | integer |  | yes | Questionnaire version, counting from 1. |
+| `publishedAt` | datetime |  | yes | When this version was saved. |
+| `position` | integer |  | yes | Position of the item in the questionnaire. |
+| `itemId` | text |  | yes | Item id, as in questionnaire_answers.csv. |
+| `type` | text |  | yes | likert: a scale. choice: single or multiple choice. text: free text. Values: `likert`, `choice`, `text`. |
+| `text` | text |  | yes | Question or statement as shown. |
+| `required` | boolean |  | yes | Whether an answer was required. |
+| `min` | number |  | no | Scale items: lowest point. |
+| `max` | number |  | no | Scale items: highest point. |
+| `step` | number |  | no | Scale items: step between points. |
+| `minLabel` | text |  | no | Scale items: label at the low end. |
+| `maxLabel` | text |  | no | Scale items: label at the high end. |
+| `subscale` | text |  | no | Scale items: subscale it is scored in. |
+| `reverse` | boolean |  | no | Scale items: reverse-scored as min + max − answer. |
+| `multiple` | boolean |  | no | Choice items: more than one option allowed. |
+| `options` | list (JSON) |  | no | Choice items: the options, as id and label. |
+| `maxLength` | integer |  | no | Free-text items: longest answer. |
+
+Each element of `options`:
+
+| Field | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `id` | text |  | yes | Option id, as in the choices column of the answers. |
+| `label` | text |  | yes | Option as shown. |
+
+### `questionnaire_answers.csv`
+
+One row per answer (long format); skipped items have no row.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `responseId` | id |  | yes | The questionnaire.response event. |
+| `questionnaireId` | id |  | yes | Questionnaire (see questionnaire_items.csv). |
+| `version` | integer |  | yes | Version answered (see questionnaire_items.csv). |
+| `when` | text |  | yes | pre: before a session. post: after a session. end: once, after the last session of the study. Values: `pre`, `post`, `end`. |
+| `participantId` | id |  | yes | Participant (see participants.csv). |
+| `sessionId` | id |  | yes | Session it was asked around. |
+| `session` | integer |  | yes | Scheduled session number. |
+| `answeredAt` | datetime |  | yes | When the server stored the answers. |
+| `itemId` | text |  | yes | Item answered (see questionnaire_items.csv). |
+| `value` | number |  | no | Scale answer, as given (not reverse-scored). |
+| `text` | text |  | no | Free-text answer. |
+| `choices` | list of text (JSON) |  | no | Chosen option ids. |
+
+### `questionnaire_scores.csv`
+
+One row per questionnaire response and subscale: the subscale mean.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `responseId` | id |  | yes | The questionnaire.response event. |
+| `questionnaireId` | id |  | yes | Questionnaire (see questionnaire_items.csv). |
+| `version` | integer |  | yes | Version answered (see questionnaire_items.csv). |
+| `when` | text |  | yes | pre: before a session. post: after a session. end: once, after the last session of the study. Values: `pre`, `post`, `end`. |
+| `participantId` | id |  | yes | Participant (see participants.csv). |
+| `sessionId` | id |  | yes | Session it was asked around. |
+| `session` | integer |  | yes | Scheduled session number. |
+| `answeredAt` | datetime |  | yes | When the server stored the answers. |
+| `subscale` | text |  | yes | Subscale, as set on its items. |
+| `mean` | number |  | no | Mean of the answered items, reverse-scored where marked. Raw NASA-TLX is the mean of its six scales. Empty if none was answered. |
+| `answered` | integer |  | yes | Items of the subscale answered. |
+| `items` | integer |  | yes | Items in the subscale. |
 

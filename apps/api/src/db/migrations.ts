@@ -1,0 +1,68 @@
+/**
+ * Data migrations: changes to stored documents when the data model changes. Each runs once, in
+ * order, and is recorded in `migrations`. Each is also safe to run again, in case the API stopped
+ * half-way through one.
+ */
+import type { TaskSource } from '@tunnelma/tasks';
+
+import { importBundledTasks } from '../services/tasks';
+import type { Collections } from './index';
+import { ensureIndexes } from './index';
+import { migrateToSchedules } from './schedules-migration';
+
+export interface MigrationContext {
+  c: Collections;
+  bundledTasks: readonly TaskSource[];
+  now: Date;
+}
+
+export interface Migration {
+  id: string;
+  run(ctx: MigrationContext): Promise<void>;
+}
+
+export const MIGRATIONS: Migration[] = [
+  {
+    id: '2026-12-001-bundled-tasks',
+    async run({ c, bundledTasks, now }: MigrationContext): Promise<void> {
+      await importBundledTasks(c, bundledTasks, now);
+    },
+  },
+  {
+    id: '2026-12-002-schedules-and-codes',
+    async run({ c, now }: MigrationContext): Promise<void> {
+      await migrateToSchedules(c, now);
+    },
+  },
+];
+
+/** Runs the migrations that have not run yet; returns their ids. */
+export async function migrate(
+  ctx: MigrationContext,
+  migrations: readonly Migration[] = MIGRATIONS,
+): Promise<string[]> {
+  const done = new Set((await ctx.c.migrations.find().toArray()).map((m) => m._id));
+  const ran: string[] = [];
+  for (const migration of migrations) {
+    if (done.has(migration.id)) continue;
+    await migration.run(ctx);
+    await ctx.c.migrations.updateOne(
+      { _id: migration.id },
+      { $setOnInsert: { appliedAt: new Date() } },
+      { upsert: true },
+    );
+    ran.push(migration.id);
+  }
+  return ran;
+}
+
+/** Brings a database up to date: migrations first, then the indexes that rely on them. */
+export async function prepareDatabase(
+  c: Collections,
+  bundledTasks: readonly TaskSource[],
+  now = new Date(),
+): Promise<string[]> {
+  const ran = await migrate({ c, bundledTasks, now });
+  await ensureIndexes(c);
+  return ran;
+}

@@ -93,7 +93,12 @@ describe('export columns', () => {
   });
 
   it.each(EVENT_TYPES)('a %s row has one cell per column', (type) => {
-    const event = { ...sampleEvent(type), serverTs: '2026-12-11T10:00:01.000Z', synthetic: false };
+    const event = {
+      ...sampleEvent(type),
+      serverTs: '2026-12-11T10:00:01.000Z',
+      source: 'client' as const,
+      synthetic: false,
+    };
     const row = eventRow(event);
     expect(row).toHaveLength(eventColumns(type).length);
     expect(row[0]).toBe(event.eventId);

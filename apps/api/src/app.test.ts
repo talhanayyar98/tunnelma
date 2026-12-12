@@ -33,6 +33,22 @@ describe('GET /api/health', () => {
 });
 
 describe('errors', () => {
+  it('answers 503 until the database is ready, except health and time', async () => {
+    let ready = false;
+    const starting = await startTestApp({ ready: () => ready });
+    try {
+      const res = await starting.request('GET', '/api/studies');
+      expect(res.status).toBe(503);
+      expect(res.body).toMatchObject({ error: { code: 'starting' } });
+      expect((await starting.request('GET', '/api/health')).status).toBe(200);
+      expect((await starting.request('GET', '/api/time')).status).toBe(200);
+      ready = true;
+      expect((await starting.request('GET', '/api/studies')).status).toBe(401);
+    } finally {
+      await starting.close();
+    }
+  });
+
   it('answers unknown routes with a not_found ApiError', async () => {
     const res = await app.request('GET', '/api/nope');
     expect(res.status).toBe(404);

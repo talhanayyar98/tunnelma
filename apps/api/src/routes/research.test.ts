@@ -7,6 +7,7 @@ import {
   eventFileName,
   EXPORT_TABLES,
   renderDataDictionary,
+  SCHEMA_VERSION,
   SessionListResponse,
   StartSessionResponse,
   StudyResponse,
@@ -28,13 +29,14 @@ let sent: object[];
 beforeAll(async () => {
   app = await startTestApp();
   ({ cookie } = await app.login('researcher'));
+  const taskSetId = await app.taskSet(cookie, ['py-loops']);
   const created = await app.request('POST', '/api/studies', {
     cookie,
     body: {
       title: 'Intro Python, autumn 2026',
       mode: 'course',
       consentText: DEFAULT_CONSENT_TEXT,
-      taskIds: ['py-loops'],
+      schedule: [{ title: 'Session 1', taskSetId, opensAt: null, minGapHours: null }],
     },
   });
   const study = StudyResponse.parse(created.body).study;
@@ -130,8 +132,11 @@ describe('GET /api/studies/:id/export', () => {
       return strFromU8(file);
     };
 
+    const taskFiles = Object.keys(files).filter((name) => name.startsWith('tasks/'));
+    expect(taskFiles.length).toBeGreaterThan(0);
     expect(Object.keys(files).sort()).toEqual(
       [
+        ...taskFiles,
         'README.txt',
         'DATA_DICTIONARY.md',
         'study.json',
@@ -165,8 +170,18 @@ describe('GET /api/studies/:id/export', () => {
       '"[{""offset"":0,""deleted"":0,""inserted"":""print(\\""a, b\\"")\\n""}]"',
     );
     expect(text('participants.csv')).toContain(',P001,');
-    expect(text('tasks.csv')).toContain('py-loops');
-    expect(text('README.txt')).toContain('Event schema version: 1.0.0');
+    const [header = '', summary = ''] = text('session_summary.csv').trim().split('\n');
+    const cells = summary.split(',');
+    const cell = (name: string) => cells[header.split(',').indexOf(name)];
+    expect(cell('sessionId')).toBe(sessionId);
+    // One run, which ended in an error; a later test result passed every test.
+    expect([cell('runs'), cell('failedRuns'), cell('tasksSolved')]).toEqual(['1', '1', '1']);
+    expect([cell('checkinsShown'), cell('checkinsAnswered')]).toEqual(['1', '1']);
+    expect(text('task_versions.csv')).toContain('py-loops');
+    const loops = taskFiles.find((name) => name.startsWith('tasks/py-loops@'));
+    expect(text(loops ?? '')).toContain('format: tunnelma-task/1');
+    expect(text(loops ?? '')).toContain("solution: ''");
+    expect(text('README.txt')).toContain(`Event schema version: ${SCHEMA_VERSION}`);
   });
 
   it('is not available to viewers', async () => {

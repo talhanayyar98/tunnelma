@@ -554,6 +554,113 @@ body:has(.theme-focus)::before {
   font-size: 0.85rem;
 }
 
+/* The tests students can read, under the description */
+/* A hint, under the task title: amber, so it reads as help rather than as the task. */
+.hints {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 44rem;
+  margin: 0.25rem 0 1.25rem;
+}
+
+.hint-card {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid rgb(245 158 11 / 35%);
+  border-radius: 12px;
+  background: var(--accent-soft);
+  animation: hint-in 240ms ease-out;
+}
+
+.hint-card header {
+  display: flex;
+  gap: 0.45rem;
+  align-items: center;
+  color: var(--accent-ink);
+}
+
+.hint-card header button {
+  margin-left: auto;
+}
+
+.hint-text > :first-child {
+  margin-top: 0;
+}
+
+.hint-text > :last-child {
+  margin-bottom: 0;
+}
+
+.hint-why {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.hint-rating {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  color: var(--subtle);
+  font-size: 0.85rem;
+}
+
+.hint-rating button[aria-pressed='true'] {
+  border-color: var(--accent-ink);
+  color: var(--accent-ink);
+}
+
+@keyframes hint-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hint-card {
+    animation: none;
+  }
+}
+
+.example-tests {
+  max-width: 44rem;
+  margin-top: 1.6rem;
+  padding-top: 1.3rem;
+  border-top: 1px solid var(--border);
+}
+
+.example-tests h2 {
+  margin: 0 0 0.2rem;
+  color: #f1f5f9;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.example-tests p {
+  margin: 0 0 0.75rem;
+  color: var(--subtle);
+  font-size: 0.875rem;
+}
+
+.example-tests pre {
+  margin: 0;
+  padding: 0.9rem 1.1rem;
+  overflow-x: auto;
+  border: 1px solid var(--ide-line);
+  border-radius: 12px;
+  background: var(--ide-bg);
+  box-shadow: inset 3px 0 0 #10b981;
+  color: #d4d4d4;
+  font-size: 0.85rem;
+  line-height: 1.55;
+}
+
 .brief .markdown table {
   width: 100%;
   margin: 0 0 1.1em;
@@ -1564,4 +1671,35 @@ body:has(.theme-focus)::before {
     bottom: 0.75rem;
     width: calc(100vw - 1.5rem);
   }
+}
+
+/* Researchers' preview of a task: the task view over the whole window */
+.task-preview {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.task-preview::backdrop {
+  background: #070a13;
+}
+
+.task-preview .workspace {
+  height: 100%;
+}
+
+.preview-note {
+  display: inline-flex;
+  flex: 1;
+  gap: 0.45rem;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  color: var(--subtle);
+  font-size: 0.85rem;
+  font-weight: 550;
 }

@@ -2,8 +2,8 @@
  * Everything the task view does, without React: which task is open, edits, runs, check-ins and
  * the events they produce. The page renders its state and passes on what the student does.
  */
-import type { CheckinConfig, EventType, PayloadOf, Task } from '@tunnelma/shared';
-import { IDLE_THRESHOLD_MS, newId } from '@tunnelma/shared';
+import type { CheckinConfig, EventType, HintShownPayload, PayloadOf, Task } from '@tunnelma/shared';
+import { IDLE_THRESHOLD_MS, newId, testsOf } from '@tunnelma/shared';
 
 import { CheckinScheduler } from '../checkins/scheduler';
 import type { CheckinCue } from '../checkins/scheduler';
@@ -12,7 +12,7 @@ import { EditBuffer, IdleTracker, toCodeChanges } from '../editor/changes';
 import { round3 } from '../logger/clock';
 import { isSolved, runPayloads } from '../runner/run-events';
 import type { CodeRunner, RunResult } from '../runner/types';
-import type { Work, WorkStore } from './work';
+import type { OpenHint, Work, WorkStore } from './work';
 
 /** The part of the logger the controller uses. */
 export interface EventLog {
@@ -38,6 +38,8 @@ export interface StudyState {
   /** Why the runner could not start. */
   runnerError: string | null;
   checkin: OpenCheckin | null;
+  /** Hints on screen for the task, oldest first. */
+  hints: readonly OpenHint[];
   finished: boolean;
 }
 
@@ -70,6 +72,8 @@ export class StudyController {
   readonly #snapshotVersion = new Map<string, number>();
   readonly #drafts = new Map<string, string>();
   readonly #listeners = new Set<() => void>();
+  /** Hints shown in this page, so one that arrives twice appears once. */
+  readonly #seenHints = new Set<string>();
   #idle: IdleTracker;
   #state: StudyState;
   #read: (taskId: string) => string | null = () => null;
@@ -89,6 +93,8 @@ export class StudyController {
       solved[task.id] = draft?.solved ?? false;
     }
     const position = Math.min(saved?.position ?? 0, Math.max(0, options.tasks.length - 1));
+    const hints = (saved?.hints ?? []).filter((h) => h.taskId === options.tasks[position]?.id);
+    for (const hint of saved?.hints ?? []) this.#seenHints.add(hint.hintId);
     this.#state = {
       position,
       solved,
@@ -97,6 +103,7 @@ export class StudyController {
       runner: 'loading',
       runnerError: null,
       checkin: null,
+      hints,
       finished: false,
     };
     this.#idle = new IdleTracker(options.logger.now());
@@ -209,6 +216,7 @@ export class StudyController {
       return;
     }
     this.#leaveTask();
+    this.#closeHints('task_changed');
     this.#set({ position });
     this.#saveWork();
     this.#opened();
@@ -228,7 +236,7 @@ export class StudyController {
     const runId = newId();
     let result: RunResult;
     try {
-      result = await this.#o.runner.run(code, task.tests);
+      result = await this.#o.runner.run(code, testsOf(task));
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       result = {
@@ -267,12 +275,43 @@ export class StudyController {
     if (this.#state.checkin) this.#closeCheckin('dismissed');
   }
 
+  /** Hints from the support poll. Those for the task on screen and not seen yet appear. */
+  hintsArrived(hints: readonly HintShownPayload[]): void {
+    const task = this.task;
+    if (!task || this.#state.finished) return;
+    const fresh = hints.filter((h) => h.taskId === task.id && !this.#seenHints.has(h.hintId));
+    if (fresh.length === 0) return;
+    for (const hint of fresh) {
+      this.#seenHints.add(hint.hintId);
+      this.#log('hint.shown', hint);
+    }
+    this.#set({ hints: [...this.#state.hints, ...fresh.map((h) => ({ ...h, rating: null }))] });
+    this.#saveWork();
+  }
+
+  rateHint(hintId: string, rating: 'helpful' | 'not_helpful'): void {
+    if (!this.#state.hints.some((h) => h.hintId === hintId)) return;
+    this.#log('hint.rated', { hintId, rating });
+    this.#set({
+      hints: this.#state.hints.map((h) => (h.hintId === hintId ? { ...h, rating } : h)),
+    });
+    this.#saveWork();
+  }
+
+  dismissHint(hintId: string): void {
+    if (!this.#state.hints.some((h) => h.hintId === hintId)) return;
+    this.#log('hint.closed', { hintId, reason: 'dismissed' });
+    this.#set({ hints: this.#state.hints.filter((h) => h.hintId !== hintId) });
+    this.#saveWork();
+  }
+
   /**
    * Ends the work: logs session.end and stops. Returns the reason: finished if every task was
    * solved, otherwise left. Sending the events and telling the server is up to the page.
    */
   finish(): 'finished' | 'left' {
     this.#leaveTask();
+    this.#closeHints('session_end');
     if (this.#state.checkin) this.#closeCheckin('dismissed');
     const reason = this.#o.tasks.every((t) => this.#state.solved[t.id]) ? 'finished' : 'left';
     this.#log('session.end', { reason });
@@ -365,6 +404,12 @@ export class StudyController {
     this.#set({ checkin: null });
   }
 
+  #closeHints(reason: 'task_changed' | 'session_end'): void {
+    if (this.#state.hints.length === 0) return;
+    for (const hint of this.#state.hints) this.#log('hint.closed', { hintId: hint.hintId, reason });
+    this.#set({ hints: [] });
+  }
+
   #saveWork(): void {
     const tasks: Work['tasks'] = {};
     for (const task of this.#o.tasks) {
@@ -374,7 +419,11 @@ export class StudyController {
         solved: this.#state.solved[task.id] ?? false,
       };
     }
-    this.#o.store.save(this.#o.sessionId, { position: this.#state.position, tasks });
+    this.#o.store.save(this.#o.sessionId, {
+      position: this.#state.position,
+      tasks,
+      hints: [...this.#state.hints],
+    });
   }
 
   #log<T extends EventType>(type: T, payload: PayloadOf<T>): void {

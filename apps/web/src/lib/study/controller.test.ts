@@ -1,5 +1,5 @@
-import type { EventType, PayloadOf, Task } from '@tunnelma/shared';
-import { DEFAULT_CHECKIN_CONFIG } from '@tunnelma/shared';
+import type { EventType, HintShownPayload, PayloadOf, Task } from '@tunnelma/shared';
+import { DEFAULT_CHECKIN_CONFIG, newId } from '@tunnelma/shared';
 import { describe, expect, it } from 'vitest';
 
 import type { CodeRunner, RunResult } from '../runner/types';
@@ -16,7 +16,9 @@ const TASKS: Task[] = ['py-a', 'py-b'].map((id) => ({
   tags: [],
   prompt: 'Do it.',
   starterCode: `# ${id}\n`,
+  exampleTests: '',
   tests: 'def test_x():\n    pass\n',
+  revision: 1,
 }));
 
 const PASS: RunResult = {
@@ -273,5 +275,62 @@ describe('StudyController', () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(controller.getState().runner).toBe('failed');
+  });
+});
+
+describe('hints', () => {
+  const hint = (taskId = 'py-a'): PayloadOf<'hint.shown'> => ({
+    hintId: newId(),
+    triggerId: newId(),
+    taskId,
+    kind: 'task',
+    hintIndex: 1,
+    text: 'Which two values give the minutes in a day?',
+    why: '3 failed runs in 2 min',
+  });
+  const shown = (events: { type: EventType }[]) =>
+    events.filter((e) => e.type === 'hint.shown').length;
+
+  it('shows a hint for the task on screen once, and logs its rating and dismissal', () => {
+    const { controller, events, last } = setup();
+    controller.start();
+    const a = hint();
+    controller.hintsArrived([a, hint('py-b')]);
+    controller.hintsArrived([a]);
+    expect(controller.getState().hints.map((h) => h.hintId)).toEqual([a.hintId]);
+    expect(shown(events)).toBe(1);
+    expect(last('hint.shown')).toEqual(a);
+
+    controller.rateHint(a.hintId, 'helpful');
+    expect(last('hint.rated')).toEqual({ hintId: a.hintId, rating: 'helpful' });
+    expect(controller.getState().hints[0]?.rating).toBe('helpful');
+    controller.dismissHint(a.hintId);
+    expect(last('hint.closed')).toEqual({ hintId: a.hintId, reason: 'dismissed' });
+    expect(controller.getState().hints).toEqual([]);
+  });
+
+  it('closes hints when the task changes and when the session ends', () => {
+    const { controller, last } = setup();
+    controller.start();
+    const a = hint();
+    controller.hintsArrived([a]);
+    controller.open(1);
+    expect(last('hint.closed')).toEqual({ hintId: a.hintId, reason: 'task_changed' });
+    const b = hint('py-b');
+    controller.hintsArrived([b]);
+    controller.finish();
+    expect(last('hint.closed')).toEqual({ hintId: b.hintId, reason: 'session_end' });
+  });
+
+  it('keeps a hint on screen across a reload', () => {
+    const first = setup();
+    first.controller.start();
+    const a: HintShownPayload = hint();
+    first.controller.hintsArrived([a]);
+    const again = setup({ store: first.store });
+    again.controller.start();
+    expect(again.controller.getState().hints.map((h) => h.hintId)).toEqual([a.hintId]);
+    again.controller.hintsArrived([a]);
+    expect(shown(again.events)).toBe(0);
   });
 });

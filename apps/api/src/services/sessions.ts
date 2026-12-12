@@ -1,15 +1,19 @@
 import type { SessionClient, StartSessionResponse } from '@tunnelma/shared';
 import { newId } from '@tunnelma/shared';
-import { toPublicTask } from '@tunnelma/tasks';
 
 import type { AppContext } from '../context';
 import type { Collections, ParticipantDoc, SessionDoc } from '../db';
 import { toSession } from '../db/mappers';
 import { HttpError } from '../http';
+import { dueForms, pendingAfter } from './questionnaires';
+import { progressOf } from './schedule';
+import { toPublicTask, versionKey, versionsByKey } from './tasks';
 
 /**
- * Starts a session, or continues the participant's active one (after a reload, for example).
- * An active session that has been silent longer than the timeout is ended first.
+ * Starts the participant's next scheduled session, or continues their active one (after a
+ * reload, for example). An active session silent longer than the timeout is ended first; starting
+ * that scheduled session again makes a new attempt. Questionnaires still to answer after the last
+ * session come first.
  */
 export async function startSession(
   ctx: AppContext,
@@ -21,6 +25,10 @@ export async function startSession(
   if (study?.status !== 'active') {
     throw new HttpError(409, 'study_closed', 'This study is not open at the moment.');
   }
+  const conditionId = participant.conditionId;
+  if (!participant.joinedAt || !conditionId) {
+    throw new HttpError(409, 'not_joined', 'Please join the study first.');
+  }
   const now = ctx.now();
   await endInactiveSessions(ctx.c, now, timeoutMinutes, { participantId: participant._id });
 
@@ -31,40 +39,75 @@ export async function startSession(
   );
   const resumed = session !== null;
   if (!session) {
-    const previous = await ctx.c.sessions.countDocuments({ participantId: participant._id });
+    const sessions = await ctx.c.sessions.find({ participantId: participant._id }).toArray();
+    const { next } = progressOf(study, sessions, { isTest: participant.isTest, now });
+    if (await pendingAfter(ctx, study, sessions)) {
+      throw new HttpError(
+        409,
+        'questionnaire_pending',
+        'Please answer the questionnaire about your last session first.',
+      );
+    }
+    if (!next) {
+      throw new HttpError(409, 'all_sessions_done', 'You have done every session of this study.');
+    }
+    if (!next.open) {
+      throw new HttpError(
+        409,
+        'session_not_open',
+        `Session ${String(next.index)} is not open yet.`,
+        { opensAt: next.opensAt?.toISOString() ?? null },
+      );
+    }
+    const scheduled = study.schedule[next.index - 1];
+    if (!scheduled || scheduled.tasks.length === 0) {
+      throw new HttpError(
+        409,
+        'no_tasks',
+        'This session has no tasks yet. Please ask the research team.',
+      );
+    }
     session = {
       _id: newId(),
       studyId: study._id,
       participantId: participant._id,
-      conditionId: participant.conditionId,
+      conditionId,
       groupId: null,
-      index: previous + 1,
+      index: next.index,
+      attempt: next.attempt,
       status: 'active',
       startedAt: now,
       endedAt: null,
       endReason: null,
       lastSeenAt: now,
-      tasks: study.taskIds.flatMap((id) => {
-        const task = ctx.tasks.get(id);
-        return task ? [{ id, version: task.version }] : [];
-      }),
+      tasks: scheduled.tasks,
       client,
+      rejectedEvents: 0,
       synthetic: false,
     } satisfies SessionDoc;
     await ctx.c.sessions.insertOne(session);
   }
 
-  const tasks = session.tasks.flatMap(({ id }) => {
-    const task = ctx.tasks.get(id);
+  const [versions, questionnaires] = await Promise.all([
+    versionsByKey(ctx.c, session.tasks),
+    dueForms(ctx, study, session, 'pre'),
+  ]);
+  const tasks = session.tasks.flatMap(({ id, version }) => {
+    const task = versions.get(versionKey(id, version));
     return task ? [toPublicTask(task)] : [];
   });
   return {
     session: toSession(session),
     resumed,
     study: { id: study._id, title: study.title, mode: study.mode },
+    scheduled: {
+      title: study.schedule[session.index - 1]?.title ?? `Session ${String(session.index)}`,
+      count: study.schedule.length,
+    },
     participantCode: participant.code,
     tasks,
     checkins: study.checkins,
+    questionnaires,
   };
 }
 

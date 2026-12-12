@@ -1,6 +1,6 @@
 import type { Writable } from 'node:stream';
 
-import type { TaskSummary } from '@tunnelma/shared';
+import type { TaskVersionRow } from '@tunnelma/shared';
 import {
   columnsOf,
   EVENT_TYPES,
@@ -12,11 +12,20 @@ import {
   rowOf,
   SCHEMA_VERSION,
 } from '@tunnelma/shared';
+import { taskToYaml } from '@tunnelma/tasks';
 
 import type { AppContext } from '../context';
-import type { ResearcherDoc, StudyDoc } from '../db';
+import type { ResearcherDoc, StudyDoc, TaskVersionDoc } from '../db';
 import { toCondition, toConsent, toEvent, toParticipant, toSession, toStudy } from '../db/mappers';
+import { versionsByKey } from '../services/tasks';
 import { csvLine } from './csv';
+import type { ExportScope } from './rows';
+import {
+  questionnaireItemRows,
+  questionnaireResponseRows,
+  scheduleRows,
+  sessionSummaryRows,
+} from './rows';
 import { ZipStream } from './zip';
 
 /** File name for a study export, such as `tunnelma-intro-python-2026-12-11.zip`. */
@@ -32,7 +41,8 @@ export function exportFileName(study: StudyDoc, now: Date): string {
 
 /**
  * Streams a study's full export as a zip into `out`. Events are read with cursors, so a large
- * study is never held in memory. Contents and columns follow the data dictionary.
+ * study is never held in memory. Contents and columns follow the data dictionary. Participants
+ * who withdrew keep their row and consent record; their sessions and events are left out.
  */
 export async function writeStudyExport(
   ctx: AppContext,
@@ -42,11 +52,19 @@ export async function writeStudyExport(
 ): Promise<void> {
   const now = ctx.now();
   const studyId = study._id;
-  const [conditions, participants, consents, sessions] = await Promise.all([
+  const [conditions, participants, consents, questionnaires] = await Promise.all([
     ctx.c.conditions.find({ studyId }).sort({ createdAt: 1 }).toArray(),
     ctx.c.participants.find({ studyId }).sort({ createdAt: 1 }).toArray(),
     ctx.c.consents.find({ studyId }).sort({ givenAt: 1 }).toArray(),
-    ctx.c.sessions.find({ studyId }).sort({ startedAt: 1 }).toArray(),
+    ctx.c.questionnaires.find({ studyId }).sort({ order: 1 }).toArray(),
+  ]);
+  const withdrawn = participants.filter((p) => p.withdrawnAt !== null).map((p) => p._id);
+  const scope: ExportScope = { studyId, participantId: { $nin: withdrawn } };
+  const sessions = await ctx.c.sessions.find(scope).sort({ startedAt: 1 }).toArray();
+  const [taskVersions, summary, responses] = await Promise.all([
+    taskVersionsOf(ctx, study, sessions),
+    sessionSummaryRows(ctx, scope, sessions, participants, conditions),
+    questionnaireResponseRows(ctx, scope, sessions, questionnaires),
   ]);
   const zip = new ZipStream(out);
 
@@ -58,7 +76,7 @@ export async function writeStudyExport(
     `Exported at: ${now.toISOString()}`,
     `Exported by: ${researcher.name}`,
     `Event schema version: ${SCHEMA_VERSION}`,
-    `Participants: ${String(participants.length)}, sessions: ${String(sessions.length)}`,
+    `Participants: ${String(participants.length)} (${String(withdrawn.length)} withdrew; their sessions and events are not included), sessions: ${String(sessions.length)}`,
     '',
     'DATA_DICTIONARY.md describes every file and column.',
     'Participants appear only under pseudonymous ids and codes.',
@@ -71,9 +89,14 @@ export async function writeStudyExport(
   const tables: Record<string, unknown[]> = {
     'participants.csv': participants.map(toParticipant),
     'sessions.csv': sessions.map(toSession),
+    'session_summary.csv': summary,
     'conditions.csv': conditions.map(toCondition),
     'consents.csv': consents.map(toConsent),
-    'tasks.csv': taskRows(ctx, study, sessions),
+    'task_versions.csv': taskVersions.map(taskVersionRow),
+    'schedule.csv': scheduleRows(study),
+    'questionnaire_items.csv': questionnaireItemRows(questionnaires),
+    'questionnaire_answers.csv': responses.answers,
+    'questionnaire_scores.csv': responses.scores,
   };
   for (const table of EXPORT_TABLES) {
     const columns = columnsOf(table.schema);
@@ -84,47 +107,63 @@ export async function writeStudyExport(
     ]);
   }
 
-  await zip.addFile('events.jsonl', jsonLines(ctx, studyId));
+  for (const doc of taskVersions) {
+    await zip.addFile(`tasks/${doc.taskId}@${doc.version}.yaml`, [taskYaml(doc)]);
+  }
+
+  await zip.addFile('events.jsonl', jsonLines(ctx, scope));
   for (const type of EVENT_TYPES) {
     const header = csvLine(eventColumns(type).map((c) => c.name));
-    await zip.addFile(eventFileName(type), csvRows(ctx, studyId, type, header));
+    await zip.addFile(eventFileName(type), csvRows(ctx, scope, type, header));
   }
   await zip.finish();
 }
 
-/** Every task version a session used, plus the study's current tasks. */
-function taskRows(
+/** Every task version a session used, plus the versions the study's schedule fixed. */
+async function taskVersionsOf(
   ctx: AppContext,
   study: StudyDoc,
   sessions: { tasks: { id: string; version: string }[] }[],
-): TaskSummary[] {
-  const seen = new Map<string, TaskSummary>();
-  const add = (id: string, version: string) => {
-    const task = ctx.tasks.get(id);
-    if (!task || seen.has(`${id}@${version}`)) return;
-    const { title, language, difficulty, tags } = task;
-    seen.set(`${id}@${version}`, { id, version, title, language, difficulty, tags });
-  };
-  for (const session of sessions) for (const t of session.tasks) add(t.id, t.version);
-  for (const id of study.taskIds) {
-    const task = ctx.tasks.get(id);
-    if (task) add(id, task.version);
-  }
-  return [...seen.values()];
+): Promise<TaskVersionDoc[]> {
+  const refs = [...sessions.flatMap((s) => s.tasks), ...study.schedule.flatMap((s) => s.tasks)];
+  const docs = await versionsByKey(ctx.c, refs);
+  return [...docs.values()].sort(
+    (a, b) => a.taskId.localeCompare(b.taskId) || a.revision - b.revision,
+  );
 }
 
-async function* jsonLines(ctx: AppContext, studyId: string): AsyncIterable<string> {
-  const cursor = ctx.c.events.find({ studyId }).sort({ sessionId: 1, clientMono: 1 });
+function taskVersionRow(doc: TaskVersionDoc): TaskVersionRow {
+  return {
+    id: doc.taskId,
+    version: doc.version,
+    revision: doc.revision,
+    title: doc.title,
+    language: doc.language,
+    difficulty: doc.difficulty,
+    tags: doc.tags,
+    hints: doc.hints.length,
+    createdAt: doc.createdAt.toISOString(),
+  };
+}
+
+/** The exact task a session saw, as a task file, without the reference solution. */
+function taskYaml(doc: TaskVersionDoc): string {
+  const { _id, taskId, version: _v, revision: _r, createdBy: _b, createdAt: _a, ...content } = doc;
+  return taskToYaml({ id: taskId, ...content, solution: '' });
+}
+
+async function* jsonLines(ctx: AppContext, scope: ExportScope): AsyncIterable<string> {
+  const cursor = ctx.c.events.find(scope).sort({ sessionId: 1, clientMono: 1 });
   for await (const doc of cursor) yield `${JSON.stringify(toEvent(doc))}\n`;
 }
 
 async function* csvRows(
   ctx: AppContext,
-  studyId: string,
+  scope: ExportScope,
   type: (typeof EVENT_TYPES)[number],
   header: string,
 ): AsyncIterable<string> {
   yield header;
-  const cursor = ctx.c.events.find({ studyId, type }).sort({ sessionId: 1, clientMono: 1 });
+  const cursor = ctx.c.events.find({ ...scope, type }).sort({ sessionId: 1, clientMono: 1 });
   for await (const doc of cursor) yield csvLine(eventRow(toEvent(doc)));
 }

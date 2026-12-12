@@ -1,0 +1,40 @@
+format: tunnelma-task/1
+id: py-variables
+title: Minutes in a day
+language: python
+difficulty: easy
+tags: [variables, arithmetic]
+prompt: |
+  # Minutes in a day
+
+  The code already has two variables: `hours_per_day` and `minutes_per_hour`.
+
+  Create a new variable called `minutes_per_day` that holds the number of minutes in one day. Calculate it from the two variables instead of typing the number yourself.
+
+  Then print it, so you can see the result when you press **Run**.
+starterCode: |
+  hours_per_day = 24
+  minutes_per_hour = 60
+
+  # Create minutes_per_day below and print it.
+exampleTests: ''
+tests: |
+  def test_variable_exists():
+      assert "minutes_per_day" in globals(), "Create a variable called minutes_per_day."
+
+
+  def test_value():
+      assert minutes_per_day == 1440, f"minutes_per_day is {minutes_per_day!r}, but a day has 1440 minutes."
+
+
+  def test_is_a_whole_number():
+      assert isinstance(minutes_per_day, int), "minutes_per_day should be a whole number (int)."
+hints:
+  - You can multiply two variables with `*`. Which two values give the minutes in a day?
+  - Check that the new variable is called exactly `minutes_per_day`, and use `print(...)` to show it.
+solution: |
+  hours_per_day = 24
+  minutes_per_hour = 60
+
+  minutes_per_day = hours_per_day * minutes_per_hour
+  print(minutes_per_day)

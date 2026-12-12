@@ -1,9 +1,18 @@
 /** What the timeline shows, worked out from a session's events. */
-import type { PayloadOf, StoredEvent } from '@tunnelma/shared';
+import type { PayloadOf, QuestionnaireWhen, StoredEvent } from '@tunnelma/shared';
+
+const QUESTIONNAIRE_WHEN: Record<QuestionnaireWhen, string> = {
+  pre: 'pre-session questionnaire',
+  post: 'post-session questionnaire',
+  end: 'end-of-study questionnaire',
+};
 
 export interface Marker {
   t: number;
-  /** For colour: passed, failed, error, timeout; shown, answered, dismissed, expired; open. */
+  /**
+   * For colour: passed, failed, error, timeout; shown, answered, dismissed, expired; open;
+   * delivered, trigger (logged or held back by a limit), hint, helpful, not_helpful; questionnaire.
+   */
   kind: string;
   label: string;
 }
@@ -20,7 +29,10 @@ export interface TimelineData {
   edits: Float64Array;
   tasks: Marker[];
   runs: Marker[];
+  /** Check-ins and questionnaires: what the participant reported. */
   checkins: Marker[];
+  /** Support triggers, hints shown and their ratings. */
+  support: Marker[];
   bands: Band[];
 }
 
@@ -37,6 +49,7 @@ export function timelineOf(input: readonly StoredEvent[]): TimelineData {
   const tasks: Marker[] = [];
   const runs: Marker[] = [];
   const checkins: Marker[] = [];
+  const support: Marker[] = [];
   const bands: Band[] = [];
   const open = new Map<Band['kind'], number>();
   const begin = (kind: Band['kind'], t: number): void => {
@@ -86,6 +99,22 @@ export function timelineOf(input: readonly StoredEvent[]): TimelineData {
       case 'checkin.response':
         checkins.push({ t, kind: e.payload.outcome, label: e.payload.itemId ?? e.payload.outcome });
         break;
+      case 'questionnaire.response':
+        checkins.push({ t, kind: 'questionnaire', label: QUESTIONNAIRE_WHEN[e.payload.when] });
+        break;
+      case 'support.trigger':
+        support.push({
+          t,
+          kind: e.payload.outcome === 'delivered' ? 'delivered' : 'trigger',
+          label: `${e.payload.rule.replaceAll('_', ' ')}: ${e.payload.outcome.replaceAll('_', ' ')}`,
+        });
+        break;
+      case 'hint.shown':
+        support.push({ t, kind: 'hint', label: `hint ${String(e.payload.hintIndex)} shown` });
+        break;
+      case 'hint.rated':
+        support.push({ t, kind: e.payload.rating, label: e.payload.rating.replace('_', ' ') });
+        break;
       case 'editor.idle':
         if (e.payload.state === 'start') begin('idle', Math.max(0, t - e.payload.idleMs));
         else end('idle', t);
@@ -102,7 +131,7 @@ export function timelineOf(input: readonly StoredEvent[]): TimelineData {
   }
   for (const kind of ['hidden', 'offline', 'idle'] as const) end(kind, durationMs);
   bands.sort((a, b) => a.start - b.start);
-  return { durationMs, edits: Float64Array.from(edits), tasks, runs, checkins, bands };
+  return { durationMs, edits: Float64Array.from(edits), tasks, runs, checkins, support, bands };
 }
 
 /** A short description of an event for the event list. */
@@ -136,5 +165,15 @@ export function summarize(e: StoredEvent): string {
       return e.payload.state;
     case 'clock.sync':
       return `offset ${e.payload.estimateMs.toFixed(1)} ms from ${String(e.payload.readings.length)} readings`;
+    case 'support.trigger':
+      return `${e.payload.rule.replaceAll('_', ' ')}: ${e.payload.outcome.replaceAll('_', ' ')} (${e.payload.reason})`;
+    case 'hint.shown':
+      return `${e.payload.kind} hint ${String(e.payload.hintIndex)}: ${e.payload.text}`;
+    case 'hint.rated':
+      return e.payload.rating.replace('_', ' ');
+    case 'hint.closed':
+      return e.payload.reason.replace('_', ' ');
+    case 'questionnaire.response':
+      return `${QUESTIONNAIRE_WHEN[e.payload.when]}, version ${String(e.payload.version)}: ${String(e.payload.answers.length)} answers`;
   }
 }

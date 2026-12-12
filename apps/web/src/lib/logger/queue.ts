@@ -14,6 +14,8 @@ export interface EventQueue {
   peek(sessionId: string, limit: number): Promise<ClientEvent[]>;
   remove(sessionId: string, eventIds: readonly string[]): Promise<void>;
   count(sessionId: string): Promise<number>;
+  /** Removes every event of a session, sent or not. */
+  clear(sessionId: string): Promise<void>;
   close(): void;
 }
 
@@ -106,6 +108,12 @@ export class IndexedDbQueue implements EventQueue {
     return request(tx.objectStore(EVENTS).count(sessionRange(sessionId)));
   }
 
+  clear(sessionId: string): Promise<void> {
+    const tx = this.#db.transaction(EVENTS, 'readwrite');
+    tx.objectStore(EVENTS).delete(sessionRange(sessionId));
+    return done(tx);
+  }
+
   close(): void {
     this.#db.close();
   }
@@ -131,6 +139,11 @@ export class MemoryQueue implements EventQueue {
 
   count(sessionId: string): Promise<number> {
     return Promise.resolve(this.all(sessionId).length);
+  }
+
+  clear(sessionId: string): Promise<void> {
+    for (const event of this.all(sessionId)) this.#events.delete(event.eventId);
+    return Promise.resolve();
   }
 
   /** Every queued event of a session, oldest first (used for the unload spill). */

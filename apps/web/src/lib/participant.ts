@@ -1,8 +1,10 @@
 /**
  * The participant this browser joined as. The token is the only proof of identity, so it is
- * kept in localStorage: closing the tab and coming back continues the same session.
+ * kept in localStorage: closing the tab and coming back continues the same session. The personal
+ * code is kept too, to show it again until the participant finishes a session; after that the
+ * browser forgets them, and the code is how they come back.
  */
-import { Id, ParticipantCode } from '@tunnelma/shared';
+import { Id, ParticipantCode, PersonalCode } from '@tunnelma/shared';
 import { z } from 'zod';
 
 import { readJson, removeKey, writeJson } from './storage';
@@ -14,10 +16,12 @@ export const StoredParticipant = z.object({
   participantId: Id,
   code: ParticipantCode,
   token: z.string().min(32),
+  /** Empty if not known, such as for a participant who joined before personal codes existed. */
+  personalCode: PersonalCode.nullable().default(null),
 });
 export type StoredParticipant = z.infer<typeof StoredParticipant>;
 
-export function saveParticipant(participant: StoredParticipant): void {
+export function saveParticipant(participant: z.input<typeof StoredParticipant>): void {
   writeJson('local', KEY, participant);
 }
 

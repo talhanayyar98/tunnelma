@@ -1,10 +1,7 @@
 import type { ReactNode } from 'react';
 
-import { StudyEditor } from '../../../../../components/researcher/study-editor';
+import { StudySetup } from '../../../../../components/researcher/study/setup-form';
 
-export default async function StudyPage({
-  params,
-}: PageProps<'/researcher/studies/[id]'>): Promise<ReactNode> {
-  const { id } = await params;
-  return <StudyEditor id={id} />;
+export default function StudyPage(): ReactNode {
+  return <StudySetup />;
 }

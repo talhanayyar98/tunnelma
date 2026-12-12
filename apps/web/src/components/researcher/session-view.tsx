@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { api, errorMessage } from '../../lib/api';
+import { percent, qualityOf } from '../../lib/quality';
 import { clock, duration } from '../timeline/draw';
 import { summarize, timelineOf } from '../timeline/lanes';
 import { Timeline } from '../timeline/timeline';
@@ -13,6 +14,7 @@ import { Alert } from '../ui/alert';
 import { Icon } from '../ui/icons';
 import { Loading } from '../ui/spinner';
 import { SessionStatus, sessionLength } from './session-list';
+import { QualityFlags } from './study/quality-panel';
 
 /** One session: its timeline and every event. */
 export function SessionView({ id }: { id: string }): ReactNode {
@@ -37,8 +39,9 @@ export function SessionView({ id }: { id: string }): ReactNode {
   }, [id]);
 
   const timeline = useMemo(() => (data ? timelineOf(data.events) : null), [data]);
+  const quality = useMemo(() => (data ? qualityOf(data.session, data.events) : null), [data]);
   if (problem) return <Alert tone="error">{problem}</Alert>;
-  if (!data || !timeline) return <Loading>Loading the session…</Loading>;
+  if (!data || !timeline || !quality) return <Loading>Loading the session…</Loading>;
   const { session, events } = data;
   const types = [...new Set(events.map((e) => e.type))].sort();
   const shown = type === 'all' ? events : events.filter((e) => e.type === type);
@@ -70,6 +73,39 @@ export function SessionView({ id }: { id: string }): ReactNode {
         answered · {session.client.browser}, {session.client.os}, {session.client.viewportWidth}×
         {session.client.viewportHeight}
       </p>
+      <section className="session-quality" aria-label="Data quality">
+        <dl>
+          <div>
+            <dt>Events arrived</dt>
+            <dd>
+              {quality.expected === null
+                ? String(quality.received)
+                : `${String(quality.received)} of ${String(quality.expected)} (${percent(quality.coverage)})`}
+            </dd>
+          </div>
+          <div>
+            <dt>Refused</dt>
+            <dd>{quality.rejected}</dd>
+          </div>
+          <div>
+            <dt>Page loads</dt>
+            <dd>{quality.pageLoads}</dd>
+          </div>
+          <div>
+            <dt>Longest silence</dt>
+            <dd>{duration(quality.longestSilenceMs)}</dd>
+          </div>
+          <div>
+            <dt>Clock offset</dt>
+            <dd>
+              {quality.clockOffsetMs === null
+                ? '–'
+                : `${String(quality.clockOffsetMs)} ± ${String(quality.clockSpreadMs ?? 0)} ms`}
+            </dd>
+          </div>
+        </dl>
+        <QualityFlags flags={quality.flags} />
+      </section>
       {events.length === 0 ? (
         <div className="card empty">
           <span className="icon-badge" data-size="large">

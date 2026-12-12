@@ -1,16 +1,24 @@
 import type { StoredEvent } from '@tunnelma/shared';
-import { SessionListResponse, newId } from '@tunnelma/shared';
+import { SessionListResponse, checkAnswers, newId, testsOf } from '@tunnelma/shared';
 import { loadTasks } from '@tunnelma/tasks';
 import { installHarness, runWithHarness } from '@tunnelma/tasks/harness';
 import { loadPyodide } from 'pyodide';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { toEvent } from '../../src/db/mappers';
+import { triggerIds } from '../../src/services/support/engine';
 import type { TestApp } from '../../src/test/app';
 import { startTestApp } from '../../src/test/app';
 import { applyChange, keystrokes, slip } from './code';
-import type { Demo } from './demo';
-import { DEMO_JOIN_CODE, PERSONAS, buildDemo, insertDemo, removeSynthetic } from './demo';
+import type { Demo, DemoSession } from './demo';
+import {
+  DEMO_JOIN_CODE,
+  DEMO_SESSIONS,
+  PLANS,
+  buildDemo,
+  insertDemo,
+  removeSynthetic,
+} from './demo';
 import { Random } from './random';
 import type { RunPython } from './simulate';
 
@@ -19,12 +27,11 @@ const NOW = new Date('2026-12-11T09:00:00Z');
 let run: RunPython;
 let demo: Demo;
 
-const eventsOf = (index: number): StoredEvent[] => {
-  const participant = demo.participants[index];
-  if (!participant) throw new Error(`No participant ${String(index)}`);
-  return participant.events.map(toEvent);
-};
-const allEvents = (): StoredEvent[] => demo.participants.flatMap((_, i) => eventsOf(i));
+const sessionsOf = (d: Demo): DemoSession[] => d.participants.flatMap((p) => p.sessions);
+const eventsOf = (session: DemoSession): StoredEvent[] => session.events.map(toEvent);
+const allEvents = (): StoredEvent[] => sessionsOf(demo).flatMap(eventsOf);
+const participantEvents = (index: number): StoredEvent[] =>
+  (demo.participants[index]?.sessions ?? []).flatMap(eventsOf);
 
 beforeAll(async () => {
   const python = await loadPyodide();
@@ -59,66 +66,134 @@ describe('code', () => {
       }
       const logic = slip(task.solution, 'logic', random);
       expect(logic, task.id).not.toBeNull();
-      const result = run(logic ?? '', task.tests);
+      const result = run(logic ?? '', testsOf(task));
       expect(result.status === 'ok' && result.tests.every((t) => t.passed), task.id).toBe(false);
     }
   });
 });
 
 describe('buildDemo', () => {
-  it('makes 12 synthetic participants with one ended session each', () => {
+  it('makes a study with two conditions, three sessions and two questionnaires', () => {
     expect(demo.study).toMatchObject({
       joinCode: DEMO_JOIN_CODE,
       status: 'active',
       synthetic: true,
     });
-    expect(demo.participants).toHaveLength(12);
+    expect(demo.study.schedule.map((s) => s.tasks.length)).toEqual([3, 2, 2]);
+    expect(demo.study.schedule.map((s) => s.taskSetId)).toEqual(demo.taskSets.map((t) => t._id));
+    expect(demo.conditions.map((c) => [c.name, c.support.type])).toEqual([
+      ['No support', 'none'],
+      ['Scripted hints', 'scripted'],
+    ]);
+    expect(demo.questionnaires.map((q) => q.when)).toEqual(['post', 'end']);
+  });
+
+  it('assigns 16 participants in balanced blocks', () => {
     expect(demo.participants.map((p) => p.participant.code)).toEqual(
-      PERSONAS.map((_, i) => `P${String(i + 1).padStart(3, '0')}`),
+      PLANS.map((_, i) => `P${String(i + 1).padStart(3, '0')}`),
     );
-    for (const p of demo.participants) {
-      expect(p.participant.synthetic && p.session.synthetic).toBe(true);
-      expect(p.session.status).toBe('ended');
-      expect(p.session.startedAt.getTime()).toBeLessThan(NOW.getTime());
-      expect(p.events.every((e) => e.synthetic && e.sessionId === p.session._id)).toBe(true);
+    for (const block of demo.allocations) {
+      for (const condition of demo.conditions) {
+        expect(block.order.filter((id) => id === condition._id)).toHaveLength(2);
+      }
     }
+    demo.participants.forEach((p, i) => {
+      const block = demo.allocations[Math.floor(i / 4)];
+      expect(p.participant.conditionId).toBe(block?.order[i % 4]);
+      expect(p.participant.assignment).toMatchObject({ method: 'block', block: block?.block });
+      for (const s of p.sessions) expect(s.session.conditionId).toBe(p.participant.conditionId);
+    });
+  });
+
+  it('spreads sessions over the schedule, with drop-outs and a timed-out session tried again', () => {
+    for (const p of demo.participants) {
+      let index = 1;
+      let attempt = 1;
+      let before = 0;
+      for (const s of p.sessions) {
+        expect([s.session.index, s.session.attempt]).toEqual([index, attempt]);
+        expect(s.session.tasks.map((t) => t.id)).toEqual(DEMO_SESSIONS[index - 1]?.tasks);
+        expect(s.session.startedAt.getTime()).toBeGreaterThan(before);
+        expect(s.session.endedAt?.getTime()).toBeLessThan(NOW.getTime());
+        expect(p.participant.synthetic && s.session.synthetic).toBe(true);
+        expect(s.events.every((e) => e.synthetic && e.sessionId === s.session._id)).toBe(true);
+        before = s.session.endedAt?.getTime() ?? 0;
+        if (s.session.endReason === 'timeout') attempt += 1;
+        else [index, attempt] = [index + 1, 1];
+      }
+    }
+    const reached = demo.participants
+      .filter((p) => !p.participant.withdrawnAt)
+      .map((p) => Math.max(...p.sessions.map((s) => s.session.index)));
+    expect(reached.filter((n) => n < 3).length).toBeGreaterThanOrEqual(3);
+    expect(sessionsOf(demo).some((s) => s.session.attempt === 2)).toBe(true);
+  });
+
+  it('has one participant who withdrew, whose data the sweep deleted', () => {
+    const withdrawn = demo.participants.filter((p) => p.participant.withdrawnAt);
+    expect(withdrawn).toHaveLength(1);
+    const [p] = withdrawn;
+    expect(p?.sessions).toEqual([]);
+    expect(p?.consent.withdrawnAt).toEqual(p?.participant.withdrawnAt);
+    expect(p?.participant.dataDeletedAt?.getTime()).toBeGreaterThan(
+      p?.participant.withdrawnAt?.getTime() ?? Infinity,
+    );
+    expect(demo.audit.map((a) => [a.action, a.target.label])).toEqual([
+      ['participant.withdraw', p?.participant.code],
+      ['participant.data_deleted', p?.participant.code],
+    ]);
   });
 
   it('ends sessions in every way: finished, left and timed out', () => {
-    const endings = demo.participants.map((p) => p.session.endReason);
-    expect(new Set(endings)).toEqual(new Set(['finished', 'left', 'timeout']));
-    demo.participants.forEach((p, i) => {
-      const end = eventsOf(i).filter((e) => e.type === 'session.end');
+    const sessions = sessionsOf(demo);
+    expect(new Set(sessions.map((s) => s.session.endReason))).toEqual(
+      new Set(['finished', 'left', 'timeout']),
+    );
+    for (const s of sessions) {
+      const events = eventsOf(s);
+      const end = events.filter((e) => e.type === 'session.end');
       expect(end.map((e) => e.payload)).toEqual(
-        p.session.endReason === 'timeout' ? [] : [{ reason: p.session.endReason }],
+        s.session.endReason === 'timeout' ? [] : [{ reason: s.session.endReason }],
       );
       const solved = new Set(
-        eventsOf(i).flatMap((e) =>
+        events.flatMap((e) =>
           e.type === 'test.result' && e.payload.passed === e.payload.total
             ? [e.payload.taskId]
             : [],
         ),
       );
-      expect(solved.size).toBe(p.sim.solved);
-    });
+      expect(solved.size).toBe(s.sim.solved);
+    }
   });
 
   it('keeps events in time order, received after they happened', () => {
-    for (const p of demo.participants) {
-      const mono = p.events.map((e) => e.clientMono);
+    for (const s of sessionsOf(demo)) {
+      const mono = s.events.map((e) => e.clientMono);
       expect(mono).toEqual([...mono].sort((a, b) => a - b));
-      const start = p.session.startedAt.getTime();
-      for (const e of p.events) expect(e.serverTs.getTime()).toBeGreaterThan(start + e.clientMono);
-      expect(p.session.lastSeenAt.getTime()).toBeGreaterThanOrEqual(
-        Math.max(...p.events.map((e) => e.serverTs.getTime())),
+      const start = s.session.startedAt.getTime();
+      const client = s.events.filter((e) => e.source === 'client');
+      for (const e of client) expect(e.serverTs.getTime()).toBeGreaterThan(start + e.clientMono);
+      for (const e of s.events.filter((e) => e.source === 'server')) {
+        expect(e.serverTs.getTime()).toBeGreaterThanOrEqual(start + e.clientMono);
+      }
+      expect(s.session.lastSeenAt.getTime()).toBeGreaterThanOrEqual(
+        Math.max(...client.map((e) => e.serverTs.getTime())),
       );
+      // Numbered from 1 on each page load, as the browser's logger does.
+      const pages = new Map<string, number[]>();
+      for (const e of client) {
+        pages.set(e.pageLoadId ?? '', [...(pages.get(e.pageLoadId ?? '') ?? []), e.seq ?? 0]);
+      }
+      expect(pages.has('')).toBe(false);
+      expect(pages.size).toBe(s.sim.loads.length);
+      for (const seqs of pages.values()) expect(seqs).toEqual(seqs.map((_, i) => i + 1));
     }
   });
 
   it('replaying the edits gives every snapshot', () => {
-    for (const [i] of demo.participants.entries()) {
+    for (const s of sessionsOf(demo)) {
       const docs = new Map<string, { code: string; version: number }>();
-      for (const e of eventsOf(i)) {
+      for (const e of eventsOf(s)) {
         if (e.type === 'code.snapshot') {
           const doc = docs.get(e.payload.taskId);
           if (doc) expect(doc).toEqual({ code: e.payload.code, version: e.payload.docVersion });
@@ -137,15 +212,15 @@ describe('buildDemo', () => {
   });
 
   it('records what the code really does when it runs', () => {
-    for (const [i] of demo.participants.entries()) {
-      const events = eventsOf(i);
+    for (const s of sessionsOf(demo)) {
+      const events = eventsOf(s);
       let snapshot = '';
       for (const e of events) {
         if (e.type === 'code.snapshot' && e.payload.reason === 'run') snapshot = e.payload.code;
         if (e.type !== 'code.run') continue;
         const task = tasks.get(e.payload.taskId);
         if (!task) throw new Error('Unknown task');
-        const result = run(snapshot, task.tests);
+        const result = run(snapshot, testsOf(task));
         expect(e.payload.status).toBe(result.status);
         const tests = events.find(
           (t) => t.type === 'test.result' && t.payload.runId === e.payload.runId,
@@ -172,34 +247,122 @@ describe('buildDemo', () => {
     expect(triggers).toEqual(new Set(['', 'timer', 'failed_runs', 'idle_after_error']));
   });
 
+  it('logs triggers in both conditions and gives hints only with scripted support', () => {
+    const outcomes = (type: 'none' | 'scripted'): Set<string> => {
+      const ids = new Set(demo.conditions.filter((c) => c.support.type === type).map((c) => c._id));
+      return new Set(
+        sessionsOf(demo)
+          .filter((s) => ids.has(s.session.conditionId))
+          .flatMap(eventsOf)
+          .flatMap((e) => (e.type === 'support.trigger' ? [e.payload.outcome] : [])),
+      );
+    };
+    expect(outcomes('none')).toContain('logged_only');
+    expect(outcomes('none')).not.toContain('delivered');
+    expect(outcomes('scripted')).toContain('delivered');
+    expect(outcomes('scripted')).not.toContain('logged_only');
+  });
+
+  it('shows each hint given, with its text and why, then rates and closes it', () => {
+    const scripted = demo.conditions.find((c) => c.support.type === 'scripted');
+    let shownCount = 0;
+    for (const s of sessionsOf(demo)) {
+      const events = eventsOf(s);
+      const shown = new Map<string, number>();
+      const closed = new Set<string>();
+      for (const e of events) {
+        if (e.type === 'support.trigger') {
+          expect(e.source).toBe('server');
+          expect(e.eventId).toBe(triggerIds(s.session, e.payload.rule, e.clientMono).triggerId);
+        }
+        if (e.type === 'hint.shown') {
+          const trigger = events.find(
+            (t) => t.type === 'support.trigger' && t.payload.triggerId === e.payload.triggerId,
+          );
+          if (trigger?.type !== 'support.trigger') throw new Error('A hint without a trigger');
+          expect(trigger.payload).toMatchObject({ outcome: 'delivered', hintId: e.payload.hintId });
+          expect(trigger.clientMono).toBeLessThan(e.clientMono);
+          expect(e.payload.why).toBe(trigger.payload.reason);
+          const texts =
+            e.payload.kind === 'task'
+              ? (tasks.get(e.payload.taskId)?.hints ?? [])
+              : (scripted?.support.templates ?? []);
+          expect(e.payload.text).toBe(texts[e.payload.hintIndex - 1]);
+          shown.set(e.payload.hintId, e.clientMono);
+          shownCount += 1;
+        }
+        if (e.type === 'hint.rated' || e.type === 'hint.closed') {
+          expect(shown.get(e.payload.hintId)).toBeLessThan(e.clientMono);
+          expect(closed.has(e.payload.hintId)).toBe(false);
+          if (e.type === 'hint.closed') closed.add(e.payload.hintId);
+        }
+      }
+    }
+    expect(shownCount).toBeGreaterThan(5);
+  });
+
+  it('answers the workload questionnaire after finished sessions, and the acceptance one at the end', () => {
+    const [tlx, acceptance] = demo.questionnaires;
+    for (const p of demo.participants) {
+      for (const [k, s] of p.sessions.entries()) {
+        const responses = eventsOf(s).flatMap((e) =>
+          e.type === 'questionnaire.response' ? [e] : [],
+        );
+        const skipped = p.plan.skipsQuestionnaires === true && k === p.sessions.length - 1;
+        const expected =
+          s.session.endReason !== 'finished' || skipped
+            ? []
+            : s.session.index === 3
+              ? [tlx?._id, acceptance?._id]
+              : [tlx?._id];
+        expect(responses.map((e) => e.payload.questionnaireId)).toEqual(expected);
+        for (const e of responses) {
+          const q = demo.questionnaires.find((x) => x._id === e.payload.questionnaireId);
+          expect(checkAnswers(q?.versions[0]?.items ?? [], e.payload.answers)).toEqual([]);
+          expect(e.source).toBe('server');
+          expect(Date.parse(e.serverTs)).toBeGreaterThan(s.session.endedAt?.getTime() ?? Infinity);
+        }
+      }
+    }
+  });
+
   it('lets the hidden state show in the data', () => {
+    const byProfile = (profile: string): StoredEvent[] =>
+      demo.participants
+        .filter((p) => p.plan.profile === profile)
+        .flatMap((p) => p.sessions.flatMap(eventsOf));
     const failRate = (profile: string): number => {
-      const runs = demo.participants
-        .filter((p) => p.persona.profile === profile)
-        .flatMap((p) => p.events.map(toEvent))
-        .flatMap((e) => (e.type === 'code.run' ? [e.payload.runId] : []));
-      const passed = allEvents().filter(
-        (e) =>
-          e.type === 'test.result' &&
-          runs.includes(e.payload.runId) &&
-          e.payload.passed === e.payload.total,
+      const events = byProfile(profile);
+      const runs = events.filter((e) => e.type === 'code.run').length;
+      const passed = events.filter(
+        (e) => e.type === 'test.result' && e.payload.passed === e.payload.total,
       ).length;
-      return 1 - passed / runs.length;
+      return 1 - passed / runs;
     };
     expect(failRate('struggling')).toBeGreaterThan(failRate('fluent'));
+    const frustration = (profile: string): number => {
+      const values = byProfile(profile).flatMap((e) =>
+        e.type === 'questionnaire.response'
+          ? e.payload.answers.flatMap((a) => (a.itemId === 'frustration' ? [a.value ?? 0] : []))
+          : [],
+      );
+      return values.reduce((a, b) => a + b, 0) / values.length;
+    };
+    expect(frustration('struggling')).toBeGreaterThan(frustration('fluent'));
   });
 
   it('shows page reloads, offline gaps and a device clock that is off', () => {
     const states = allEvents().flatMap((e) => (e.type === 'page.state' ? [e.payload.state] : []));
     expect(states).toEqual(expect.arrayContaining(['pagehide', 'offline', 'online', 'hidden']));
-    const skewed = eventsOf(4).filter((e) => e.clockOffsetMs !== undefined);
+    const skewed = participantEvents(4).filter((e) => e.clockOffsetMs !== undefined);
+    expect(skewed.length).toBeGreaterThan(0);
     expect(skewed.every((e) => Math.abs((e.clockOffsetMs ?? 0) - 93_412) < 100)).toBe(true);
   });
 
   it('is the same on every run', () => {
     const again = buildDemo({ researcherId: newId(), tasks, run, now: NOW });
     const shape = (d: Demo): unknown =>
-      d.participants.map((p) => p.events.map((e) => [e.type, e.clientMono, e.clientTs]));
+      sessionsOf(d).map((s) => s.events.map((e) => [e.type, e.clientMono, e.clientTs]));
     expect(shape(again)).toEqual(shape(demo));
   });
 });
@@ -223,15 +386,18 @@ describe('insertDemo and removeSynthetic', () => {
     const id = studies[0]?._id ?? '';
     const list = await app.request('GET', `/api/studies/${id}/sessions`, { cookie });
     const { sessions } = SessionListResponse.parse(list.body);
-    expect(sessions).toHaveLength(12);
-    expect(sessions.some((s) => s.tasksSolved === 7)).toBe(true);
-    expect((await app.request('GET', `/api/studies/${id}/export`, { cookie })).status).toBe(200);
+    expect(sessions).toHaveLength(sessionsOf(demo).length);
+    expect(sessions.some((s) => s.tasksSolved === 3)).toBe(true);
+    for (const path of ['export', 'quality', 'live', 'questionnaires']) {
+      const res = await app.request('GET', `/api/studies/${id}/${path}`, { cookie });
+      expect(res.status, path).toBe(200);
+    }
 
     // Someone tries the demo, and a real study exists next to it.
     const join = await app.request('POST', '/api/participants', {
       body: { joinCode: DEMO_JOIN_CODE, consentVersion: 1, choices: {} },
     });
-    expect(join.body).toMatchObject({ code: 'P013' });
+    expect(join.body).toMatchObject({ code: 'P017' });
     const real = await app.request('POST', '/api/studies', {
       cookie,
       body: {
@@ -239,19 +405,23 @@ describe('insertDemo and removeSynthetic', () => {
         description: '',
         mode: 'course',
         consentText: 'Consent.',
-        taskIds: [],
       },
     });
     expect(real.status).toBe(201);
 
     expect(await removeSynthetic(c)).toEqual({
       studies: 1,
-      participants: 13,
-      sessions: 12,
-      events: demo.participants.reduce((n, p) => n + p.events.length, 0),
+      participants: 17,
+      sessions: sessionsOf(demo).length,
+      events: sessionsOf(demo).reduce((n, s) => n + s.events.length, 0),
     });
     expect(await c.studies.countDocuments()).toBe(1);
     expect(await c.conditions.countDocuments()).toBe(1);
+    expect(await c.taskSets.countDocuments()).toBe(0);
+    expect(await c.allocations.countDocuments()).toBe(0);
+    expect(await c.questionnaires.countDocuments()).toBe(0);
+    expect(await c.audit.countDocuments({ studyId: id })).toBe(0);
+    expect(await c.counters.countDocuments()).toBe(0);
     expect(await c.consents.countDocuments()).toBe(0);
     expect(await c.researchers.countDocuments()).toBe(1);
   });

@@ -13,7 +13,7 @@ const Env = z.object({
     .string()
     .regex(/^mongodb(\+srv)?:\/\//, 'must start with mongodb:// or mongodb+srv://')
     .default('mongodb://127.0.0.1:27018/tunnelma'),
-  /** Folder with the task folders. The default works when running from apps/api. */
+  /** Folder with the bundled task files, imported on first start. The default works from apps/api. */
   TASKS_DIR: z.string().min(1).default(path.resolve('../../packages/tasks/tasks')),
   /** Send the login cookie only over https. Turn on whenever the site is served over https. */
   COOKIE_SECURE: flag.default(false),

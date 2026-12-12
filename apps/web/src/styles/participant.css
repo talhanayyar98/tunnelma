@@ -587,3 +587,300 @@
   gap: 0.6rem;
   align-items: center;
 }
+
+/* Switching between the study code and a personal code. */
+.join-switch {
+  margin: 1.25rem 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+/* The personal code, shown once after joining. */
+.personal-code-card {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  text-align: center;
+}
+
+.personal-code-card > .personal-code {
+  margin: 0.25rem 0;
+  padding: 0.75rem 1.25rem;
+  border: 2px dashed rgb(79 70 229 / 30%);
+  border-radius: var(--radius-lg);
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 2rem;
+}
+
+.personal-code-card .option {
+  text-align: left;
+}
+
+/* Progress through a study's sessions. */
+.progress-card {
+  display: grid;
+  gap: 1rem;
+}
+
+.progress-card h1 {
+  margin: 0;
+}
+
+.progress-card .lead {
+  margin: 0;
+}
+
+.session-steps {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.session-steps li {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.session-steps li[data-state='open'],
+.session-steps li[data-state='active'] {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.session-steps li[data-state='later'] {
+  opacity: 0.7;
+}
+
+.session-badge {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  background: var(--surface-sunken);
+  font-weight: 700;
+}
+
+.session-steps li[data-state='done'] .session-badge {
+  background: var(--ok-soft);
+  color: var(--ok-ink);
+}
+
+.session-name {
+  display: grid;
+  flex: 1;
+}
+
+.session-state {
+  display: inline-flex;
+  gap: 0.3rem;
+  align-items: center;
+  color: var(--muted);
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.progress-foot {
+  display: grid;
+  justify-items: start;
+  gap: 0.4rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+
+/* A questionnaire, as participants answer it and researchers preview it. */
+.questionnaire {
+  display: grid;
+  gap: 1.25rem;
+  width: 100%;
+  max-width: 46rem;
+  margin-inline: auto;
+}
+
+.questionnaire header {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.questionnaire h1 {
+  margin: 0;
+}
+
+.questionnaire-instructions .markdown > :first-child {
+  margin-top: 0;
+}
+
+.questionnaire-instructions .markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.required-mark {
+  color: var(--bad-ink);
+  font-weight: 600;
+}
+
+.q-items {
+  display: grid;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: q-item;
+}
+
+.q-items > li {
+  counter-increment: q-item;
+}
+
+.q-item {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  margin: 0;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.q-item:focus {
+  outline: none;
+}
+
+.q-item:focus-visible,
+.q-item[data-invalid] {
+  border-color: var(--bad);
+}
+
+.q-item legend {
+  float: left;
+  width: 100%;
+  padding: 0;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.q-item legend::before {
+  margin-right: 0.4rem;
+  color: var(--subtle);
+  font-variant-numeric: tabular-nums;
+  content: counter(q-item) '.';
+}
+
+.q-scale {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.q-points {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.q-point {
+  display: grid;
+  justify-items: center;
+  gap: 0.2rem;
+  padding: 0.35rem 0;
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.q-point:hover {
+  background: var(--surface-sunken);
+}
+
+.q-point:has(input:checked) {
+  background: var(--primary-soft);
+  font-weight: 600;
+}
+
+.q-point input {
+  margin: 0;
+}
+
+/* Long scales (such as 0–100 in steps of 5) show ticks between the ends instead of numbers. */
+.q-scale[data-numbered='false'] .q-points {
+  gap: 0;
+}
+
+.q-scale[data-numbered='false'] .q-point {
+  border-bottom: 2px solid var(--border-strong);
+  border-radius: 0;
+}
+
+.q-ends {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.q-ends span:last-child {
+  text-align: right;
+}
+
+.q-options {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.q-option {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.q-option:has(input:checked) {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.q-option input {
+  margin: 0;
+}
+
+.q-item textarea {
+  width: 100%;
+  resize: vertical;
+}
+
+.q-count {
+  margin: -0.4rem 0 0;
+  text-align: right;
+}
+
+@media (max-width: 40rem) {
+  .q-scale[data-numbered='false'] .q-point input {
+    width: 0.8rem;
+    height: 0.8rem;
+  }
+}
+
+.withdraw-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  align-items: center;
+  margin: 1rem 0 0;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.9rem;
+}

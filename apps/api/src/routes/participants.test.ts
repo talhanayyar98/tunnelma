@@ -1,8 +1,17 @@
-import type { EventBatchResponse, JoinResponse } from '@tunnelma/shared';
+import type { EventBatchResponse, JoinResponse, ScheduledSessionInput } from '@tunnelma/shared';
 import {
   ApiError,
+  ConditionListResponse,
+  ConditionResponse,
+  CreateParticipantsResponse,
   DEFAULT_CONSENT_TEXT,
+  DEFAULT_SUPPORT,
   JoinInfo,
+  JoinResponse as JoinResponseSchema,
+  ParticipantListResponse,
+  PersonalCode,
+  PersonalLoginResponse,
+  ProgressResponse,
   StartSessionResponse,
   StudyResponse,
   TimeResponse,
@@ -15,9 +24,11 @@ import { startTestApp } from '../test/app';
 
 let app: TestApp;
 let cookie: string;
+let setId: string;
 beforeAll(async () => {
   app = await startTestApp();
   ({ cookie } = await app.login('researcher'));
+  setId = await app.taskSet(cookie, ['py-loops', 'py-lists']);
 });
 afterAll(() => app.close());
 
@@ -31,21 +42,69 @@ const client = {
 };
 const code = (body: unknown) => ApiError.parse(body).error.code;
 
-async function openStudy(status: 'active' | 'draft' = 'active') {
+interface StudyOptions {
+  status?: 'active' | 'draft';
+  sessions?: Partial<ScheduledSessionInput>[];
+  assignment?: { method: 'random' | 'block' | 'manual'; blockSize: number | null };
+  conditions?: string[];
+}
+
+/** A study with the given sessions (each using the test task set) and extra conditions. */
+async function openStudy(options: StudyOptions = {}) {
   const created = await app.request('POST', '/api/studies', {
     cookie,
     body: {
       title: 'Study',
       mode: 'course',
       consentText: DEFAULT_CONSENT_TEXT,
-      taskIds: ['py-loops', 'py-lists'],
+      schedule: (options.sessions ?? [{}]).map((s, i) => ({
+        title: `Session ${String(i + 1)}`,
+        taskSetId: setId,
+        opensAt: null,
+        minGapHours: null,
+        ...s,
+      })),
+      ...(options.assignment && { assignment: options.assignment }),
     },
   });
   const study = StudyResponse.parse(created.body).study;
-  if (status === 'active') {
-    await app.request('PATCH', `/api/studies/${study.id}`, { cookie, body: { status } });
+  for (const name of options.conditions ?? []) {
+    const res = await app.request('POST', `/api/studies/${study.id}/conditions`, {
+      cookie,
+      body: { name, support: DEFAULT_SUPPORT },
+    });
+    ConditionResponse.parse(res.body);
+  }
+  if ((options.status ?? 'active') === 'active') {
+    const res = await app.request('PATCH', `/api/studies/${study.id}`, {
+      cookie,
+      body: { status: 'active' },
+    });
+    expect(res.status).toBe(200);
   }
   return study;
+}
+
+async function conditionsOf(studyId: string) {
+  const res = await app.request('GET', `/api/studies/${studyId}/conditions`, { cookie });
+  return ConditionListResponse.parse(res.body).conditions;
+}
+
+async function makeCodes(studyId: string, body: object) {
+  const res = await app.request('POST', `/api/studies/${studyId}/participants`, { cookie, body });
+  expect(res.status).toBe(201);
+  return CreateParticipantsResponse.parse(res.body).participants;
+}
+
+async function loginWith(personalCode: string) {
+  const res = await app.request('POST', '/api/participants/login', { body: { personalCode } });
+  return { status: res.status, body: res.body };
+}
+
+async function progress(token: string) {
+  const res = await app.request('GET', '/api/participants/me', { token });
+  expect(res.status).toBe(200);
+  return ProgressResponse.parse(res.body);
 }
 
 async function joinStudy(joinCode: string): Promise<JoinResponse> {
@@ -53,7 +112,7 @@ async function joinStudy(joinCode: string): Promise<JoinResponse> {
     body: { joinCode, consentVersion: 1, choices: {} },
   });
   expect(res.status).toBe(201);
-  return res.body as JoinResponse;
+  return JoinResponseSchema.parse(res.body);
 }
 
 async function start(token: string) {
@@ -77,16 +136,17 @@ describe('joining', () => {
       mode: 'course',
       consent: { version: 1, text: DEFAULT_CONSENT_TEXT },
       signals: [],
+      sessions: 1,
     });
   });
 
   it('treats drafts like unknown codes', async () => {
-    const draft = await openStudy('draft');
+    const draft = await openStudy({ status: 'draft' });
     const res = await app.request('GET', `/api/join/${draft.joinCode}`);
     expect([res.status, code(res.body)]).toEqual([404, 'unknown_code']);
   });
 
-  it('numbers participants and stores the consent with the text hash', async () => {
+  it('numbers participants, assigns them, and stores the consent with the text hash', async () => {
     const study = await openStudy();
     const first = await joinStudy(study.joinCode);
     const second = await joinStudy(study.joinCode);
@@ -98,7 +158,16 @@ describe('joining', () => {
     const stored = await app.database.collections.participants.findOne({
       _id: first.participantId,
     });
-    expect(stored?.tokenHash).not.toBe(first.token);
+    expect(stored).toMatchObject({
+      conditionId: (await conditionsOf(study.id))[0]?.id,
+      assignment: { method: 'block', block: 1 },
+      isTest: false,
+    });
+    // Only hashes are kept: of the token, and of the personal code to come back with.
+    expect(PersonalCode.safeParse(first.personalCode).success).toBe(true);
+    expect(stored?.tokenHashes).toHaveLength(1);
+    expect(JSON.stringify(stored)).not.toContain(first.token);
+    expect(JSON.stringify(stored)).not.toContain(first.personalCode?.replace('-', '') ?? '?');
   });
 
   it('refuses an outdated consent version and choices the study does not offer', async () => {
@@ -138,16 +207,26 @@ describe('sessions', () => {
     expect(again.body.session.id).toBe(first.body.session.id);
   });
 
-  it('ends a session once, and the next start is session 2', async () => {
-    const study = await openStudy();
+  it('ends a session once; the next start is session 2, and after the last one none', async () => {
+    const study = await openStudy({ sessions: [{}, {}] });
     const { token } = await joinStudy(study.joinCode);
     const { body } = await start(token);
+    expect(body.scheduled).toEqual({ title: 'Session 1', count: 2 });
     const path = `/api/sessions/${body.session.id}/end`;
     const ended = await app.request('POST', path, { token, body: { reason: 'finished' } });
     expect(ended.body).toMatchObject({ session: { status: 'ended', endReason: 'finished' } });
     const repeated = await app.request('POST', path, { token, body: { reason: 'left' } });
     expect(repeated.body).toMatchObject({ session: { endReason: 'finished' } });
-    expect((await start(token)).body.session.index).toBe(2);
+
+    const second = (await start(token)).body.session;
+    expect([second.index, second.attempt]).toEqual([2, 1]);
+    await app.request('POST', `/api/sessions/${second.id}/end`, {
+      token,
+      body: { reason: 'left' },
+    });
+    const done = await app.request('POST', '/api/sessions', { token, body: { client } });
+    expect([done.status, code(done.body)]).toEqual([409, 'all_sessions_done']);
+    expect((await progress(token)).sessions.map((s) => s.state)).toEqual(['done', 'done']);
   });
 
   it('closes a silent session with reason timeout before starting a new one', async () => {
@@ -161,6 +240,7 @@ describe('sessions', () => {
     );
     const next = await start(token);
     expect(next.body.session.id).not.toBe(body.session.id);
+    expect([next.body.session.index, next.body.session.attempt]).toEqual([1, 2]);
     const old = await app.database.collections.sessions.findOne({ _id: body.session.id });
     expect(old).toMatchObject({ status: 'ended', endReason: 'timeout', endedAt: lastSeenAt });
   });
@@ -184,6 +264,142 @@ describe('sessions', () => {
       body: { client },
     });
     expect([closed.status, code(closed.body)]).toEqual([409, 'study_closed']);
+  });
+});
+
+describe('coming back', () => {
+  it('logs in with the personal code in another browser, keeping both', async () => {
+    const study = await openStudy({ sessions: [{}, {}] });
+    const joined = await joinStudy(study.joinCode);
+    const again = await loginWith((joined.personalCode ?? '').toLowerCase().replace('-', ' '));
+    const body = PersonalLoginResponse.parse(again.body);
+    if (body.status !== 'joined') throw new Error('Expected a token');
+    expect(body).toMatchObject({ participantId: joined.participantId, code: 'P001' });
+    expect(body.token).not.toBe(joined.token);
+    expect((await start(body.token)).status).toBe(201);
+    expect((await start(joined.token)).body.resumed).toBe(true);
+  });
+
+  it('refuses unknown codes, and pauses an address after too many', async () => {
+    // Its own app: the pause would also stop the other tests' logins from this address.
+    const other = await startTestApp();
+    try {
+      const login = (personalCode: string) =>
+        other.request('POST', '/api/participants/login', { body: { personalCode } });
+      const unknown = await login('AAAA-AAAA');
+      expect([unknown.status, code(unknown.body)]).toEqual([404, 'unknown_code']);
+      expect((await login('nope')).status).toBe(400);
+      let last = unknown;
+      for (let i = 0; i < 30; i += 1) last = await login('BBBB-BBBB');
+      expect([last.status, code(last.body)]).toEqual([429, 'too_many_attempts']);
+    } finally {
+      await other.close();
+    }
+  });
+
+  it('shows progress through the schedule, and waits for the gap before the next session', async () => {
+    const study = await openStudy({ sessions: [{}, { minGapHours: 24 }] });
+    const { token } = await joinStudy(study.joinCode);
+    expect((await progress(token)).sessions.map((s) => s.state)).toEqual(['open', 'later']);
+    const { body } = await start(token);
+    expect((await progress(token)).sessions.map((s) => s.state)).toEqual(['active', 'later']);
+    await app.request('POST', `/api/sessions/${body.session.id}/end`, {
+      token,
+      body: { reason: 'finished' },
+    });
+    const waiting = await progress(token);
+    expect(waiting.sessions[1]?.state).toBe('waiting');
+    expect(Date.parse(waiting.sessions[1]?.opensAt ?? '')).toBeGreaterThan(
+      Date.now() + 23 * 3_600_000,
+    );
+    const early = await app.request('POST', '/api/sessions', { token, body: { client } });
+    expect([early.status, code(early.body)]).toEqual([409, 'session_not_open']);
+  });
+});
+
+describe('codes made in advance', () => {
+  it('are test codes that join after consent, drawn from their own blocks and skipping gaps', async () => {
+    const study = await openStudy({ sessions: [{}, { minGapHours: 48 }], conditions: ['Hints'] });
+    const codes = await makeCodes(study.id, { count: 2, isTest: true });
+    expect(codes.map((c) => [c.code, c.conditionId, c.isTest])).toEqual([
+      ['T001', null, true],
+      ['T002', null, true],
+    ]);
+    const [first] = codes;
+    if (!first) throw new Error('No code');
+
+    const before = PersonalLoginResponse.parse((await loginWith(first.personalCode)).body);
+    expect(before).toMatchObject({
+      status: 'consent_needed',
+      join: { studyId: study.id, sessions: 2 },
+    });
+
+    const res = await app.request('POST', '/api/participants', {
+      body: { personalCode: first.personalCode, consentVersion: 1, choices: {} },
+    });
+    const joined = JoinResponseSchema.parse(res.body);
+    expect(joined).toMatchObject({ code: 'T001', personalCode: null });
+    const twice = await app.request('POST', '/api/participants', {
+      body: { personalCode: first.personalCode, consentVersion: 1, choices: {} },
+    });
+    expect([twice.status, code(twice.body)]).toEqual([409, 'already_joined']);
+
+    const stored = await app.database.collections.participants.findOne({ _id: first.id });
+    expect(stored?.assignment).toMatchObject({ method: 'block', block: 1 });
+    const allocations = await app.database.collections.allocations
+      .find({ studyId: study.id })
+      .toArray();
+    expect(allocations.map((a) => a.pool)).toEqual(['test']);
+
+    // Test participants skip the 48-hour gap.
+    const { body } = await start(joined.token);
+    await app.request('POST', `/api/sessions/${body.session.id}/end`, {
+      token: joined.token,
+      body: { reason: 'finished' },
+    });
+    expect((await start(joined.token)).body.session.index).toBe(2);
+  });
+
+  it('carry their condition with manual assignment, where the study code does not work', async () => {
+    const study = await openStudy({
+      assignment: { method: 'manual', blockSize: null },
+      conditions: ['Hints'],
+    });
+    const join = await app.request('GET', `/api/join/${study.joinCode}`);
+    expect([join.status, code(join.body)]).toEqual([409, 'personal_code_needed']);
+    const missing = await app.request('POST', `/api/studies/${study.id}/participants`, {
+      cookie,
+      body: { count: 1, isTest: false },
+    });
+    expect([missing.status, code(missing.body)]).toEqual([400, 'condition_needed']);
+
+    const hints = (await conditionsOf(study.id))[1];
+    const [made] = await makeCodes(study.id, { count: 1, isTest: false, conditionId: hints?.id });
+    expect(made).toMatchObject({ code: 'P001', conditionId: hints?.id });
+    const res = await app.request('POST', '/api/participants', {
+      body: { personalCode: made?.personalCode, consentVersion: 1, choices: {} },
+    });
+    const { token } = JoinResponseSchema.parse(res.body);
+    expect((await start(token)).body.session.conditionId).toBe(hints?.id);
+
+    const list = ParticipantListResponse.parse(
+      (await app.request('GET', `/api/studies/${study.id}/participants`, { cookie })).body,
+    );
+    expect(list.participants).toMatchObject([
+      { code: 'P001', conditionId: hints?.id, consentVersion: 1, sessionsDone: 0 },
+    ]);
+  });
+
+  it('may name a condition only for test codes when assignment is random', async () => {
+    const study = await openStudy({ conditions: ['Hints'] });
+    const hints = (await conditionsOf(study.id))[1];
+    const real = await app.request('POST', `/api/studies/${study.id}/participants`, {
+      cookie,
+      body: { count: 1, isTest: false, conditionId: hints?.id },
+    });
+    expect([real.status, code(real.body)]).toEqual([400, 'condition_not_allowed']);
+    const [test] = await makeCodes(study.id, { count: 1, isTest: true, conditionId: hints?.id });
+    expect(test?.conditionId).toBe(hints?.id);
   });
 });
 

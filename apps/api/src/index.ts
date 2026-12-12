@@ -2,27 +2,64 @@ import { loadTasks } from '@tunnelma/tasks';
 
 import { createApp } from './app';
 import { loadConfig } from './config';
-import { createDatabase, ensureIndexes } from './db';
+import { createDatabase } from './db';
+import { prepareDatabase } from './db/migrations';
 import { endInactiveSessions } from './services/sessions';
+import { SWEEP_INTERVAL_MS, sweepData } from './services/withdrawal';
 
 const config = loadConfig();
-// Tasks are read once at start; a broken task stops the API with a clear message.
-const tasks = loadTasks(config.TASKS_DIR);
+// The bundled tasks are read once at start; a broken task stops the API with a clear message.
+const bundledTasks = loadTasks(config.TASKS_DIR);
 const database = createDatabase(config.MONGODB_URI);
-const app = createApp({ database, tasks, config });
 
-ensureIndexes(database.collections).catch((error: unknown) => {
-  console.error('[api] could not create database indexes:', error);
-});
+let ready = false;
+const app = createApp({ database, config, ready: () => ready });
 
-// Sessions whose browser went away without finishing are closed after SESSION_TIMEOUT_MINUTES.
+/**
+ * Migrations and indexes run before the API serves data. MongoDB may still be starting, so this
+ * keeps trying; meanwhile /api/health reports the database as down and other requests get 503.
+ */
+async function prepare(): Promise<void> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      const ran = await prepareDatabase(database.collections, bundledTasks);
+      if (ran.length > 0) console.log(`[api] ran migrations: ${ran.join(', ')}`);
+      ready = true;
+      return;
+    } catch (error) {
+      console.error(`[api] could not prepare the database (attempt ${String(attempt)}):`, error);
+      await new Promise((resolve) => setTimeout(resolve, Math.min(30_000, attempt * 2_000)));
+    }
+  }
+}
+void prepare();
+
+/**
+ * Every 10 minutes: sessions whose browser went away without finishing are closed after
+ * SESSION_TIMEOUT_MINUTES; withdrawn participants' data, and the data of closed studies whose
+ * retention period has ended, is deleted.
+ */
 const sweep = setInterval(() => {
-  endInactiveSessions(database.collections, new Date(), config.SESSION_TIMEOUT_MINUTES).catch(
+  if (!ready) return;
+  const now = new Date();
+  endInactiveSessions(database.collections, now, config.SESSION_TIMEOUT_MINUTES).catch(
     (error: unknown) => {
       console.error('[api] could not end inactive sessions:', error);
     },
   );
-}, 10 * 60_000);
+  sweepData(database.collections, now).then(
+    ({ participants, studies }) => {
+      if (participants + studies > 0) {
+        console.log(
+          `[api] deleted the data of ${String(participants)} withdrawn participants and ${String(studies)} studies past retention`,
+        );
+      }
+    },
+    (error: unknown) => {
+      console.error('[api] could not delete data due for deletion:', error);
+    },
+  );
+}, SWEEP_INTERVAL_MS);
 sweep.unref();
 
 const server = app.listen(config.PORT, config.HOST, (error) => {
@@ -35,7 +72,9 @@ const server = app.listen(config.PORT, config.HOST, (error) => {
     );
     process.exit(1);
   }
-  console.log(`[api] listening on http://${config.HOST}:${config.PORT} with ${tasks.length} tasks`);
+  console.log(
+    `[api] listening on http://${config.HOST}:${config.PORT} (${bundledTasks.length} bundled tasks)`,
+  );
 });
 
 function shutdown(signal: string): void {

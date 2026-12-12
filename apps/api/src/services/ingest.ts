@@ -1,5 +1,10 @@
 import type { ClientEvent, EventBatchResponse, EventResult } from '@tunnelma/shared';
-import { ClientEvent as ClientEventSchema, isBiometricType, isEventType } from '@tunnelma/shared';
+import {
+  ClientEvent as ClientEventSchema,
+  isBiometricType,
+  isEventType,
+  isServerEventType,
+} from '@tunnelma/shared';
 import type { WriteError } from 'mongodb';
 import { MongoBulkWriteError } from 'mongodb';
 
@@ -50,6 +55,8 @@ export function judge(raw: unknown, sender: Sender): Verdict {
     }
   }
   if (!isEventType(type)) return reject('unknown_type', `Unknown event type: ${type || '(none)'}.`);
+  if (isServerEventType(type))
+    return reject('server_only', `Only the server makes ${type} events.`);
 
   const parsed = ClientEventSchema.safeParse(raw);
   if (!parsed.success) {
@@ -93,6 +100,8 @@ export async function ingest(
   const now = ctx.now();
   const results: EventResult[] = [];
   const accepted: { index: number; event: ClientEvent }[] = [];
+  // Refused events per session of this participant, for the data-quality view.
+  const refused = new Map<string, number>();
   for (const raw of raws) {
     const verdict = judge(raw, sender);
     if ('event' in verdict) {
@@ -100,7 +109,18 @@ export async function ingest(
       results.push({ eventId: verdict.event.eventId, status: 'accepted' });
     } else {
       results.push(verdict.result);
+      const sessionId = (raw as { sessionId?: unknown } | null)?.sessionId;
+      if (typeof sessionId === 'string' && sender.sessions.has(sessionId)) {
+        refused.set(sessionId, (refused.get(sessionId) ?? 0) + 1);
+      }
     }
+  }
+  if (refused.size > 0) {
+    await ctx.c.sessions.bulkWrite(
+      [...refused].map(([id, n]) => ({
+        updateOne: { filter: { _id: id }, update: { $inc: { rejectedEvents: n } } },
+      })),
+    );
   }
 
   if (accepted.length > 0) {

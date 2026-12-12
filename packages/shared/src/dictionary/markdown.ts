@@ -32,6 +32,7 @@ export function renderDataDictionary(): string {
   );
   for (const table of EXPORT_TABLES) out.push(`| \`${table.file}\` | ${table.description} |`);
   out.push(
+    '| `tasks/<id>@<version>.yaml` | The exact content of each task version in `task_versions.csv`, in the task file format, without the reference solution. |',
     '| `study.json` | The study settings: mode, consent texts, check-in settings and task list. |',
     '| `DATA_DICTIONARY.md` | This file. |',
     '| `README.txt` | When and by whom the export was made, and the schema version. |',

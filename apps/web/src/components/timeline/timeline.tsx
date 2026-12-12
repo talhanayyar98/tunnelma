@@ -123,7 +123,11 @@ export function Timeline({ data }: { data: TimelineData }): ReactNode {
   const lastBefore = [
     ...data.tasks.map((m) => ({ ...m, what: `opened task ${m.label}` })),
     ...data.runs.map((m) => ({ ...m, what: `run (${m.label})` })),
-    ...data.checkins.map((m) => ({ ...m, what: `check-in ${m.kind}: ${m.label}` })),
+    ...data.checkins.map((m) => ({
+      ...m,
+      what: m.kind === 'questionnaire' ? m.label : `check-in ${m.kind}: ${m.label}`,
+    })),
+    ...data.support.map((m) => ({ ...m, what: `support: ${m.label}` })),
   ]
     .filter((m) => m.t <= moment)
     .reduce<{ t: number; what: string } | undefined>(
@@ -175,9 +179,15 @@ export function Timeline({ data }: { data: TimelineData }): ReactNode {
     },
     {
       id: 'checkins',
-      label: 'Check-ins',
-      count: data.checkins.filter((m) => m.kind === 'shown').length,
+      label: 'Self-reports',
+      count: data.checkins.filter((m) => m.kind === 'shown' || m.kind === 'questionnaire').length,
       body: <Markers markers={data.checkins} start={start} span={span} />,
+    },
+    {
+      id: 'support',
+      label: 'Support',
+      count: data.support.filter((m) => m.kind === 'delivered' || m.kind === 'trigger').length,
+      body: <Markers markers={data.support} start={start} span={span} />,
     },
     {
       id: 'page',
@@ -262,7 +272,8 @@ export function Timeline({ data }: { data: TimelineData }): ReactNode {
         Shaded: <i data-kind="hidden" /> tab hidden or page closed <i data-kind="offline" /> offline{' '}
         <i data-kind="idle" /> idle (30 s or more without typing). Runs: <i data-kind="passed" />{' '}
         all tests passed <i data-kind="failed" /> tests failed <i data-kind="error" /> error or time
-        limit.
+        limit. Support: <i data-kind="delivered" /> hint given <i data-kind="trigger" /> trigger
+        logged or held back by a limit.
       </p>
     </figure>
   );

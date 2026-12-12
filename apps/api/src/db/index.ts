@@ -1,16 +1,23 @@
 import type { Collection, Db } from 'mongodb';
-import { MongoClient } from 'mongodb';
+import { MongoClient, MongoServerError } from 'mongodb';
 
 import type {
+  AllocationDoc,
+  AuditDoc,
   ConditionDoc,
   ConsentDoc,
   CounterDoc,
   EventDoc,
   LoginDoc,
+  MigrationDoc,
   ParticipantDoc,
+  QuestionnaireDoc,
   ResearcherDoc,
   SessionDoc,
   StudyDoc,
+  TaskDoc,
+  TaskSetDoc,
+  TaskVersionDoc,
 } from './types';
 
 export type * from './types';
@@ -20,11 +27,18 @@ export interface Collections {
   logins: Collection<LoginDoc>;
   studies: Collection<StudyDoc>;
   conditions: Collection<ConditionDoc>;
+  questionnaires: Collection<QuestionnaireDoc>;
   participants: Collection<ParticipantDoc>;
   consents: Collection<ConsentDoc>;
   sessions: Collection<SessionDoc>;
   events: Collection<EventDoc>;
   counters: Collection<CounterDoc>;
+  tasks: Collection<TaskDoc>;
+  taskVersions: Collection<TaskVersionDoc>;
+  taskSets: Collection<TaskSetDoc>;
+  audit: Collection<AuditDoc>;
+  migrations: Collection<MigrationDoc>;
+  allocations: Collection<AllocationDoc>;
 }
 
 export interface Database {
@@ -64,12 +78,24 @@ export function collectionsOf(db: Db): Collections {
     logins: db.collection('logins'),
     studies: db.collection('studies'),
     conditions: db.collection('conditions'),
+    questionnaires: db.collection('questionnaires'),
     participants: db.collection('participants'),
     consents: db.collection('consents'),
     sessions: db.collection('sessions'),
     events: db.collection('events'),
     counters: db.collection('counters'),
+    tasks: db.collection('tasks'),
+    taskVersions: db.collection('taskVersions'),
+    taskSets: db.collection('taskSets'),
+    audit: db.collection('audit'),
+    migrations: db.collection('migrations'),
+    allocations: db.collection('allocations'),
   };
+}
+
+/** True for MongoDB's duplicate-key error (a unique index refused the write). */
+export function isDuplicateKey(error: unknown): boolean {
+  return error instanceof MongoServerError && error.code === 11000;
 }
 
 /** Creates the indexes the API relies on. Safe to run on every start. */
@@ -79,15 +105,30 @@ export async function ensureIndexes(c: Collections): Promise<void> {
     c.logins.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }, undefined),
     c.studies.createIndex({ joinCode: 1 }, { unique: true }, undefined),
     c.conditions.createIndex({ studyId: 1 }),
-    c.participants.createIndex({ tokenHash: 1 }, { unique: true }, undefined),
+    c.questionnaires.createIndex({ studyId: 1, order: 1 }),
+    // Codes made in advance hold no token and may have no personal code: those are left out.
+    c.participants.createIndex(
+      { tokenHashes: 1 },
+      { unique: true, partialFilterExpression: { tokenHashes: { $type: 'string' } } },
+      undefined,
+    ),
+    c.participants.createIndex(
+      { personalCodeHash: 1 },
+      { unique: true, partialFilterExpression: { personalCodeHash: { $type: 'string' } } },
+      undefined,
+    ),
     c.participants.createIndex({ studyId: 1, code: 1 }, { unique: true }, undefined),
     c.consents.createIndex({ participantId: 1 }),
     c.consents.createIndex({ studyId: 1 }),
     c.sessions.createIndex({ participantId: 1, status: 1 }),
+    c.sessions.createIndex({ participantId: 1, index: 1 }),
     c.sessions.createIndex({ studyId: 1, startedAt: -1 }),
     c.sessions.createIndex({ status: 1, lastSeenAt: 1 }),
     c.events.createIndex({ sessionId: 1, clientMono: 1 }),
     c.events.createIndex({ studyId: 1, sessionId: 1, clientMono: 1 }),
     c.events.createIndex({ studyId: 1, type: 1, sessionId: 1, clientMono: 1 }),
+    c.taskVersions.createIndex({ taskId: 1, revision: 1 }),
+    c.audit.createIndex({ studyId: 1, _id: -1 }),
+    c.allocations.createIndex({ studyId: 1, pool: 1, block: -1 }),
   ]);
 }

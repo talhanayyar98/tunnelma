@@ -7,10 +7,11 @@ import type { ReactNode } from 'react';
 import type { UploadState } from '../../lib/logger/uploader';
 import { sharedRunner } from '../../lib/runner/shared';
 import { StudyController } from '../../lib/study/controller';
+import { SupportPoller } from '../../lib/study/support-poll';
 import type { ActiveSession } from '../../lib/study/session';
 import { browserWorkStore } from '../../lib/study/work';
 import { CheckinCard } from '../checkin/checkin-card';
-import { Markdown } from '../markdown';
+import { HintCard } from '../support/hint-card';
 import { Alert } from '../ui/alert';
 import { ConfirmDialog } from '../ui/dialog';
 import { Icon, PythonFileIcon } from '../ui/icons';
@@ -19,6 +20,7 @@ import { Loading, Spinner } from '../ui/spinner';
 import { CursorStore, IdeStatus } from './ide-status';
 import { RecordedPanel } from './recorded-panel';
 import { RunOutput } from './run-output';
+import { TaskBrief } from './task-brief';
 
 const CodeEditor = dynamic(() => import('../editor/code-editor'), {
   ssr: false,
@@ -41,18 +43,14 @@ const UPLOAD_TEXT: Record<Exclude<UploadState, 'ok'>, string> = {
   stopped: 'The server no longer accepts this session.',
 };
 
-/** Prompts usually start with the task title as a heading; the page shows the title already. */
-function promptBody(prompt: string, title: string): string {
-  const [first = '', ...rest] = prompt.split('\n');
-  return first.trim() === `# ${title}` ? rest.join('\n').trimStart() : prompt;
-}
-
 interface Props {
   session: ActiveSession;
   onFinish: (reason: 'finished' | 'left') => void;
+  /** The participant withdrew: the page clears this browser and leaves. */
+  onWithdrawn: () => Promise<void>;
 }
 
-export function Workspace({ session, onFinish }: Props): ReactNode {
+export function Workspace({ session, onFinish, onWithdrawn }: Props): ReactNode {
   const { start, logger } = session;
   const [controller] = useState(
     () =>
@@ -63,6 +61,18 @@ export function Workspace({ session, onFinish }: Props): ReactNode {
         logger,
         runner: sharedRunner(),
         store: browserWorkStore,
+        isVisible: () => document.visibilityState === 'visible',
+      }),
+  );
+  const [poller] = useState(
+    () =>
+      new SupportPoller({
+        sessionId: start.session.id,
+        token: session.participant.token,
+        logger,
+        onHints: (hints) => {
+          controller.hintsArrived(hints);
+        },
         isVisible: () => document.visibilityState === 'visible',
       }),
   );
@@ -77,10 +87,12 @@ export function Workspace({ session, onFinish }: Props): ReactNode {
 
   useEffect(() => {
     controller.start();
+    poller.start();
     return () => {
       controller.stop();
+      poller.stop();
     };
-  }, [controller]);
+  }, [controller, poller]);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -114,7 +126,11 @@ export function Workspace({ session, onFinish }: Props): ReactNode {
         <div className="study-id">
           <LogoMark size={30} />
           <div>
-            <span className="study-kicker">Tunnelma study</span>
+            <span className="study-kicker">
+              {start.scheduled.count > 1
+                ? `${start.scheduled.title} · session ${String(start.session.index)} of ${String(start.scheduled.count)}`
+                : 'Tunnelma study'}
+            </span>
             <span className="study-title">{start.study.title}</span>
           </div>
         </div>
@@ -156,7 +172,15 @@ export function Workspace({ session, onFinish }: Props): ReactNode {
           >
             {UPLOAD_LABEL[upload]}
           </span>
-          <RecordedPanel participantCode={start.participantCode} />
+          <RecordedPanel
+            participantCode={start.participantCode}
+            token={session.participant.token}
+            onWithdrawn={async () => {
+              poller.stop();
+              controller.stop();
+              await onWithdrawn();
+            }}
+          />
           <span className="participant-chip" title="Your participant code">
             <Icon name="user" size={15} />
             <span className="visually-hidden">You take part as </span>
@@ -184,23 +208,35 @@ export function Workspace({ session, onFinish }: Props): ReactNode {
       <div className="panes">
         <article className="brief" aria-labelledby="task-title">
           <div className="brief-scroll">
-            <header className="brief-head">
-              <div className="brief-meta">
-                <span className="task-count">
-                  Task {state.position + 1} of {tasks.length}
-                </span>
-                <span className="chip" data-difficulty={task.difficulty}>
-                  {task.difficulty}
-                </span>
-                {solved && (
+            <TaskBrief
+              task={task}
+              kicker={`Task ${String(state.position + 1)} of ${String(tasks.length)}`}
+              badges={
+                solved && (
                   <span className="chip solved-chip">
                     <Icon name="check" size={14} /> solved
                   </span>
-                )}
-              </div>
-              <h1 id="task-title">{task.title}</h1>
-            </header>
-            <Markdown>{promptBody(task.prompt, task.title)}</Markdown>
+                )
+              }
+              notes={
+                state.hints.length > 0 && (
+                  <div className="hints">
+                    {state.hints.map((hint) => (
+                      <HintCard
+                        key={hint.hintId}
+                        hint={hint}
+                        onRate={(rating) => {
+                          controller.rateHint(hint.hintId, rating);
+                        }}
+                        onDismiss={() => {
+                          controller.dismissHint(hint.hintId);
+                        }}
+                      />
+                    ))}
+                  </div>
+                )
+              }
+            />
           </div>
           <footer className="brief-nav">
             <button

@@ -1,9 +1,20 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
+import { testsOf } from '@tunnelma/shared';
 import { loadPyodide } from 'pyodide';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import type { PythonRuntime } from './harness';
 import { installHarness, runWithHarness } from './harness';
-import { loadTasks, toPublicTask, versionOf } from './index';
+import {
+  loadTasks,
+  parseTaskYaml,
+  taskSetToYaml,
+  taskToYaml,
+  TaskFileError,
+  versionOf,
+} from './index';
 
 const tasks = loadTasks();
 let python: PythonRuntime;
@@ -26,29 +37,90 @@ describe('task files', () => {
     ]);
   });
 
-  it('keeps the solution out of the public task', () => {
-    for (const task of tasks) expect(toPublicTask(task)).not.toHaveProperty('solution');
+  it('gives every task scripted hints', () => {
+    for (const task of tasks) expect(task.hints.length).toBeGreaterThanOrEqual(2);
   });
 
-  it('versions change with the content and nothing else', () => {
+  it('versions change with the content and not with the solution', () => {
     const [task] = tasks;
     if (!task) throw new Error('No tasks');
     const { version: _version, solution: _solution, ...content } = task;
     expect(versionOf(content)).toBe(task.version);
     expect(versionOf({ ...content, prompt: `${content.prompt} ` })).not.toBe(task.version);
+    expect(versionOf({ ...content, hints: [...content.hints, 'One more.'] })).not.toBe(
+      task.version,
+    );
+  });
+
+  it('hashes a task without example tests and hints as Phase 1 did', () => {
+    const loops = tasks.find((t) => t.id === 'py-loops');
+    if (!loops) throw new Error('No py-loops');
+    // The version Phase 1 recorded for py-loops, before it had hints.
+    expect(versionOf({ ...loops, hints: [], exampleTests: '' })).toBe('ed295e5d8dea');
+  });
+});
+
+describe('YAML', () => {
+  it('reads back what it writes, for a task and a task set', () => {
+    for (const task of tasks) {
+      const { version: _version, ...file } = task;
+      const parsed = parseTaskYaml(taskToYaml(file));
+      expect(parsed).toEqual({ kind: 'task', task: { format: 'tunnelma-task/1', ...file } });
+    }
+    const set = { title: 'Week 1', description: 'Basics', tasks: tasks.slice(0, 2) };
+    const parsed = parseTaskYaml(taskSetToYaml(set));
+    expect(parsed.kind).toBe('taskSet');
+    if (parsed.kind === 'taskSet')
+      expect(parsed.set.tasks.map((t) => t.id)).toEqual(set.tasks.map((t) => t.id));
+  });
+
+  it('writes the bundled files exactly as the exporter would', () => {
+    for (const task of tasks) {
+      const { version: _version, ...file } = task;
+      const text = readFileSync(
+        path.resolve(import.meta.dirname, `../tasks/${task.id}.task.yaml`),
+        'utf8',
+      );
+      expect(text).toBe(taskToYaml(file));
+    }
+  });
+
+  it('explains what is wrong with a file', () => {
+    expect(() => parseTaskYaml('title: no format')).toThrow(TaskFileError);
+    expect(() => parseTaskYaml('format: tunnelma-task/1\nid: Bad Id\n')).toThrow(/id/);
+    expect(() => parseTaskYaml('a: [unclosed')).toThrow(/Not valid YAML/);
+  });
+
+  it('fills in optional fields', () => {
+    const minimal = [
+      'format: tunnelma-task/1',
+      'id: tiny',
+      'title: Tiny',
+      'language: python',
+      'difficulty: easy',
+      'tags: []',
+      'prompt: Do it.',
+      'starterCode: ""',
+      'tests: "def test_a():\\n    assert True\\n"',
+    ].join('\n');
+    const parsed = parseTaskYaml(minimal);
+    expect(parsed).toMatchObject({
+      kind: 'task',
+      task: { hints: [], exampleTests: '', solution: '' },
+    });
   });
 });
 
 describe.each(tasks)('task $id', (task) => {
   it('the solution passes every test', () => {
-    const result = runWithHarness(python, task.solution, task.tests);
+    const result = runWithHarness(python, task.solution, testsOf(task));
     expect(result.error).toBeNull();
     expect(result.tests.length).toBeGreaterThan(0);
     expect(result.tests.filter((t) => !t.passed)).toEqual([]);
   });
 
   it('the starter code does not pass every test', () => {
-    const result = runWithHarness(python, task.starterCode, task.tests);
+    const result = runWithHarness(python, task.starterCode, testsOf(task));
     const allPassed = result.status === 'ok' && result.tests.every((t) => t.passed);
     expect(allPassed).toBe(false);
   });

@@ -5,12 +5,25 @@ import { columnsOf, rowOf } from './dictionary/columns';
 import { ConsentRecord, Condition, Participant, Session } from './entities';
 import type { EventType, StoredEvent } from './events';
 import { EVENT_SCHEMAS, StoredEnvelope } from './events';
-import { TaskSummary } from './tasks';
+import {
+  QuestionnaireAnswerRow,
+  QuestionnaireItemRow,
+  QuestionnaireScoreRow,
+  ScheduleRow,
+  SessionSummaryRow,
+} from './export-rows';
+import { TaskVersionRow } from './tasks';
 
 /** The tables in every study export, besides the event files. */
 export const EXPORT_TABLES: { file: string; description: string; schema: z.ZodType }[] = [
   { file: 'participants.csv', description: 'One row per participant.', schema: Participant },
   { file: 'sessions.csv', description: 'One row per session.', schema: Session },
+  {
+    file: 'session_summary.csv',
+    description:
+      'One row per session with counts from its events: the table for comparing conditions.',
+    schema: SessionSummaryRow,
+  },
   { file: 'conditions.csv', description: 'One row per condition of the study.', schema: Condition },
   {
     file: 'consents.csv',
@@ -18,9 +31,30 @@ export const EXPORT_TABLES: { file: string; description: string; schema: z.ZodTy
     schema: ConsentRecord,
   },
   {
-    file: 'tasks.csv',
-    description: 'One row per task version used in the study.',
-    schema: TaskSummary,
+    file: 'task_versions.csv',
+    description:
+      'One row per task version the study used: those its sessions got and those its schedule fixed.',
+    schema: TaskVersionRow,
+  },
+  {
+    file: 'schedule.csv',
+    description: 'One row per task of each scheduled session, with the task version it uses.',
+    schema: ScheduleRow,
+  },
+  {
+    file: 'questionnaire_items.csv',
+    description: 'The questionnaire codebook: one row per item of every version.',
+    schema: QuestionnaireItemRow,
+  },
+  {
+    file: 'questionnaire_answers.csv',
+    description: 'One row per answer (long format); skipped items have no row.',
+    schema: QuestionnaireAnswerRow,
+  },
+  {
+    file: 'questionnaire_scores.csv',
+    description: 'One row per questionnaire response and subscale: the subscale mean.',
+    schema: QuestionnaireScoreRow,
   },
 ];
 

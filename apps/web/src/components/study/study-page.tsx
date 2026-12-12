@@ -1,5 +1,7 @@
 'use client';
 
+import type { ProgressResponse } from '@tunnelma/shared';
+import { ProgressResponse as ProgressSchema } from '@tunnelma/shared';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -16,8 +18,10 @@ import {
   loggerOptions,
   releaseSession,
 } from '../../lib/study/session';
+import { nextSession, saveFinished } from '../../lib/study/finished';
 import { browserWorkStore } from '../../lib/study/work';
 import { useBeforeUnload } from '../../lib/use-before-unload';
+import { QuestionnaireRunner } from '../questionnaire/questionnaire-runner';
 import { Alert } from '../ui/alert';
 import { Icon } from '../ui/icons';
 import { SiteHeader } from '../ui/site-header';
@@ -28,8 +32,18 @@ import { Workspace } from './workspace';
 type Phase =
   | { kind: 'loading' }
   | { kind: 'locked' }
-  | { kind: 'error'; message: string; rejoin: boolean }
+  /** rejoin: the token is unknown. back: the schedule says no (not open yet, or all done). */
+  | { kind: 'error'; message: string; rejoin: boolean; back: boolean }
+  /** Questionnaires to answer before the tasks. */
+  | { kind: 'before'; session: ActiveSession }
   | { kind: 'ready'; session: ActiveSession }
+  /** The session has ended; its questionnaires come before the thank-you page. */
+  | {
+      kind: 'after';
+      session: ActiveSession;
+      progress: ProgressResponse;
+      pending: NonNullable<ProgressResponse['pending']>;
+    }
   | {
       kind: 'finishing';
       session: ActiveSession;
@@ -43,7 +57,7 @@ export default function StudyPage({ studyId }: { studyId: string }): ReactNode {
   const [participant] = useState(() => loadParticipant(studyId));
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
   // Work is kept in this browser either way, but closing the tab ends nothing cleanly: ask first.
-  useBeforeUnload(phase.kind === 'ready' || phase.kind === 'finishing');
+  useBeforeUnload(phase.kind !== 'loading' && phase.kind !== 'locked' && phase.kind !== 'error');
 
   useEffect(() => {
     if (!participant) return;
@@ -51,23 +65,35 @@ export default function StudyPage({ studyId }: { studyId: string }): ReactNode {
     acquireSession(participant).then(
       (outcome) => {
         if (!active) return;
-        setPhase(outcome.kind === 'locked' ? outcome : { kind: 'ready', session: outcome.session });
+        if (outcome.kind === 'locked') setPhase(outcome);
+        else if (outcome.session.start.questionnaires.length > 0) {
+          setPhase({ kind: 'before', session: outcome.session });
+        } else setPhase({ kind: 'ready', session: outcome.session });
       },
       (error: unknown) => {
         if (!active) return;
+        // The last session's questionnaires come first: the progress page asks them.
+        if (error instanceof ApiRequestError && error.code === 'questionnaire_pending') {
+          router.replace(`/study/${studyId}`);
+          return;
+        }
         // The server does not know this participant (any more): joining again is the way back.
         const rejoin = error instanceof ApiRequestError && error.status === 401;
+        const back = error instanceof ApiRequestError && error.status === 409;
         if (rejoin) clearParticipant();
-        setPhase({ kind: 'error', message: errorMessage(error), rejoin });
+        setPhase({ kind: 'error', message: errorMessage(error), rejoin, back });
       },
     );
     return () => {
       active = false;
       releaseSession(participant);
     };
-  }, [participant]);
+  }, [participant, router, studyId]);
 
-  /** Sends every event, ends the session on the server and shows the thank-you page. */
+  /**
+   * Sends every event, ends the session on the server, asks the questionnaires that follow it and
+   * shows the thank-you page.
+   */
   const complete = async (
     session: ActiveSession,
     reason: 'finished' | 'left',
@@ -98,13 +124,45 @@ export default function StudyPage({ studyId }: { studyId: string }): ReactNode {
       setPhase({ kind: 'finishing', session, reason, problem: errorMessage(error) });
       return;
     }
+    // What the thank-you page tells them: the next session, and the code to come back with.
+    const progress = await api('/participants/me', {
+      token: session.participant.token,
+      schema: ProgressSchema,
+    }).catch(() => null);
+    const pending = progress?.pending;
+    if (progress && pending?.sessionId === session.start.session.id) {
+      setPhase({ kind: 'after', session, progress, pending });
+      return;
+    }
+    thank(session, progress);
+  };
+
+  /** After withdrawing: removes everything of the participant from this browser and leaves. */
+  const withdrawn = async (session: ActiveSession): Promise<void> => {
+    await session.logger.discard().catch(() => undefined);
     browserWorkStore.clear(session.start.session.id);
     clearParticipant();
     forgetSession();
     disposeSharedRunner();
-    router.replace(
-      `/study/${studyId}/done?code=${encodeURIComponent(session.start.participantCode)}`,
-    );
+    router.replace(`/study/${studyId}/withdrawn`);
+  };
+
+  /** Forgets the participant in this browser and shows the thank-you page. */
+  const thank = (session: ActiveSession, progress: ProgressResponse | null): void => {
+    saveFinished({
+      studyId,
+      participantCode: session.start.participantCode,
+      personalCode: session.participant.personalCode,
+      sessions: progress?.sessions.length ?? session.start.scheduled.count,
+      done:
+        progress?.sessions.filter((s) => s.state === 'done').length ?? session.start.session.index,
+      next: progress ? nextSession(progress) : null,
+    });
+    browserWorkStore.clear(session.start.session.id);
+    clearParticipant();
+    forgetSession();
+    disposeSharedRunner();
+    router.replace(`/study/${studyId}/done`);
   };
 
   if (!participant) {
@@ -114,12 +172,19 @@ export default function StudyPage({ studyId }: { studyId: string }): ReactNode {
           icon="key"
           title="Join the study first"
           actions={
-            <Link className="button primary" href="/join">
-              Enter a study code <Icon name="arrow-right" />
-            </Link>
+            <>
+              <Link className="button primary" href="/join?with=personal">
+                I have a personal code <Icon name="arrow-right" />
+              </Link>
+              <Link className="button" href="/join">
+                Enter a study code
+              </Link>
+            </>
           }
         >
-          <p>This browser has not joined this study. Enter the study code from your teacher.</p>
+          <p>
+            This browser has not joined this study, or has forgotten you after your last session.
+          </p>
         </StateCard>
       </Frame>
     );
@@ -152,8 +217,12 @@ export default function StudyPage({ studyId }: { studyId: string }): ReactNode {
             title="The session could not start"
             actions={
               phase.rejoin ? (
-                <Link className="button primary" href="/join">
+                <Link className="button primary" href="/join?with=personal">
                   Join again
+                </Link>
+              ) : phase.back ? (
+                <Link className="button primary" href={`/study/${studyId}`}>
+                  <Icon name="arrow-left" /> Your sessions
                 </Link>
               ) : (
                 <button
@@ -172,6 +241,34 @@ export default function StudyPage({ studyId }: { studyId: string }): ReactNode {
           </StateCard>
         </Frame>
       );
+    case 'before':
+    case 'after': {
+      const { start, participant: who } = phase.session;
+      const many = start.scheduled.count > 1;
+      const index = String(start.session.index);
+      return (
+        <Frame>
+          <QuestionnaireRunner
+            forms={phase.kind === 'before' ? start.questionnaires : phase.pending.questionnaires}
+            sessionId={start.session.id}
+            token={who.token}
+            context={
+              phase.kind === 'before'
+                ? many
+                  ? `Before session ${index}`
+                  : 'Before you start'
+                : many
+                  ? `After session ${index}`
+                  : 'After the session'
+            }
+            onDone={() => {
+              if (phase.kind === 'before') setPhase({ kind: 'ready', session: phase.session });
+              else thank(phase.session, phase.progress);
+            }}
+          />
+        </Frame>
+      );
+    }
     case 'ready':
       return (
         <Workspace
@@ -179,6 +276,7 @@ export default function StudyPage({ studyId }: { studyId: string }): ReactNode {
           onFinish={(reason) => {
             void complete(phase.session, reason, false);
           }}
+          onWithdrawn={() => withdrawn(phase.session)}
         />
       );
     case 'finishing':
