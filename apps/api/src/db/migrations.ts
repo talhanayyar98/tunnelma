@@ -5,6 +5,7 @@
  */
 import type { TaskSource } from '@tunnelma/tasks';
 
+import { addMissingSlugs } from '../services/slugs';
 import { importBundledTasks } from '../services/tasks';
 import type { Collections } from './index';
 import { ensureIndexes } from './index';
@@ -32,6 +33,12 @@ export const MIGRATIONS: Migration[] = [
     id: '2026-12-002-schedules-and-codes',
     async run({ c, now }: MigrationContext): Promise<void> {
       await migrateToSchedules(c, now);
+    },
+  },
+  {
+    id: '2026-12-003-slugs',
+    async run({ c }: MigrationContext): Promise<void> {
+      await addMissingSlugs(c);
     },
   },
 ];

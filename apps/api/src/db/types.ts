@@ -38,6 +38,8 @@ export interface LoginDoc {
 
 export interface StudyDoc {
   _id: string;
+  /** Readable name for links; follows the title while a draft, fixed once opened. */
+  slug: string;
   title: string;
   description: string;
   mode: StudyMode;
@@ -191,6 +193,8 @@ export interface TaskVersionDoc extends Omit<TaskContent, 'id'> {
 
 export interface TaskSetDoc {
   _id: string;
+  /** Readable name for links, made from the title when the set was created. */
+  slug: string;
   title: string;
   description: string;
   taskIds: string[];

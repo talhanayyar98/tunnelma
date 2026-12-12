@@ -12,6 +12,7 @@ import { taskSetYaml } from '../services/task-import';
 import {
   createTaskSet,
   findTaskSet,
+  findTaskSetByRef,
   setTaskSetArchived,
   taskSetStudies,
   toTaskSet,
@@ -62,8 +63,9 @@ export function taskSetRoutes(ctx: AppContext): Router {
     res.status(201).json(await respond(doc));
   });
 
+  // The task set page's link names the set by slug (or by id, in older links).
   router.get('/task-sets/:id', viewer, async (req, res) => {
-    res.json(await respond(await findTaskSet(ctx.c, param(req.params, 'id'))));
+    res.json(await respond(await findTaskSetByRef(ctx.c, param(req.params, 'id'))));
   });
 
   router.put('/task-sets/:id', researcher, async (req, res) => {

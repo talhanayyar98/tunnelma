@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { Id, IsoDateTime } from './ids';
+import { Id, IsoDateTime, Slug } from './ids';
 import { TaskId } from './tasks';
 
 const taskIds = z
@@ -12,6 +12,7 @@ const taskIds = z
 /** An ordered group of tasks. A study's sessions each use one. */
 export const TaskSet = z.object({
   id: Id,
+  slug: Slug.describe('Readable name for links, made from the title when the set was created.'),
   title: z.string().trim().min(1).max(200).describe('Task set title.'),
   description: z.string().max(2_000).describe('Notes for researchers.'),
   taskIds,

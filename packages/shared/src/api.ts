@@ -150,6 +150,7 @@ export type CreateParticipantsResponse = z.infer<typeof CreateParticipantsRespon
 
 export const StudySummary = Study.pick({
   id: true,
+  slug: true,
   title: true,
   mode: true,
   status: true,

@@ -104,6 +104,17 @@ export async function ensureIndexes(c: Collections): Promise<void> {
     c.researchers.createIndex({ email: 1 }, { unique: true }, undefined),
     c.logins.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }, undefined),
     c.studies.createIndex({ joinCode: 1 }, { unique: true }, undefined),
+    // Partial, so documents that never had a slug (such as in tests) do not clash.
+    c.studies.createIndex(
+      { slug: 1 },
+      { unique: true, partialFilterExpression: { slug: { $type: 'string' } } },
+      undefined,
+    ),
+    c.taskSets.createIndex(
+      { slug: 1 },
+      { unique: true, partialFilterExpression: { slug: { $type: 'string' } } },
+      undefined,
+    ),
     c.conditions.createIndex({ studyId: 1 }),
     c.questionnaires.createIndex({ studyId: 1, order: 1 }),
     // Codes made in advance hold no token and may have no personal code: those are left out.

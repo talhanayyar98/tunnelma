@@ -8,6 +8,7 @@ import {
   QUESTIONNAIRE_TEMPLATES,
   SCHEMA_VERSION,
   newId,
+  slugFrom,
 } from '@tunnelma/shared';
 import type { TaskSource } from '@tunnelma/tasks';
 
@@ -26,6 +27,7 @@ import type {
 } from '../../src/db';
 import { toEventDoc } from '../../src/db/mappers';
 import { blockOrder, blockSizeOf } from '../../src/services/assignment';
+import { studySlug, taskSetSlug } from '../../src/services/slugs';
 import { sha256 } from '../../src/services/studies';
 import { hashToken, newToken } from '../../src/services/tokens';
 import { Random } from './random';
@@ -34,6 +36,8 @@ import { simulate } from './simulate';
 import { addSupport } from './support';
 
 export const DEMO_JOIN_CODE = 'TRYME2';
+/** The demo study's link name, unless a real study already has it (then a number is added). */
+export const DEMO_SLUG = 'demo-introductory-python';
 export const SEED = 20_261_211;
 
 /** The scheduled sessions: three tasks, then two and two, in order of difficulty. */
@@ -167,6 +171,7 @@ export function buildDemo(options: {
 
   const taskSets = DEMO_SESSIONS.map((s, i): TaskSetDoc => ({
     _id: newId(createdAt.getTime()),
+    slug: slugFrom(`Demo ${String(i + 1)} ${s.title}`, 'task-set'),
     title: `Demo ${String(i + 1)}: ${s.title.toLowerCase()}`,
     description: `The tasks of session ${String(i + 1)} of the demo study.`,
     taskIds: s.tasks,
@@ -178,6 +183,7 @@ export function buildDemo(options: {
   const studyId = newId(createdAt.getTime());
   const study: StudyDoc = {
     _id: studyId,
+    slug: DEMO_SLUG,
     title: 'Demo: introductory Python',
     description:
       'Made-up sessions from the seed script, for trying the researcher pages. Join with the code to try the student side.',
@@ -634,6 +640,9 @@ export async function removeSynthetic(c: Collections): Promise<Removed> {
 /** Inserts the demo. The participant counter is set so people who try it get P017 onwards. */
 export async function insertDemo(c: Collections, demo: Demo): Promise<void> {
   const sessions = demo.participants.flatMap((p) => p.sessions);
+  // Real studies and sets keep their slugs; the demo takes the next free ones.
+  for (const set of demo.taskSets) set.slug = await taskSetSlug(c, set.slug);
+  demo.study.slug = await studySlug(c, demo.study.slug);
   await c.taskSets.insertMany(demo.taskSets);
   await c.studies.insertOne(demo.study);
   await c.conditions.insertMany(demo.conditions);

@@ -3,13 +3,16 @@ import { newId } from '@tunnelma/shared';
 import type { z } from 'zod';
 
 import type { Collections, TaskSetDoc } from '../db';
+import { isDuplicateKey } from '../db';
 import { HttpError } from '../http';
+import { byRef, taskSetSlug } from './slugs';
 
 type Input = z.output<typeof TaskSetInput>;
 
 export function toTaskSet(doc: TaskSetDoc, studies: number): TaskSetListItem {
   return {
     id: doc._id,
+    slug: doc.slug,
     title: doc.title,
     description: doc.description,
     taskIds: doc.taskIds,
@@ -23,6 +26,13 @@ export function toTaskSet(doc: TaskSetDoc, studies: number): TaskSetListItem {
 
 export async function findTaskSet(c: Collections, id: string): Promise<TaskSetDoc> {
   const doc = await c.taskSets.findOne({ _id: id });
+  if (!doc) throw new HttpError(404, 'not_found', 'No such task set.');
+  return doc;
+}
+
+/** A task set named in a page's link: by its slug, or by its id (older links). */
+export async function findTaskSetByRef(c: Collections, ref: string): Promise<TaskSetDoc> {
+  const doc = await c.taskSets.findOne(byRef(ref));
   if (!doc) throw new HttpError(404, 'not_found', 'No such task set.');
   return doc;
 }
@@ -59,7 +69,7 @@ export async function createTaskSet(
 ): Promise<TaskSetDoc> {
   const taskIds = input.taskIds;
   if (!options.checked) await checkTasks(c, taskIds);
-  const doc: TaskSetDoc = {
+  const doc: Omit<TaskSetDoc, 'slug'> = {
     _id: newId(options.now.getTime()),
     title: input.title,
     description: input.description,
@@ -69,8 +79,16 @@ export async function createTaskSet(
     updatedAt: options.now,
     archivedAt: null,
   };
-  await c.taskSets.insertOne(doc);
-  return doc;
+  // A slug taken at the same moment by another new set: pick again.
+  for (let attempt = 1; ; attempt += 1) {
+    const saved: TaskSetDoc = { ...doc, slug: await taskSetSlug(c, input.title) };
+    try {
+      await c.taskSets.insertOne(saved);
+      return saved;
+    } catch (error) {
+      if (!isDuplicateKey(error) || attempt === 3) throw error;
+    }
+  }
 }
 
 export async function updateTaskSet(

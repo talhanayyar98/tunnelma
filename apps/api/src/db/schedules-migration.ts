@@ -5,6 +5,7 @@
 import { DEFAULT_ASSIGNMENT, DEFAULT_SUPPORT, newId } from '@tunnelma/shared';
 import { MongoServerError } from 'mongodb';
 
+import { taskSetSlug } from '../services/slugs';
 import { latestVersions } from '../services/tasks';
 import type { Collections, StudyDoc, TaskVersionDoc } from './index';
 
@@ -23,6 +24,7 @@ async function studies(c: Collections, now: Date): Promise<void> {
       if (!existing) {
         await c.taskSets.insertOne({
           _id: taskSetId,
+          slug: await taskSetSlug(c, title),
           title,
           description: 'Made from the study’s task list when studies got schedules.',
           taskIds: study.taskIds,

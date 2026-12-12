@@ -29,14 +29,8 @@ import {
 import { ZipStream } from './zip';
 
 /** File name for a study export, such as `tunnelma-intro-python-2026-12-11.zip`. */
-export function exportFileName(study: StudyDoc, now: Date): string {
-  const slug = study.title
-    .toLowerCase()
-    .normalize('NFKD')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '')
-    .slice(0, 40);
-  return `tunnelma-${slug || 'study'}-${now.toISOString().slice(0, 10)}.zip`;
+export function exportFileName(study: Pick<StudyDoc, 'slug'>, now: Date): string {
+  return `tunnelma-${study.slug}-${now.toISOString().slice(0, 10)}.zip`;
 }
 
 /**

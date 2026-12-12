@@ -174,7 +174,7 @@ export const TaskVersionSummary = z.object({
   createdAt: IsoDateTime,
   createdBy: z.string().nullable().describe('Name of the researcher who saved it.'),
   studies: z
-    .array(z.object({ id: Id, title: z.string() }))
+    .array(z.object({ id: Id, slug: Slug, title: z.string() }))
     .describe('Studies whose sessions or schedule use this version.'),
 });
 export type TaskVersionSummary = z.infer<typeof TaskVersionSummary>;
@@ -217,7 +217,11 @@ export const TaskImportResponse = z.object({
     }),
   ),
   taskSet: z
-    .object({ id: Id.nullable().describe('Empty in a dry run.'), title: z.string() })
+    .object({
+      id: Id.nullable().describe('Empty in a dry run.'),
+      slug: Slug.nullable().describe('Empty in a dry run.'),
+      title: z.string(),
+    })
     .nullable(),
 });
 export type TaskImportResponse = z.infer<typeof TaskImportResponse>;

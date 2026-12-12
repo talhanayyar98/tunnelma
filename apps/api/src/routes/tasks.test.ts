@@ -164,6 +164,10 @@ describe('task sets', () => {
     const { taskSet } = TaskSetResponse.parse(res.body);
     setId = taskSet.id;
     expect(taskSet).toMatchObject({ description: '', studies: 0, archivedAt: null });
+    // Its page's link names it by a slug from the title.
+    expect(taskSet.slug).toBe('week-1');
+    const bySlug = await app.request('GET', '/api/task-sets/week-1', { cookie });
+    expect(TaskSetResponse.parse(bySlug.body).taskSet.id).toBe(setId);
 
     const edited = await app.request('PUT', `/api/task-sets/${setId}`, {
       cookie,
@@ -192,6 +196,7 @@ describe('task sets', () => {
     const body = TaskImportResponse.parse(res.body);
     expect(body.tasks.map((t) => t.outcome)).toEqual(['unchanged', 'unchanged']);
     expect(body.taskSet?.id).not.toBe(setId);
+    expect(body.taskSet?.slug).toBe('week-1-2');
     const sets = TaskSetListResponse.parse(
       (await app.request('GET', '/api/task-sets', { cookie })).body,
     );

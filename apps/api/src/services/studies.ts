@@ -21,6 +21,7 @@ import type { ConditionDoc, ResearcherDoc, ScheduledSessionDoc, StudyDoc } from 
 import { isDuplicateKey } from '../db';
 import { HttpError } from '../http';
 import { blockSizeOf } from './assignment';
+import { byRef, studySlug } from './slugs';
 import { latestVersions } from './tasks';
 
 export function generateJoinCode(): string {
@@ -34,7 +35,10 @@ export function sha256(text: string): string {
   return createHash('sha256').update(text, 'utf8').digest('hex');
 }
 
-/** Retries `insert` with a new join code while the code is already taken. */
+/**
+ * Retries `insert` with a new join code while the code is already taken. A new study's slug is
+ * picked again in each try, so a slug taken at the same moment also gets a second chance.
+ */
 async function withUniqueJoinCode<T>(insert: (code: string) => Promise<T>): Promise<T> {
   for (let attempt = 0; attempt < 8; attempt += 1) {
     try {
@@ -48,6 +52,16 @@ async function withUniqueJoinCode<T>(insert: (code: string) => Promise<T>): Prom
 
 export async function findStudy(ctx: AppContext, id: string): Promise<StudyDoc> {
   const study = await ctx.c.studies.findOne({ _id: id });
+  if (!study) throw new HttpError(404, 'not_found', 'No such study.');
+  return study;
+}
+
+/**
+ * A study named in a page's link: by its slug, or by its id (older links). Only reads take a
+ * slug; every change names the study by id.
+ */
+export async function findStudyByRef(ctx: AppContext, ref: string): Promise<StudyDoc> {
+  const study = await ctx.c.studies.findOne(byRef(ref));
   if (!study) throw new HttpError(404, 'not_found', 'No such study.');
   return study;
 }
@@ -178,7 +192,7 @@ export async function createStudy(
   await checkTaskSets(ctx, schedule);
   const now = ctx.now();
   const synthetic = options.synthetic ?? false;
-  const base: Omit<StudyDoc, 'joinCode'> = {
+  const base: Omit<StudyDoc, 'joinCode' | 'slug'> = {
     _id: newId(),
     title: input.title,
     description: input.description,
@@ -201,7 +215,7 @@ export async function createStudy(
     synthetic,
   };
   const study = await withUniqueJoinCode(async (joinCode) => {
-    const doc: StudyDoc = { ...base, joinCode };
+    const doc: StudyDoc = { ...base, joinCode, slug: await studySlug(ctx.c, input.title) };
     await ctx.c.studies.insertOne(doc);
     return doc;
   });
@@ -251,6 +265,10 @@ export async function updateStudy(
     if (value !== undefined) Object.assign(set, { [key]: value });
   }
   if (schedule) set.schedule = await nextSchedule(ctx, study, schedule);
+  // Links follow the title until the study opens; then they must keep working.
+  if (study.status === 'draft' && patch.title !== undefined && patch.title !== study.title) {
+    set.slug = await studySlug(ctx.c, patch.title, study._id);
+  }
 
   if (status !== undefined && status !== study.status) {
     if (status === 'draft') {
@@ -290,11 +308,16 @@ export async function updateStudy(
       },
     ];
   }
-  const updated = await ctx.c.studies.findOneAndUpdate(
-    { _id: id },
-    { $set: set },
-    { returnDocument: 'after' },
-  );
+  const updated = await ctx.c.studies
+    .findOneAndUpdate({ _id: id }, { $set: set }, { returnDocument: 'after' })
+    .catch((error: unknown) => {
+      if (!isDuplicateKey(error)) throw error;
+      throw new HttpError(
+        409,
+        'slug_taken',
+        'Another study took a title like this one at the same moment. Save again.',
+      );
+    });
   if (!updated) throw new HttpError(404, 'not_found', 'No such study.');
   return { before: study, after: updated };
 }

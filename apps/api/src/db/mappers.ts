@@ -40,6 +40,7 @@ export function toResearcher(doc: ResearcherDoc): Researcher {
 export function toStudy(doc: StudyDoc): Study {
   return {
     id: doc._id,
+    slug: doc.slug,
     title: doc.title,
     description: doc.description,
     mode: doc.mode,

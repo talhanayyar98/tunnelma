@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { CheckinConfig } from './checkins';
-import { Id, IsoDateTime } from './ids';
+import { Id, IsoDateTime, Slug } from './ids';
 import { Schedule } from './schedule';
 import { SupportConfig } from './support';
 import { TaskId, TaskVersion } from './tasks';
@@ -66,6 +66,9 @@ export type ConsentVersion = z.infer<typeof ConsentVersion>;
 
 export const Study = z.object({
   id: Id.describe('Study id.'),
+  slug: Slug.describe(
+    'Readable name for links, made from the title, such as intro-python-2027. It follows the title while the study is a draft and is fixed once it opens.',
+  ),
   title: z.string().min(1).max(200).describe('Study title.'),
   description: z.string().max(5_000).describe('Description for researchers.'),
   mode: StudyMode,

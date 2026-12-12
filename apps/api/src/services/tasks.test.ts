@@ -180,9 +180,10 @@ describe('versionStudies', () => {
     const c = database.collections;
     const [first, second] = [newId(), newId()];
     await c.studies.insertMany([
-      { _id: first, title: 'B study', joinCode: 'VSTUDA' },
+      { _id: first, slug: 'b-study', title: 'B study', joinCode: 'VSTUDA' },
       {
         _id: second,
+        slug: 'a-study',
         title: 'A study',
         joinCode: 'VSTUDB',
         schedule: [{ tasks: [{ id: 'py-versions', version: 'bbbbbbbbbbbb' }] }],
@@ -197,10 +198,10 @@ describe('versionStudies', () => {
     const studies = await versionStudies(c, 'py-versions');
     expect(Object.fromEntries(studies)).toEqual({
       aaaaaaaaaaaa: [
-        { id: second, title: 'A study' },
-        { id: first, title: 'B study' },
+        { id: second, slug: 'a-study', title: 'A study' },
+        { id: first, slug: 'b-study', title: 'B study' },
       ],
-      bbbbbbbbbbbb: [{ id: second, title: 'A study' }],
+      bbbbbbbbbbbb: [{ id: second, slug: 'a-study', title: 'A study' }],
     });
   });
 });

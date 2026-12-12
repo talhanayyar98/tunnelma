@@ -211,6 +211,35 @@ describe('studies', () => {
     expect(StudyResponse.parse(res.body).study.joinCode).not.toBe(study.joinCode);
   });
 
+  it('names a study in links by a slug from its title, numbered when taken', async () => {
+    const first = await create({ ...newStudy(), title: 'Emotions pilot' });
+    const second = await create({ ...newStudy(), title: 'Emotions: pilot!' });
+    expect([first.slug, second.slug]).toEqual(['emotions-pilot', 'emotions-pilot-2']);
+    for (const ref of [second.slug, second.id]) {
+      const res = await app.request('GET', `/api/studies/${ref}`, { cookie });
+      expect(StudyResponse.parse(res.body).study.id).toBe(second.id);
+    }
+    // Changes name the study by id only.
+    expect((await patch(second.slug, { description: 'Changed' })).status).toBe(404);
+  });
+
+  it('lets the slug follow the title while a draft, and fixes it once the study opens', async () => {
+    const study = await create({ ...newStudy(), title: 'Placeholder' });
+    expect(study.slug).toBe('placeholder');
+    const renamed = await patch(study.id, { title: 'Pair programming 2027' });
+    expect(StudyResponse.parse(renamed.body).study.slug).toBe('pair-programming-2027');
+    expect((await patch(study.id, { status: 'active' })).status).toBe(200);
+    const later = StudyResponse.parse(
+      (await patch(study.id, { title: 'Pair programming, spring' })).body,
+    ).study;
+    expect([later.title, later.slug]).toEqual([
+      'Pair programming, spring',
+      'pair-programming-2027',
+    ]);
+    // The slug it had before is free again.
+    expect((await create({ ...newStudy(), title: 'Placeholder' })).slug).toBe('placeholder');
+  });
+
   it('lists studies with their counts', async () => {
     const study = await create();
     const list = StudyListResponse.parse(
