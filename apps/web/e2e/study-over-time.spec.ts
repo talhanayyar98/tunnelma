@@ -47,7 +47,8 @@ test('a study with two conditions runs over three sessions, and the export links
   await page.goto('/researcher/studies/new');
   await page.getByLabel('Title').fill(`Over time ${stamp}`);
   await page.getByRole('button', { name: 'Create the study' }).click();
-  await expect(page).toHaveURL(/\/researcher\/studies\/[0-9a-f-]{36}$/);
+  // The study's link names it by its title.
+  await expect(page).toHaveURL(new RegExp(`/researcher/studies/over-time-${stamp}$`));
   const studyUrl = page.url();
 
   await page.getByRole('link', { name: 'Schedule', exact: true }).click();
