@@ -3,6 +3,7 @@
  * order, and is recorded in `migrations`. Each is also safe to run again, in case the API stopped
  * half-way through one.
  */
+import { DEFAULT_COLLABORATION, DEFAULT_GROUPING } from '@tunnelma/shared';
 import type { TaskSource } from '@tunnelma/tasks';
 
 import { addMissingSlugs } from '../services/slugs';
@@ -39,6 +40,21 @@ export const MIGRATIONS: Migration[] = [
     id: '2026-12-003-slugs',
     async run({ c }: MigrationContext): Promise<void> {
       await addMissingSlugs(c);
+    },
+  },
+  {
+    // Phase 3: group work. Everything stored so far is solo work.
+    id: '2026-12-004-groups',
+    async run({ c }: MigrationContext): Promise<void> {
+      const missing = (field: string) => ({ [field]: { $exists: false } });
+      await Promise.all([
+        c.studies.updateMany(missing('grouping'), { $set: { grouping: DEFAULT_GROUPING } }),
+        c.conditions.updateMany(missing('collaboration'), {
+          $set: { collaboration: DEFAULT_COLLABORATION },
+        }),
+        c.participants.updateMany(missing('team'), { $set: { team: null } }),
+        c.sessions.updateMany(missing('groupState'), { $set: { groupState: null } }),
+      ]);
     },
   },
 ];

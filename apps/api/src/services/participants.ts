@@ -78,6 +78,16 @@ export async function nextParticipantCode(
   return `${isTest ? 'T' : 'P'}${String(counter?.seq ?? 1).padStart(3, '0')}`;
 }
 
+/** The next team number of a study: 1, 2, 3, … (manual group formation). */
+async function nextTeam(ctx: AppContext, studyId: string): Promise<number> {
+  const counter = await ctx.c.counters.findOneAndUpdate(
+    { _id: `teams:${studyId}` },
+    { $inc: { seq: 1 } },
+    { upsert: true, returnDocument: 'after' },
+  );
+  return counter?.seq ?? 1;
+}
+
 /** Eight characters without look-alikes, such as K7MP-4QXT: about 40 bits. */
 export function generatePersonalCode(): string {
   let chars = '';
@@ -184,6 +194,7 @@ export async function join(
       tokenHashes: [hashToken(token)],
       personalCodeHash,
       isTest: false,
+      team: null,
       createdAt: now,
       joinedAt: now,
       withdrawnAt: null,
@@ -263,12 +274,13 @@ export async function login(ctx: AppContext, personalCode: string): Promise<Pers
 
 /**
  * Personal codes made in advance, for test participants or for manual assignment. With manual
- * assignment every code carries its condition; test codes may name one in any study.
+ * assignment every code carries its condition; test codes may name one in any study. With manual
+ * group formation, codes for a group condition come in teams of its group size, `count` teams.
  */
 export async function createParticipants(
   ctx: AppContext,
   study: StudyDoc,
-  request: { count: number; isTest: boolean; conditionId: string | null },
+  request: { count: number; isTest: boolean; conditionId: string | null; teamSize: number | null },
 ): Promise<CreateParticipantsResponse> {
   const manual = study.assignment.method === 'manual';
   if (request.conditionId === null && manual) {
@@ -281,17 +293,38 @@ export async function createParticipants(
       'This study assigns conditions at random; only test codes can name one.',
     );
   }
-  if (request.conditionId !== null) {
-    const condition = await ctx.c.conditions.findOne({
-      _id: request.conditionId,
-      studyId: study._id,
-    });
-    if (!condition)
-      throw new HttpError(400, 'unknown_condition', 'No such condition in this study.');
+  const condition =
+    request.conditionId === null
+      ? null
+      : await ctx.c.conditions.findOne({ _id: request.conditionId, studyId: study._id });
+  if (request.conditionId !== null && !condition) {
+    throw new HttpError(400, 'unknown_condition', 'No such condition in this study.');
+  }
+  const groupSize = condition?.groupSize ?? 1;
+  if (request.teamSize !== null) {
+    if (study.grouping.method !== 'manual') {
+      throw new HttpError(400, 'teams_not_used', 'Teams are only for manual group formation.');
+    }
+    if (request.teamSize !== groupSize) {
+      throw new HttpError(
+        400,
+        'team_size',
+        `Teams must have the condition’s group size (${String(groupSize)}).`,
+      );
+    }
+  } else if (study.grouping.method === 'manual' && groupSize > 1) {
+    throw new HttpError(
+      400,
+      'team_needed',
+      'This condition works in groups that researchers form: make the codes in teams.',
+    );
   }
   const now = ctx.now();
   const made: CreateParticipantsResponse['participants'] = [];
-  for (let i = 0; i < request.count; i += 1) {
+  const perTeam = request.teamSize ?? 1;
+  let team: number | null = null;
+  for (let i = 0; i < request.count * perTeam; i += 1) {
+    if (request.teamSize !== null && i % perTeam === 0) team = await nextTeam(ctx, study._id);
     const code = await nextParticipantCode(ctx, study._id, request.isTest);
     const { participant, personalCode } = await insertWithPersonalCode(ctx, (personalCodeHash) => ({
       _id: newId(),
@@ -302,6 +335,7 @@ export async function createParticipants(
       tokenHashes: [],
       personalCodeHash,
       isTest: request.isTest,
+      team,
       createdAt: now,
       joinedAt: null,
       withdrawnAt: null,
@@ -314,6 +348,7 @@ export async function createParticipants(
       personalCode,
       conditionId: participant.conditionId,
       isTest: participant.isTest,
+      team: participant.team,
     });
   }
   return { participants: made };

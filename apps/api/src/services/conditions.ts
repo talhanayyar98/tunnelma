@@ -3,7 +3,7 @@
  * after that only renamed, so every participant of a condition got the same support.
  */
 import type { ConditionInput, ConditionUpdate } from '@tunnelma/shared';
-import { newId } from '@tunnelma/shared';
+import { DEFAULT_COLLABORATION, newId } from '@tunnelma/shared';
 
 import type { AppContext } from '../context';
 import type { ConditionDoc, StudyDoc } from '../db';
@@ -54,7 +54,8 @@ export async function createCondition(
     studyId,
     name: input.name,
     support: input.support,
-    groupSize: 1,
+    groupSize: input.groupSize ?? 1,
+    collaboration: input.collaboration ?? DEFAULT_COLLABORATION,
     createdAt: ctx.now(),
     synthetic: study.synthetic,
   };
@@ -77,10 +78,11 @@ export async function updateCondition(
   patch: ConditionUpdate,
 ): Promise<{ before: ConditionDoc; after: ConditionDoc; study: StudyDoc }> {
   const { condition, study } = await findCondition(ctx, id);
-  const supportChanged =
-    patch.support !== undefined &&
-    JSON.stringify(patch.support) !== JSON.stringify(condition.support);
-  if (supportChanged && study.openedAt) throw locked('changed');
+  const differs = (key: 'support' | 'groupSize' | 'collaboration'): boolean =>
+    patch[key] !== undefined && JSON.stringify(patch[key]) !== JSON.stringify(condition[key]);
+  if ((differs('support') || differs('groupSize') || differs('collaboration')) && study.openedAt) {
+    throw locked('changed');
+  }
   if (patch.name !== undefined) await checkName(ctx, study._id, patch.name, id);
   const after = await ctx.c.conditions.findOneAndUpdate(
     { _id: id },
@@ -88,6 +90,8 @@ export async function updateCondition(
       $set: {
         ...(patch.name !== undefined && { name: patch.name }),
         ...(patch.support !== undefined && { support: patch.support }),
+        ...(patch.groupSize !== undefined && { groupSize: patch.groupSize }),
+        ...(patch.collaboration !== undefined && { collaboration: patch.collaboration }),
       },
     },
     { returnDocument: 'after' },
