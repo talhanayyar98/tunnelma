@@ -1,0 +1,104 @@
+import { describe, expect, it } from 'vitest';
+
+import type { QualityEvent, QualitySession } from './quality';
+import { sessionQuality } from './quality';
+
+const S = 1000;
+const LOAD_A = '01938f7e-8c1a-7b3e-9f2a-000000000001';
+const LOAD_B = '01938f7e-8c1a-7b3e-9f2a-000000000002';
+const START = Date.parse('2026-12-11T10:00:00.000Z');
+
+const session: QualitySession = {
+  sessionId: '01938f7e-8c1a-7b3e-9f2a-1c2d3e4f5a6b',
+  participantCode: 'P001',
+  index: 1,
+  status: 'ended',
+  rejectedEvents: 0,
+  consentWithdrawn: false,
+};
+
+/** An event from the browser, stored `delay` ms after it happened. */
+function ev(
+  t: number,
+  type: string,
+  load: string,
+  seq: number,
+  extra: Partial<QualityEvent> = {},
+  delay = 200,
+): QualityEvent {
+  return {
+    type,
+    clientMono: t,
+    clientMs: START + t,
+    serverMs: START + t + delay,
+    source: 'client',
+    pageLoadId: load,
+    seq,
+    ...extra,
+  };
+}
+
+describe('sessionQuality', () => {
+  it('counts expected events from the numbering, page loads and clock sync', () => {
+    const q = sessionQuality(session, [
+      ev(0, 'clock.sync', LOAD_A, 1, { estimateMs: 40 }),
+      ev(30 * S, 'code.edit', LOAD_A, 2),
+      // seq 3 was lost
+      ev(60 * S, 'clock.sync', LOAD_A, 4, { estimateMs: 60 }),
+      ev(70 * S, 'checkin.shown', LOAD_A, 5),
+      ev(75 * S, 'checkin.response', LOAD_A, 6, { outcome: 'answered' }),
+      // a reload
+      ev(90 * S, 'clock.sync', LOAD_B, 1, { estimateMs: 50 }),
+      ev(100 * S, 'code.run', LOAD_B, 2),
+    ]);
+    expect(q).toMatchObject({
+      received: 7,
+      expected: 8,
+      coverage: 0.875,
+      pageLoads: 2,
+      clockOffsetMs: 50,
+      clockSpreadMs: 20,
+      uploadDelayMedianMs: 200,
+      checkinsShown: 1,
+      checkinsAnswered: 1,
+      consent: 'given',
+    });
+    // The 15 s between the two page loads count as hidden, not as silence.
+    expect(q.hiddenMs).toBe(15 * S);
+    expect(q.longestSilenceMs).toBe(30 * S);
+    expect(q.flags).toEqual(['events_lost']);
+  });
+
+  it('leaves hidden and offline time out of silences, and flags long ones', () => {
+    const q = sessionQuality({ ...session, rejectedEvents: 2 }, [
+      ev(0, 'clock.sync', LOAD_A, 1, { estimateMs: 0 }),
+      ev(10 * S, 'page.state', LOAD_A, 2, { state: 'hidden' }),
+      ev(600 * S, 'page.state', LOAD_A, 3, { state: 'visible' }),
+      ev(610 * S, 'page.state', LOAD_A, 4, { state: 'offline' }),
+      ev(900 * S, 'page.state', LOAD_A, 5, { state: 'online' }, 120 * S),
+      ev(1200 * S, 'code.edit', LOAD_A, 6),
+    ]);
+    expect(q.hiddenMs).toBe(590 * S);
+    expect(q.offlineMs).toBe(290 * S);
+    expect(q.longestSilenceMs).toBe(300 * S);
+    expect(q.uploadDelayMaxMs).toBe(120 * S);
+    expect(q.flags).toEqual(['events_rejected', 'long_silence', 'late_uploads']);
+  });
+
+  it('does not count events still on their way in a running session as lost', () => {
+    const events = [ev(0, 'code.edit', LOAD_A, 1), ev(S, 'code.edit', LOAD_A, 3)];
+    expect(sessionQuality({ ...session, status: 'active' }, events).flags).toEqual([]);
+    expect(sessionQuality(session, events).flags).toEqual(['events_lost', 'no_clock_sync']);
+  });
+
+  it('handles a session without events', () => {
+    expect(sessionQuality(session, [])).toMatchObject({
+      received: 0,
+      expected: null,
+      coverage: null,
+      clockOffsetMs: null,
+      uploadDelayMedianMs: null,
+      flags: [],
+    });
+  });
+});

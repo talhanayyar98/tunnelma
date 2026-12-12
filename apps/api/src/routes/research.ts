@@ -1,4 +1,10 @@
-import type { AuditResponse, SessionEventsResponse, SessionListResponse } from '@tunnelma/shared';
+import type {
+  AuditResponse,
+  LiveResponse,
+  QualityResponse,
+  SessionEventsResponse,
+  SessionListResponse,
+} from '@tunnelma/shared';
 import { Id } from '@tunnelma/shared';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -9,6 +15,7 @@ import { exportFileName, writeStudyExport } from '../export/study-export';
 import { HttpError, param, parse } from '../http';
 import { requireResearcher, researcherOf } from '../middleware/auth';
 import { audit, auditEntries } from '../services/audit';
+import { liveSessions, studyQuality } from '../services/quality';
 import { sessionsWithStats } from '../services/session-stats';
 import { findStudy } from '../services/studies';
 
@@ -42,6 +49,22 @@ export function researchRoutes(ctx: AppContext): Router {
     const body: z.infer<typeof SessionListResponse> = {
       sessions: await sessionsWithStats(ctx, sessions),
     };
+    res.json(body);
+  });
+
+  router.get('/studies/:id/quality', viewer, async (req, res) => {
+    const study = await findStudy(ctx, param(req.params, 'id'));
+    const [sessions, live] = await Promise.all([
+      studyQuality(ctx, study),
+      liveSessions(ctx, study),
+    ]);
+    const body: QualityResponse = { sessions, live };
+    res.json(body);
+  });
+
+  router.get('/studies/:id/live', viewer, async (req, res) => {
+    const study = await findStudy(ctx, param(req.params, 'id'));
+    const body: LiveResponse = { live: await liveSessions(ctx, study) };
     res.json(body);
   });
 
