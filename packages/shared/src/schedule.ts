@@ -31,14 +31,3 @@ export type ScheduledSessionInput = z.infer<typeof ScheduledSessionInput>;
 
 export const Schedule = z.array(ScheduledSession).min(1).max(20);
 export const ScheduleInput = z.array(ScheduledSessionInput).min(1).max(20);
-
-/** One row of `schedule.csv`: a task of a scheduled session. */
-export const ScheduleRow = z.object({
-  session: z.number().int().min(1).describe('Scheduled session number, from 1.'),
-  title: z.string().describe('Session title.'),
-  taskSetId: Id.nullable().describe('Task set the session used.'),
-  position: z.number().int().min(1).describe('Position of the task in the session, from 1.'),
-  taskId: TaskId.describe('Task.'),
-  taskVersion: TaskVersion,
-});
-export type ScheduleRow = z.infer<typeof ScheduleRow>;
