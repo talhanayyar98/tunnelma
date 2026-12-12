@@ -113,8 +113,9 @@ export interface SaveResult {
 
 /**
  * Saves a task. Content that matches an existing version makes no new version (the task points
- * back at it); new content becomes the next revision. Changing the reference solution clears the
- * "tested" mark, since the test was of the old solution.
+ * back at it); new content becomes the next revision. "Test this task" runs the starter code, the
+ * tests and the reference solution, so the "tested" mark moves to the new version when none of
+ * them changed (a new description or hint, say), and is cleared when the solution changed.
  */
 export async function saveTask(
   c: Collections,
@@ -182,6 +183,15 @@ export async function saveTask(
     }
   }
   const solutionChanged = input.solution !== head.solution;
+  const tested =
+    !solutionChanged && head.testedVersion !== null
+      ? await c.taskVersions.findOne({ _id: versionKey(content.id, head.testedVersion) })
+      : null;
+  const stillTested =
+    tested !== null &&
+    tested.starterCode === content.starterCode &&
+    tested.tests === content.tests &&
+    tested.exampleTests === content.exampleTests;
   const updated = await c.tasks.findOneAndUpdate(
     { _id: content.id },
     {
@@ -190,6 +200,7 @@ export async function saveTask(
         solution: input.solution,
         updatedAt: now,
         ...(solutionChanged && { testedVersion: null }),
+        ...(stillTested && { testedVersion: version }),
       },
     },
     { returnDocument: 'after' },

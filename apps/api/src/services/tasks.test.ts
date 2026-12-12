@@ -111,6 +111,19 @@ describe('saveTask', () => {
     expect(back.head.revisions).toBe(2);
   });
 
+  it('keeps the tested mark when only the description changes', async () => {
+    const c = database.collections;
+    const detail = await taskDetail(c, 'py-new');
+    await markTested(c, 'py-new', detail.version, now);
+    const described = await save(input({ prompt: 'Print one, the number.' }));
+    expect(described.newVersion).toBe(true);
+    expect((await taskDetail(c, 'py-new')).testedVersion).toBe(described.version.version);
+    // The tests changed: the mark stays on the version that was tested.
+    await save(input({ prompt: 'Print one, the number.', tests: `${detail.tests}\n` }));
+    expect((await taskDetail(c, 'py-new')).testedVersion).toBe(described.version.version);
+    await save(input());
+  });
+
   it('clears the tested mark when the solution changes', async () => {
     const c = database.collections;
     const detail = await taskDetail(c, 'py-new');
