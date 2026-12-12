@@ -357,6 +357,7 @@ export class LiveHub implements LiveNotifier {
   /** Tells everyone waiting under a key how many are there. */
   #announceWaiting(key: string): void {
     const entries = this.#waiting.entries(key);
+    const now = this.#now().toISOString();
     for (const entry of entries) {
       const conn = this.#bySession.get(entry.sessionId);
       if (!conn?.waiting) continue;
@@ -367,6 +368,7 @@ export class LiveHub implements LiveNotifier {
         since: new Date(entry.since).toISOString(),
         aloneFrom:
           conn.waiting.aloneFrom === null ? null : new Date(conn.waiting.aloneFrom).toISOString(),
+        now,
       });
     }
   }

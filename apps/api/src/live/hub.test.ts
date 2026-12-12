@@ -397,7 +397,10 @@ describe('starting alone', () => {
         sessionId: start.session.id,
       });
       const waiting = await client.next('waiting');
-      expect(waiting.aloneFrom).toBe('2026-12-12T10:05:00.000Z');
+      expect(waiting).toMatchObject({
+        aloneFrom: '2026-12-12T10:05:00.000Z',
+        now: '2026-12-12T10:00:00.000Z',
+      });
 
       client.send({ type: 'alone' });
       await new Promise((resolve) => setTimeout(resolve, 100));

@@ -154,6 +154,8 @@ export const LiveServerMessage = z.discriminatedUnion('type', [
     since: IsoDateTime,
     /** When "Start on my own" becomes possible; empty if never. */
     aloneFrom: IsoDateTime.nullable(),
+    /** The server's time when it sent this, so the browser can allow for its own clock. */
+    now: IsoDateTime,
   }),
   /** The participant works without a group from now on. */
   z.object({ type: z.literal('alone') }),
