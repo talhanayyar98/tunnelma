@@ -20,12 +20,17 @@
     "@tunnelma/tasks": "workspace:*",
     "express": "catalog:",
     "fflate": "catalog:",
+    "lib0": "catalog:",
     "mongodb": "catalog:",
+    "ws": "catalog:",
+    "y-protocols": "catalog:",
+    "yjs": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@types/express": "catalog:",
     "@types/node": "catalog:",
+    "@types/ws": "catalog:",
     "esbuild": "catalog:",
     "pyodide": "catalog:",
     "tsx": "catalog:",

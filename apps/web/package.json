@@ -17,12 +17,15 @@
   "dependencies": {
     "@tunnelma/shared": "workspace:*",
     "@tunnelma/tasks": "workspace:*",
+    "lib0": "catalog:",
     "monaco-editor": "catalog:",
     "next": "catalog:",
     "pyodide": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "react-markdown": "catalog:",
+    "y-protocols": "catalog:",
+    "yjs": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

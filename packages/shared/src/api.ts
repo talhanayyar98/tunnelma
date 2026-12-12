@@ -19,6 +19,7 @@ import {
   StudyStatus,
 } from './entities';
 import type { StoredEvent } from './events';
+import { CollaborationConfig, GROUP_SIZE_MAX, Grouping } from './groups';
 import { HintShownPayload } from './events';
 import { Id, IsoDateTime, Slug } from './ids';
 import { BATCH_MAX_EVENTS } from './limits';
@@ -55,6 +56,7 @@ export const StudyCreate = z.object({
   checkins: CheckinConfig.optional(),
   schedule: ScheduleInput.optional(),
   assignment: Assignment.optional(),
+  grouping: Grouping.optional(),
   retentionDays: z.number().int().min(1).nullable().default(null),
 });
 export type StudyCreate = z.input<typeof StudyCreate>;
@@ -69,6 +71,7 @@ export const StudyUpdate = z
     checkins: CheckinConfig,
     schedule: ScheduleInput,
     assignment: Assignment,
+    grouping: Grouping,
     retentionDays: z.number().int().min(1).nullable(),
   })
   .partial();
@@ -95,11 +98,23 @@ const supportInput = SupportConfig.refine((support) => support.type !== 'llm', {
   error: 'Generated (llm) support comes in Phase 4.',
 });
 
-export const ConditionInput = z.object({ name: conditionName, support: supportInput });
-export type ConditionInput = z.infer<typeof ConditionInput>;
+const conditionFields = {
+  name: conditionName,
+  support: supportInput,
+  groupSize: z.number().int().min(1).max(GROUP_SIZE_MAX),
+  collaboration: CollaborationConfig,
+};
+
+/** Group size and collaboration default to solo work. */
+export const ConditionInput = z.object({
+  ...conditionFields,
+  groupSize: conditionFields.groupSize.default(1),
+  collaboration: CollaborationConfig.optional(),
+});
+export type ConditionInput = z.input<typeof ConditionInput>;
 
 /** After the study opens, only the name can change. */
-export const ConditionUpdate = z.object({ name: conditionName, support: supportInput }).partial();
+export const ConditionUpdate = z.object(conditionFields).partial();
 export type ConditionUpdate = z.infer<typeof ConditionUpdate>;
 
 export const ConditionListResponse = z.object({ conditions: z.array(Condition) });
@@ -127,12 +142,20 @@ export const WithdrawResponse = z.object({ withdrawnAt: IsoDateTime });
 export type WithdrawResponse = z.infer<typeof WithdrawResponse>;
 
 /** Body of `POST /studies/:id/participants`: personal codes made in advance. */
-export const CreateParticipantsRequest = z.object({
-  count: z.number().int().min(1).max(200),
-  isTest: z.boolean(),
-  /** The condition, with manual assignment; otherwise empty, and assigned at first join. */
-  conditionId: Id.nullable().default(null),
-});
+export const CreateParticipantsRequest = z
+  .object({
+    /** Participants, or teams when `teamSize` is set. */
+    count: z.number().int().min(1).max(200),
+    isTest: z.boolean(),
+    /** The condition, with manual assignment; otherwise empty, and assigned at first join. */
+    conditionId: Id.nullable().default(null),
+    /** Members per team, for manual group formation; empty for codes without a team. */
+    teamSize: z.number().int().min(2).max(GROUP_SIZE_MAX).nullable().default(null),
+  })
+  .refine((r) => r.count * (r.teamSize ?? 1) <= 200, {
+    error: 'At most 200 codes at a time.',
+    path: ['count'],
+  });
 export type CreateParticipantsRequest = z.input<typeof CreateParticipantsRequest>;
 
 export const CreateParticipantsResponse = z.object({
@@ -143,6 +166,7 @@ export const CreateParticipantsResponse = z.object({
       personalCode: PersonalCode,
       conditionId: Id.nullable(),
       isTest: z.boolean(),
+      team: z.number().int().min(1).nullable(),
     }),
   ),
 });
@@ -268,6 +292,8 @@ export const StartSessionResponse = z.object({
   participantCode: ParticipantCode,
   tasks: z.array(Task),
   checkins: CheckinConfig,
+  /** Members per group in the participant's condition: 1 for solo work. */
+  groupSize: z.number().int().min(1).max(GROUP_SIZE_MAX),
   /** Questionnaires to answer before the tasks, leaving out those already answered. */
   questionnaires: z.array(QuestionnaireForm),
 });

@@ -9,9 +9,9 @@ describe('ClientEvent', () => {
     expect(result.error).toBeUndefined();
   });
 
-  it('has the 19 types of schema 1.1.0', () => {
-    expect(EVENT_TYPES).toHaveLength(19);
-    expect(new Set(EVENT_TYPES).size).toBe(19);
+  it('has the 25 types of schema 1.2.0', () => {
+    expect(EVENT_TYPES).toHaveLength(25);
+    expect(new Set(EVENT_TYPES).size).toBe(25);
   });
 
   it('rejects an unknown type', () => {

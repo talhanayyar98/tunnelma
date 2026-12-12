@@ -8,12 +8,14 @@ import type {
   ConsentDoc,
   CounterDoc,
   EventDoc,
+  GroupDoc,
   LoginDoc,
   MigrationDoc,
   ParticipantDoc,
   QuestionnaireDoc,
   ResearcherDoc,
   SessionDoc,
+  SharedDocDoc,
   StudyDoc,
   TaskDoc,
   TaskSetDoc,
@@ -39,6 +41,8 @@ export interface Collections {
   audit: Collection<AuditDoc>;
   migrations: Collection<MigrationDoc>;
   allocations: Collection<AllocationDoc>;
+  groups: Collection<GroupDoc>;
+  groupDocs: Collection<SharedDocDoc>;
 }
 
 export interface Database {
@@ -90,6 +94,8 @@ export function collectionsOf(db: Db): Collections {
     audit: db.collection('audit'),
     migrations: db.collection('migrations'),
     allocations: db.collection('allocations'),
+    groups: db.collection('groups'),
+    groupDocs: db.collection('groupDocs'),
   };
 }
 
@@ -141,5 +147,9 @@ export async function ensureIndexes(c: Collections): Promise<void> {
     c.taskVersions.createIndex({ taskId: 1, revision: 1 }),
     c.audit.createIndex({ studyId: 1, _id: -1 }),
     c.allocations.createIndex({ studyId: 1, pool: 1, block: -1 }),
+    c.groups.createIndex({ studyId: 1, code: 1 }, { unique: true }, undefined),
+    c.groups.createIndex({ 'members.participantId': 1 }),
+    c.groupDocs.createIndex({ studyId: 1 }),
+    c.sessions.createIndex({ groupId: 1 }),
   ]);
 }

@@ -8,6 +8,10 @@ const CHECKIN_ID = '01938f7e-8c1a-7b3e-9f2a-1c2d3e4f5a6c';
 const TRIGGER_ID = '01938f7e-8c1a-7b3e-9f2a-1c2d3e4f5a6d';
 const HINT_ID = '01938f7e-8c1a-7b3e-9f2a-1c2d3e4f5a6e';
 const QUESTIONNAIRE_ID = '01938f7e-8c1a-7b3e-9f2a-1c2d3e4f5a6f';
+const MEMBER_A = '01938f7e-8c1a-7b3e-9f2a-1c2d3e4f5a71';
+const MEMBER_B = '01938f7e-8c1a-7b3e-9f2a-1c2d3e4f5a72';
+const MESSAGE_ID = '01938f7e-8c1a-7b3e-9f2a-1c2d3e4f5a73';
+const SCRIPT_TRIGGER_ID = '01938f7e-8c1a-7b3e-9f2a-1c2d3e4f5a74';
 
 /** One valid payload per event type. */
 export const SAMPLE_PAYLOADS: { [T in EventType]: PayloadOf<T> } = {
@@ -103,6 +107,35 @@ export const SAMPLE_PAYLOADS: { [T in EventType]: PayloadOf<T> } = {
     ],
     durationMs: 41_000,
   },
+  'group.formed': {
+    groupCode: 'G001',
+    formation: 'random',
+    members: [
+      { participantId: MEMBER_A, label: 'Violet' },
+      { participantId: MEMBER_B, label: 'Amber' },
+    ],
+    waitedMs: 42_000,
+  },
+  'group.presence': { state: 'online' },
+  'chat.message': { messageId: MESSAGE_ID, taskId: 'py-variables', text: 'Shall I try the loop?' },
+  'script.trigger': {
+    triggerId: SCRIPT_TRIGGER_ID,
+    script: 'turn_taking',
+    reason: 'One member typed 85% of the code in the last 5 min',
+    outcome: 'delivered',
+    taskId: 'py-variables',
+    shares: [
+      { participantId: MEMBER_A, share: 0.85 },
+      { participantId: MEMBER_B, share: 0.15 },
+    ],
+  },
+  'script.shown': {
+    triggerId: SCRIPT_TRIGGER_ID,
+    script: 'turn_taking',
+    text: 'One of you has done most of the typing for a while. How about switching who types?',
+    why: 'One member typed 85% of the code in the last 5 min',
+  },
+  'script.closed': { triggerId: SCRIPT_TRIGGER_ID, reason: 'acknowledged' },
 };
 
 export interface SampleIds {

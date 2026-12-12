@@ -2,7 +2,7 @@
 
 ## Phase 2: Studies over time
 
-Status: built on branch `phase-2` on 2026-12-12 and awaiting review; not pushed yet. Plan approved on 2026-12-11 ([plans/phase-2.md](plans/phase-2.md)). Decisions in [ADR 0008](adr/0008-returning-participants.md) (returning participants), [ADR 0009](adr/0009-support-engine.md) (support engine), [ADR 0010](adr/0010-tasks-in-the-database.md) (tasks in the database) and [ADR 0012](adr/0012-readable-links.md) (readable links), and the [biometrics note](ethics/biometrics.md), marked "to be confirmed with the university's data protection officer".
+Status: built on branch `phase-2` on 2026-12-12 and merged into `main` (PRs #4 and #5). Plan approved on 2026-12-11 ([plans/phase-2.md](plans/phase-2.md)). Decisions in [ADR 0008](adr/0008-returning-participants.md) (returning participants), [ADR 0009](adr/0009-support-engine.md) (support engine), [ADR 0010](adr/0010-tasks-in-the-database.md) (tasks in the database) and [ADR 0012](adr/0012-readable-links.md) (readable links), and the [biometrics note](ethics/biometrics.md), marked "to be confirmed with the university's data protection officer".
 
 ### Done
 
@@ -79,7 +79,7 @@ Status: built on branch `phase-2` on 2026-12-12 and awaiting review; not pushed 
 
 ## UI refresh (between Phase 1 and Phase 2)
 
-Status: built on branch `phase-1` on 2026-12-11; not pushed yet. Decisions in [ADR 0006](adr/0006-visual-design.md) and, for the task view, [ADR 0007](adr/0007-dark-task-view.md).
+Status: built on branch `phase-1` on 2026-12-11 and merged into `main` (PR #3). Decisions in [ADR 0006](adr/0006-visual-design.md) and, for the task view, [ADR 0007](adr/0007-dark-task-view.md).
 
 ### Done
 
@@ -120,7 +120,7 @@ Status: built on branch `phase-1` on 2026-12-11; not pushed yet. Decisions in [A
 
 ## Phase 1: Core research tool
 
-Status: built on branch `phase-1` on 2026-12-11 and awaiting review; not pushed yet. Plan approved on 2026-12-11 ([plans/phase-1.md](plans/phase-1.md)).
+Status: built on branch `phase-1` on 2026-12-11 and merged into `main` (PR #2). Plan approved on 2026-12-11 ([plans/phase-1.md](plans/phase-1.md)).
 
 ### Done
 

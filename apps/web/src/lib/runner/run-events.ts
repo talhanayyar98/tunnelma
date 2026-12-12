@@ -1,5 +1,5 @@
 /** Turns a run's result into the code.run, code.error and test.result event payloads. */
-import type { PayloadOf } from '@tunnelma/shared';
+import type { PayloadOf, SharedRun } from '@tunnelma/shared';
 import { RUN_OUTPUT_LIMIT } from '@tunnelma/shared';
 
 import type { RunResult } from './types';
@@ -59,6 +59,30 @@ export function runPayloads(
         }
       : null;
   return { run, error, tests };
+}
+
+/** A run's result for the other members of a group, cut to the same limits as the events. */
+export function sharedRun(taskId: string, runId: string, result: RunResult): SharedRun {
+  return {
+    runId,
+    taskId,
+    status: result.status,
+    durationMs: Math.max(0, result.durationMs),
+    stdout: cut(result.stdout, RUN_OUTPUT_LIMIT).text,
+    stderr: cut(result.stderr, RUN_OUTPUT_LIMIT).text,
+    error: result.error
+      ? {
+          type: cut(result.error.type, 100).text,
+          message: cut(result.error.message, 2_000).text,
+          line: result.error.line,
+        }
+      : null,
+    tests: result.tests.slice(0, 100).map((t) => ({
+      name: cut(t.name, 200).text,
+      passed: t.passed,
+      ...(t.message !== undefined && { message: cut(t.message, 1_000).text }),
+    })),
+  };
 }
 
 /** Solved: the code ran and every hidden test passed. */

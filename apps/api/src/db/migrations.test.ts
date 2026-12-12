@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { DEFAULT_SUPPORT, newId } from '@tunnelma/shared';
+import { DEFAULT_COLLABORATION, DEFAULT_GROUPING, DEFAULT_SUPPORT, newId } from '@tunnelma/shared';
 import { loadTasks } from '@tunnelma/tasks';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -138,5 +138,18 @@ describe('migration 2026-12-003', () => {
     expect(slugs).toEqual(['study-draft', 'study-draft-2', 'study-active']);
     expect((await c.taskSets.findOne())?.slug).toBe('study-active-tasks');
     expect((await c.studies.indexes()).map((i) => i.name)).toContain('slug_1');
+  });
+});
+
+describe('migration 2026-12-004', () => {
+  it('gives existing studies, conditions, participants and sessions the solo defaults', async () => {
+    const c = database.collections;
+    expect((await c.studies.findOne({ _id: ids.open }))?.grouping).toEqual(DEFAULT_GROUPING);
+    expect(await c.conditions.findOne({ _id: ids.condition })).toMatchObject({
+      collaboration: DEFAULT_COLLABORATION,
+    });
+    expect((await c.participants.findOne({ _id: ids.participant }))?.team).toBeNull();
+    const sessions = await c.sessions.find().toArray();
+    expect(sessions.map((s) => s.groupState)).toEqual([null, null]);
   });
 });

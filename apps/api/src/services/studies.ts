@@ -9,6 +9,8 @@ import type {
 import {
   DEFAULT_ASSIGNMENT,
   DEFAULT_CHECKIN_CONFIG,
+  DEFAULT_COLLABORATION,
+  DEFAULT_GROUPING,
   DEFAULT_SCHEDULE,
   DEFAULT_SUPPORT,
   JOIN_CODE_ALPHABET,
@@ -168,6 +170,15 @@ async function checkReady(ctx: AppContext, study: StudyDoc): Promise<void> {
   }
   const conditions = await ctx.c.conditions.countDocuments({ studyId: study._id });
   if (conditions === 0) problems.push('the study has no condition');
+  const groups = await ctx.c.conditions.countDocuments({
+    studyId: study._id,
+    groupSize: { $gt: 1 },
+  });
+  if (groups > 0 && study.grouping.method === 'manual' && study.assignment.method !== 'manual') {
+    problems.push(
+      'manual group formation needs manual assignment, so that each team’s condition is chosen',
+    );
+  }
   if (study.assignment.method === 'block') {
     const size = blockSizeOf(study.assignment, conditions);
     if (conditions > 0 && size % conditions !== 0) {
@@ -205,6 +216,7 @@ export async function createStudy(
     checkins: input.checkins ?? DEFAULT_CHECKIN_CONFIG,
     schedule: schedule.map((s) => sessionDoc(s)),
     assignment: input.assignment ?? { ...DEFAULT_ASSIGNMENT },
+    grouping: input.grouping ?? { ...DEFAULT_GROUPING },
     retentionDays: input.retentionDays,
     openedAt: null,
     closedAt: null,
@@ -225,6 +237,7 @@ export async function createStudy(
     name: 'No support',
     support: { ...DEFAULT_SUPPORT, type: 'none' },
     groupSize: 1,
+    collaboration: DEFAULT_COLLABORATION,
     createdAt: now,
     synthetic,
   };
@@ -234,8 +247,8 @@ export async function createStudy(
 
 /**
  * Applies changes. A changed consent text becomes a new version; earlier versions stay, because
- * consent records point to them. The mode and the assignment can change only before the study
- * first opens. Opening fixes the task versions; closing records when, so retention can start;
+ * consent records point to them. The mode, the assignment and group formation can change only
+ * before the study first opens. Opening fixes the task versions; closing records when, so retention can start;
  * reopening cancels that, unless the data is already deleted.
  */
 export async function updateStudy(
@@ -255,6 +268,16 @@ export async function updateStudy(
       409,
       'assignment_locked',
       'The assignment can’t change once the study has opened.',
+    );
+  }
+  const groupingChanged =
+    patch.grouping !== undefined &&
+    JSON.stringify(patch.grouping) !== JSON.stringify(study.grouping);
+  if (groupingChanged && study.openedAt) {
+    throw new HttpError(
+      409,
+      'grouping_locked',
+      'How groups form can’t change once the study has opened.',
     );
   }
 
@@ -332,6 +355,7 @@ export function changedFields(before: StudyDoc, after: StudyDoc): string[] {
     ['checkins', 'check-ins'],
     ['schedule', 'schedule'],
     ['assignment', 'assignment'],
+    ['grouping', 'group formation'],
     ['retentionDays', 'retention'],
   ];
   // Fixing task versions is its own action (opening, or "use newer versions").

@@ -14,8 +14,14 @@ function duration(ms: number): string {
   return ms < 1000 ? `${String(Math.round(ms))} ms` : `${(ms / 1000).toFixed(1)} s`;
 }
 
-/** The last run: the test results beside what the program printed. */
-export function RunOutput({ result }: { result: RunResult | undefined }): ReactNode {
+/** The last run: the test results beside what the program printed; `by`: another member ran it. */
+export function RunOutput({
+  result,
+  by,
+}: {
+  result: RunResult | undefined;
+  by?: string;
+}): ReactNode {
   return (
     <div className="panel" data-testid="output">
       <section className="panel-col" aria-label="Test results">
@@ -29,7 +35,12 @@ export function RunOutput({ result }: { result: RunResult | undefined }): ReactN
       <section className="panel-col" aria-label="Terminal">
         <h2 className="panel-head">
           <Icon name="terminal" size={14} /> Terminal
-          {result && <span className="meta">{duration(result.durationMs)}</span>}
+          {result && (
+            <span className="meta">
+              {by && <span className="run-by">Run by {by} · </span>}
+              {duration(result.durationMs)}
+            </span>
+          )}
         </h2>
         <div className="panel-body terminal">
           <p className="term-prompt">

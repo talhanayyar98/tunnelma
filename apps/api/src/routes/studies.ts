@@ -252,6 +252,7 @@ export function studyRoutes(ctx: AppContext): Router {
       researcherOf(res),
       ctx.now(),
     );
+    ctx.live.participantWithdrawn(param(req.params, 'id'));
     const body: WithdrawResponse = { withdrawnAt: at.toISOString() };
     res.json(body);
   });

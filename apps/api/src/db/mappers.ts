@@ -2,6 +2,7 @@ import type {
   ClientEvent,
   Condition,
   ConsentRecord,
+  Group,
   Participant,
   Questionnaire,
   Researcher,
@@ -14,6 +15,7 @@ import type {
   ConditionDoc,
   ConsentDoc,
   EventDoc,
+  GroupDoc,
   ParticipantDoc,
   QuestionnaireDoc,
   ResearcherDoc,
@@ -57,6 +59,7 @@ export function toStudy(doc: StudyDoc): Study {
       tasks: session.tasks,
     })),
     assignment: doc.assignment,
+    grouping: doc.grouping,
     retentionDays: doc.retentionDays,
     openedAt: isoOrNull(doc.openedAt),
     closedAt: isoOrNull(doc.closedAt),
@@ -75,6 +78,7 @@ export function toCondition(doc: ConditionDoc): Condition {
     name: doc.name,
     support: doc.support,
     groupSize: doc.groupSize,
+    collaboration: doc.collaboration,
     createdAt: iso(doc.createdAt),
     synthetic: doc.synthetic,
   };
@@ -107,6 +111,7 @@ export function toParticipant(doc: ParticipantDoc): Participant {
       at: iso(doc.assignment.at),
     },
     isTest: doc.isTest,
+    team: doc.team,
     createdAt: iso(doc.createdAt),
     joinedAt: isoOrNull(doc.joinedAt),
     withdrawnAt: isoOrNull(doc.withdrawnAt),
@@ -135,6 +140,7 @@ export function toSession(doc: SessionDoc): Session {
     participantId: doc.participantId,
     conditionId: doc.conditionId,
     groupId: doc.groupId,
+    groupState: doc.groupState,
     index: doc.index,
     attempt: doc.attempt,
     status: doc.status,
@@ -145,6 +151,22 @@ export function toSession(doc: SessionDoc): Session {
     tasks: doc.tasks,
     client: doc.client,
     rejectedEvents: doc.rejectedEvents,
+    synthetic: doc.synthetic,
+  };
+}
+
+export function toGroup(doc: GroupDoc): Group {
+  return {
+    id: doc._id,
+    studyId: doc.studyId,
+    conditionId: doc.conditionId,
+    code: doc.code,
+    sessionIndex: doc.sessionIndex,
+    formation: doc.formation,
+    team: doc.team,
+    members: doc.members.map((m) => ({ ...m, joinedAt: iso(m.joinedAt) })),
+    formedAt: iso(doc.formedAt),
+    endedAt: isoOrNull(doc.endedAt),
     synthetic: doc.synthetic,
   };
 }

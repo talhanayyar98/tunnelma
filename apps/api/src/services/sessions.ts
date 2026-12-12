@@ -29,6 +29,8 @@ export async function startSession(
   if (!participant.joinedAt || !conditionId) {
     throw new HttpError(409, 'not_joined', 'Please join the study first.');
   }
+  const condition = await ctx.c.conditions.findOne({ _id: conditionId });
+  if (!condition) throw new Error(`Participant ${participant._id} has no condition.`);
   const now = ctx.now();
   await endInactiveSessions(ctx.c, now, timeoutMinutes, { participantId: participant._id });
 
@@ -73,6 +75,8 @@ export async function startSession(
       participantId: participant._id,
       conditionId,
       groupId: null,
+      // In a group condition the session starts in the waiting room (see live/waiting-room.ts).
+      groupState: condition.groupSize > 1 ? 'waiting' : null,
       index: next.index,
       attempt: next.attempt,
       status: 'active',
@@ -107,6 +111,7 @@ export async function startSession(
     participantCode: participant.code,
     tasks,
     checkins: study.checkins,
+    groupSize: condition.groupSize,
     questionnaires,
   };
 }

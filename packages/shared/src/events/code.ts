@@ -8,7 +8,9 @@ const docVersion = z
   .number()
   .int()
   .min(0)
-  .describe('Version of the code in the editor; goes up by one with every change.');
+  .describe(
+    'Version of the code in the editor; goes up by one with every change. In group sessions, the version of the shared code, counted by the server.',
+  );
 
 export const CodeChange = z.object({
   offset: z.number().int().min(0).describe('Character position where the change starts.'),
@@ -24,7 +26,7 @@ export const CodeEditPayload = z.object({
     .min(1)
     .max(1_000)
     .describe(
-      'Changes in the order they happened; applying them one by one to the previous code gives the new code. Grouped per second of typing, so individual keystroke timing is not kept.',
+      'Changes in the order they happened; applying them one by one to the previous code gives the new code. Grouped per second of typing, so individual keystroke timing is not kept. In group sessions each event holds one member’s changes, and applying the group’s events in docVersion order rebuilds the shared code.',
     ),
 });
 
@@ -40,7 +42,9 @@ export const CodeSnapshotPayload = z.object({
 export const CodeRunPayload = z.object({
   taskId: TaskId,
   runId: Id.describe('Id of the run; links code.error and test.result to it.'),
-  docVersion: docVersion.describe('Version of the code that ran.'),
+  docVersion: docVersion.describe(
+    'Version of the code that ran. In group sessions, the shared version when the server allowed the run; the code.snapshot of the run has the exact code.',
+  ),
   status: z
     .enum(['ok', 'error', 'timeout'])
     .describe('ok: the code ran. error: it raised an error. timeout: it hit the time limit.'),

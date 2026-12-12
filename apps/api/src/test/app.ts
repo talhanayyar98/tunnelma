@@ -7,6 +7,7 @@ import type { ResearcherRole } from '@tunnelma/shared';
 import { loadTasks } from '@tunnelma/tasks';
 
 import { createApp } from '../app';
+import { LiveHub } from '../live/hub';
 import type { Database, ResearcherDoc } from '../db';
 import { createDatabase } from '../db';
 import { prepareDatabase } from '../db/migrations';
@@ -37,11 +38,16 @@ export interface TestApp {
   login(role?: ResearcherRole): Promise<{ cookie: string; researcher: ResearcherDoc }>;
   /** Makes a task set with these tasks through the API; returns its id. */
   taskSet(cookie: string, taskIds: string[]): Promise<string>;
+  /** The live connection, with `live: true`; its WebSocket address. */
+  live: LiveHub | null;
+  wsUrl: string;
+  /** Closes the live connection (saving its rooms) and starts a new one, as a restart would. */
+  restartLive(): Promise<void>;
   close(): Promise<void>;
 }
 
 export async function startTestApp(
-  options: { now?: () => Date; ping?: boolean; ready?: () => boolean } = {},
+  options: { now?: () => Date; ping?: boolean; ready?: () => boolean; live?: boolean } = {},
 ): Promise<TestApp> {
   const database = createDatabase(MONGODB_URI, `tunnelma_test_${randomUUID().slice(0, 8)}`);
   if (!(await database.ping())) {
@@ -51,15 +57,32 @@ export async function startTestApp(
   await prepareDatabase(database.collections, TASKS);
   const appDatabase: Database =
     options.ping === false ? { ...database, ping: () => Promise.resolve(false) } : database;
+  const makeLive = (): LiveHub =>
+    new LiveHub({
+      c: database.collections,
+      ...(options.now && { now: options.now }),
+      log: () => undefined,
+    });
+  let live = options.live ? makeLive() : null;
   const app = createApp({
     database: appDatabase,
     config: { COOKIE_SECURE: false, LOGIN_HOURS: 12, SESSION_TIMEOUT_MINUTES: 120 },
     ...(options.now && { now: options.now }),
     ...(options.ready && { ready: options.ready }),
+    // Through a function, so that restartLive's new hub is the one told.
+    live: {
+      sessionEnded: (session) => live?.sessionEnded(session),
+      participantWithdrawn: (id) => live?.participantWithdrawn(id),
+    },
   });
   const server = app.listen(0, '127.0.0.1');
+  server.on('upgrade', (req, socket, head: Buffer) => {
+    if (live) live.handleUpgrade(req, socket, head);
+    else socket.destroy();
+  });
   await once(server, 'listening');
-  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const port = (server.address() as AddressInfo).port;
+  const base = `http://127.0.0.1:${String(port)}`;
 
   const request = async (
     method: string,
@@ -109,7 +132,16 @@ export async function startTestApp(
       if (res.status !== 201 || !id) throw new Error(`Task set failed: ${String(res.status)}`);
       return id;
     },
+    get live() {
+      return live;
+    },
+    wsUrl: `ws://127.0.0.1:${String(port)}/api/live`,
+    async restartLive() {
+      await live?.close();
+      live = makeLive();
+    },
     async close() {
+      await live?.close();
       server.close();
       await database.db.dropDatabase();
       await database.close();

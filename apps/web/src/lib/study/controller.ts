@@ -2,7 +2,14 @@
  * Everything the task view does, without React: which task is open, edits, runs, check-ins and
  * the events they produce. The page renders its state and passes on what the student does.
  */
-import type { CheckinConfig, EventType, HintShownPayload, PayloadOf, Task } from '@tunnelma/shared';
+import type {
+  CheckinConfig,
+  EventType,
+  HintShownPayload,
+  PayloadOf,
+  SharedRun,
+  Task,
+} from '@tunnelma/shared';
 import { IDLE_THRESHOLD_MS, newId, testsOf } from '@tunnelma/shared';
 
 import { CheckinScheduler } from '../checkins/scheduler';
@@ -10,7 +17,7 @@ import type { CheckinCue } from '../checkins/scheduler';
 import type { EditorChange } from '../editor/changes';
 import { EditBuffer, IdleTracker, toCodeChanges } from '../editor/changes';
 import { round3 } from '../logger/clock';
-import { isSolved, runPayloads } from '../runner/run-events';
+import { isSolved, runPayloads, sharedRun } from '../runner/run-events';
 import type { CodeRunner, RunResult } from '../runner/types';
 import type { OpenHint, Work, WorkStore } from './work';
 
@@ -29,10 +36,31 @@ export interface OpenCheckin {
   shownAt: number;
 }
 
+/** In a group session: what the controller asks of the live connection. */
+export interface GroupLink {
+  /** Asks whether a run may start; the shared code's version, or null without a connection. */
+  requestRun(runId: string, taskId: string): Promise<number | null>;
+  /** Shows a run's result to the others. */
+  shareRun(run: SharedRun): void;
+  /** Moves the whole group to another task; false without a connection. */
+  goto(position: number): boolean;
+}
+
+export interface GroupStart {
+  link: GroupLink;
+  /** The task on screen and the tasks solved, as the server has them. */
+  position: number;
+  solved: readonly string[];
+}
+
 export interface StudyState {
   position: number;
   solved: Readonly<Record<string, boolean>>;
   results: Readonly<Record<string, RunResult | undefined>>;
+  /** Group sessions: who made the run shown for a task (empty: this participant). */
+  runBy: Readonly<Record<string, string | undefined>>;
+  /** Something the student tried that could not happen, such as a run without a connection. */
+  problem: string | null;
   running: boolean;
   runner: 'loading' | 'ready' | 'failed';
   /** Why the runner could not start. */
@@ -63,7 +91,15 @@ export interface StudyControllerOptions {
   store: WorkStore;
   isVisible?: () => boolean;
   random?: () => number;
+  /**
+   * A group session: the server records the shared code (edits and snapshots), the task on screen
+   * is the group's, and runs are shown to every member.
+   */
+  group?: GroupStart;
 }
+
+const OFFLINE_PROBLEM =
+  'You are not connected to your group at the moment. Try again when the connection is back.';
 
 export class StudyController {
   readonly #o: StudyControllerOptions;
@@ -92,13 +128,20 @@ export class StudyController {
       if (draft) this.#drafts.set(task.id, draft.code);
       solved[task.id] = draft?.solved ?? false;
     }
-    const position = Math.min(saved?.position ?? 0, Math.max(0, options.tasks.length - 1));
+    const group = options.group;
+    if (group) for (const taskId of group.solved) solved[taskId] = true;
+    const position = Math.min(
+      group?.position ?? saved?.position ?? 0,
+      Math.max(0, options.tasks.length - 1),
+    );
     const hints = (saved?.hints ?? []).filter((h) => h.taskId === options.tasks[position]?.id);
     for (const hint of saved?.hints ?? []) this.#seenHints.add(hint.hintId);
     this.#state = {
       position,
       solved,
       results: {},
+      runBy: {},
+      problem: null,
       running: false,
       runner: 'loading',
       runnerError: null,
@@ -176,7 +219,7 @@ export class StudyController {
     if (this.#idle.check(now)) {
       this.#log('editor.idle', { taskId: task.id, state: 'start', idleMs: IDLE_THRESHOLD_MS });
     }
-    if (now - this.#lastSnapshotAt >= SNAPSHOT_INTERVAL_MS) {
+    if (!this.#o.group && now - this.#lastSnapshotAt >= SNAPSHOT_INTERVAL_MS) {
       this.#lastSnapshotAt = now;
       if (this.#snapshotVersion.get(task.id) !== this.#buffer(task.id).version) {
         this.#snapshot(task.id, 'interval');
@@ -197,7 +240,8 @@ export class StudyController {
   edited(changes: readonly EditorChange[]): void {
     const task = this.task;
     if (!task || this.#state.finished) return;
-    this.#buffer(task.id).add(toCodeChanges(changes));
+    // In a group the server records the shared code's edits, each for its author.
+    if (!this.#o.group) this.#buffer(task.id).add(toCodeChanges(changes));
     this.#scheduler.edited();
     const idleMs = this.#idle.end(this.#o.logger.now());
     if (idleMs !== null) {
@@ -210,16 +254,61 @@ export class StudyController {
     if (task && !this.#state.finished) this.#log('editor.focus', { taskId: task.id, focused });
   }
 
-  /** Shows another task (0-based position). */
+  /** Shows another task (0-based position). In a group, asks the server to move everyone. */
   open(position: number): void {
     if (position === this.#state.position || !this.#o.tasks[position] || this.#state.finished) {
       return;
     }
-    this.#leaveTask();
-    this.#closeHints('task_changed');
-    this.#set({ position });
+    if (this.#o.group) {
+      this.#set({ problem: this.#o.group.link.goto(position) ? null : OFFLINE_PROBLEM });
+      return;
+    }
+    this.#move(position);
+  }
+
+  /** The group moved to another task; `by` is the member who moved it, if known. */
+  groupMoved(position: number, by?: string): void {
+    if (position === this.#state.position || !this.#o.tasks[position] || this.#state.finished) {
+      return;
+    }
+    this.#move(position, by);
+  }
+
+  /** The group as the server has it after (re)connecting: its task and solved tasks. */
+  groupJoined(group: { position: number; solved: readonly string[] }): void {
+    const missing = group.solved.filter((id) => !this.#state.solved[id]);
+    if (missing.length) {
+      const solved = { ...this.#state.solved };
+      for (const id of missing) solved[id] = true;
+      this.#set({ solved });
+      this.#saveWork();
+    }
+    this.groupMoved(group.position);
+  }
+
+  /** Another member's run finished: it shows here, and counts for this member's check-ins. */
+  groupRan(by: string, run: SharedRun, solved: boolean): void {
+    if (this.#state.finished || !this.#o.tasks.some((t) => t.id === run.taskId)) return;
+    const result: RunResult = {
+      status: run.status,
+      durationMs: run.durationMs,
+      stdout: run.stdout,
+      stderr: run.stderr,
+      error: run.error,
+      tests: run.tests,
+    };
+    this.#set({
+      results: { ...this.#state.results, [run.taskId]: result },
+      runBy: { ...this.#state.runBy, [run.taskId]: by },
+      ...(solved && { solved: { ...this.#state.solved, [run.taskId]: true } }),
+    });
     this.#saveWork();
-    this.#opened();
+    const cue = this.#scheduler.runFinished(!solved);
+    if (cue) this.#openCheckin(cue);
+  }
+
+  dismissProblem(): void {
+    if (this.#state.problem) this.#set({ problem: null });
   }
 
   /** Runs the code and the hidden tests. */
@@ -229,11 +318,23 @@ export class StudyController {
       return;
     }
     this.#flushEdits();
-    const code = this.#code(task.id);
-    const docVersion = this.#buffer(task.id).version;
-    this.#snapshot(task.id, 'run');
-    this.#set({ running: true });
     const runId = newId();
+    let docVersion = this.#buffer(task.id).version;
+    const group = this.#o.group;
+    if (group) {
+      // The server records the edits so far and says which version of the shared code runs.
+      this.#set({ running: true, problem: null });
+      const allowed = await group.link.requestRun(runId, task.id);
+      if (allowed === null || !this.#stillOn(task.id)) {
+        this.#set({ running: false, ...(allowed === null && { problem: OFFLINE_PROBLEM }) });
+        return;
+      }
+      docVersion = allowed;
+    }
+    const code = this.#code(task.id);
+    this.#log('code.snapshot', { taskId: task.id, docVersion, reason: 'run', code });
+    this.#snapshotVersion.set(task.id, docVersion);
+    this.#set({ running: true });
     let result: RunResult;
     try {
       result = await this.#o.runner.run(code, testsOf(task));
@@ -253,9 +354,15 @@ export class StudyController {
     if (payloads.error) this.#log('code.error', payloads.error);
     if (payloads.tests) this.#log('test.result', payloads.tests);
     const solved = isSolved(result);
+    group?.link.shareRun(sharedRun(task.id, runId, result));
+    // This member's own run: no "Run by" label.
+    const runBy = Object.fromEntries(
+      Object.entries(this.#state.runBy).filter(([taskId]) => taskId !== task.id),
+    );
     this.#set({
       running: false,
       results: { ...this.#state.results, [task.id]: result },
+      runBy,
       ...(solved && { solved: { ...this.#state.solved, [task.id]: true } }),
     });
     this.#saveWork();
@@ -322,6 +429,12 @@ export class StudyController {
 
   // --- Internals ---
 
+  /** After waiting: is the session still going, on this task? */
+  #stillOn(taskId: string): boolean {
+    const state = this.#state;
+    return !state.finished && this.#o.tasks[state.position]?.id === taskId;
+  }
+
   #buffer(taskId: string): EditBuffer {
     let buffer = this.#buffers.get(taskId);
     if (!buffer) {
@@ -335,7 +448,15 @@ export class StudyController {
     return this.#read(taskId) ?? this.initialCode(taskId);
   }
 
-  #opened(): void {
+  #move(position: number, by?: string): void {
+    this.#leaveTask();
+    this.#closeHints('task_changed');
+    this.#set({ position, problem: null });
+    this.#saveWork();
+    this.#opened(by);
+  }
+
+  #opened(by?: string): void {
     const task = this.task;
     if (!task) return;
     this.#log('task.open', {
@@ -343,8 +464,10 @@ export class StudyController {
       taskVersion: task.version,
       position: this.#state.position + 1,
       total: this.#o.tasks.length,
+      ...(by !== undefined && { by }),
     });
-    this.#snapshot(task.id, 'open');
+    // In a group the server stores the code as it was when the group opened the task.
+    if (!this.#o.group) this.#snapshot(task.id, 'open');
     this.#idle = new IdleTracker(this.#o.logger.now());
   }
 

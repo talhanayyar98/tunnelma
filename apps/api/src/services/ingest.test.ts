@@ -16,7 +16,7 @@ function sender(overrides: Partial<Sender> = {}): Sender {
     participant,
     study: { mode: 'course' },
     consent: { choices: {} },
-    sessions: new Map([[sessionId, { groupId: null }]]),
+    sessions: new Map([[sessionId, { groupId: null, groupState: null }]]),
     ...overrides,
   };
 }
@@ -60,6 +60,29 @@ describe('judge', () => {
     }
     const grouped = { ...sampleEvent('page.state', ids), groupId: newId() };
     expect(reason(judge(grouped, sender()))).toBe('wrong_session');
+  });
+
+  describe('in a group session', () => {
+    const groupId = newId();
+    const inGroup = (): Sender =>
+      sender({ sessions: new Map([[sessionId, { groupId, groupState: 'grouped' }]]) });
+
+    it('accepts events of the group, and those from the waiting room without a group', () => {
+      const event = { ...sampleEvent('code.run', ids), groupId };
+      expect(reason(judge(event, inGroup()))).toBe('accepted');
+      expect(reason(judge(sampleEvent('page.state', ids), inGroup()))).toBe('accepted');
+      const other = { ...sampleEvent('code.run', ids), groupId: newId() };
+      expect(reason(judge(other, inGroup()))).toBe('wrong_session');
+    });
+
+    it('refuses code.edit from the browser: the server records the shared code', () => {
+      const edit = { ...sampleEvent('code.edit', ids), groupId };
+      expect(reason(judge(edit, inGroup()))).toBe('server_only');
+      const alone = sender({
+        sessions: new Map([[sessionId, { groupId: null, groupState: 'alone' }]]),
+      });
+      expect(reason(judge(sampleEvent('code.edit', ids), alone))).toBe('accepted');
+    });
   });
 
   describe('biometric events', () => {

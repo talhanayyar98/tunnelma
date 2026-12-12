@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { CheckinConfig } from './checkins';
+import { CollaborationConfig, GROUP_SIZE_MAX, GroupState, Grouping } from './groups';
 import { Id, IsoDateTime, Slug } from './ids';
 import { Schedule } from './schedule';
 import { SupportConfig } from './support';
@@ -82,6 +83,7 @@ export const Study = z.object({
   checkins: CheckinConfig,
   schedule: Schedule.describe('Sessions of the study, in order; every condition gets the same.'),
   assignment: Assignment.describe('How participants are assigned to conditions.'),
+  grouping: Grouping.describe('How groups form, in conditions with groups.'),
   retentionDays: z
     .number()
     .int()
@@ -107,7 +109,13 @@ export const Condition = z.object({
   studyId: Id.describe('Study the condition belongs to.'),
   name: z.string().min(1).max(100).describe('Condition name.'),
   support: SupportConfig.describe('Support participants get in this condition.'),
-  groupSize: z.number().int().min(1).max(10).describe('1 for solo work, 2 or more for groups.'),
+  groupSize: z
+    .number()
+    .int()
+    .min(1)
+    .max(GROUP_SIZE_MAX)
+    .describe('1 for solo work, 2 or more for groups.'),
+  collaboration: CollaborationConfig.describe('Chat and collaboration scripts (groups only).'),
   createdAt: IsoDateTime.describe('When the condition was created.'),
   synthetic: z.boolean().describe('True for demo data made by the seed script.'),
 });
@@ -168,6 +176,14 @@ export const Participant = z.object({
     'How and when the participant was assigned; empty until assigned.',
   ),
   isTest: z.boolean().describe('True for researchers trying the study; leave out of analyses.'),
+  team: z
+    .number()
+    .int()
+    .min(1)
+    .nullable()
+    .describe(
+      'Team made by the researchers, who work together (manual group formation); empty otherwise.',
+    ),
   createdAt: IsoDateTime.describe('When the participant joined, or their code was made.'),
   joinedAt: IsoDateTime.nullable().describe(
     'When the participant gave consent and joined; empty for a code not used yet.',
@@ -235,7 +251,10 @@ export const Session = z.object({
   studyId: Id.describe('Study the session belongs to.'),
   participantId: Id.describe('Participant of the session.'),
   conditionId: Id.describe('Condition the session ran under.'),
-  groupId: Id.nullable().describe('Group id for group sessions; empty for solo sessions.'),
+  groupId: Id.nullable().describe(
+    'Group the session was worked in (see groups.csv); empty for solo sessions and until the group forms.',
+  ),
+  groupState: GroupState.nullable(),
   index: z
     .number()
     .int()

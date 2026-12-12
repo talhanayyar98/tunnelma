@@ -27,6 +27,7 @@ import { Icon } from '../ui/icons';
 import { SiteHeader } from '../ui/site-header';
 import { Loading, Spinner } from '../ui/spinner';
 import { StateCard } from '../ui/state-card';
+import { GroupSession } from './group-session';
 import { Workspace } from './workspace';
 
 type Phase =
@@ -269,16 +270,22 @@ export default function StudyPage({ study }: { study: string }): ReactNode {
         </Frame>
       );
     }
-    case 'ready':
-      return (
-        <Workspace
-          session={phase.session}
-          onFinish={(reason) => {
-            void complete(phase.session, reason, false);
-          }}
-          onWithdrawn={() => withdrawn(phase.session)}
-        />
+    case 'ready': {
+      const { start } = phase.session;
+      const props = {
+        session: phase.session,
+        onFinish: (reason: 'finished' | 'left') => {
+          void complete(phase.session, reason, false);
+        },
+        onWithdrawn: () => withdrawn(phase.session),
+      };
+      // A group condition, unless this member already chose to work alone.
+      return start.groupSize > 1 && start.session.groupState !== 'alone' ? (
+        <GroupSession study={study} {...props} />
+      ) : (
+        <Workspace {...props} />
       );
+    }
     case 'finishing':
       return (
         <Frame>

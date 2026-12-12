@@ -55,6 +55,8 @@ const LAST_SEEN_INTERVAL_MS = 2_000;
 
 export class Logger {
   readonly #id: LoggerIdentity;
+  /** Set once the participant's group forms; events from then on carry it. */
+  #groupId: string | null;
   readonly #queue: EventQueue;
   readonly #clock: SessionClock;
   readonly #uploader: Uploader;
@@ -74,6 +76,7 @@ export class Logger {
 
   private constructor(options: LoggerOptions, queue: EventQueue, clock: SessionClock) {
     this.#id = options.identity;
+    this.#groupId = options.identity.groupId ?? null;
     this.#queue = queue;
     this.#clock = clock;
     this.#live = options.live ?? true;
@@ -120,6 +123,11 @@ export class Logger {
     return this.#uploader.state;
   }
 
+  /** The participant's group formed (or was found again): later events belong to it. */
+  setGroup(groupId: string): void {
+    this.#groupId = groupId;
+  }
+
   /** Session time in ms (`clientMono` of an event logged now). */
   now(): number {
     return this.#clock.now();
@@ -135,7 +143,7 @@ export class Logger {
       studyId: this.#id.studyId,
       sessionId: this.#id.sessionId,
       participantId: this.#id.participantId,
-      ...(this.#id.groupId && { groupId: this.#id.groupId }),
+      ...(this.#groupId && { groupId: this.#groupId }),
       type,
       clientTs: new Date(this.#clock.wallNow()).toISOString(),
       clientMono: this.#clock.now(),

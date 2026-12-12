@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { DEFAULT_SUPPORT, newId } from '@tunnelma/shared';
+import { DEFAULT_COLLABORATION, DEFAULT_SUPPORT, newId } from '@tunnelma/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import type { Database, StudyDoc } from '../db';
@@ -33,6 +33,7 @@ async function studyWith(
       name: names[i] ?? '',
       support: DEFAULT_SUPPORT,
       groupSize: 1,
+      collaboration: DEFAULT_COLLABORATION,
       createdAt: new Date(Date.UTC(2026, 11, 1, 0, i)),
       synthetic: false,
     })),

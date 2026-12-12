@@ -6,6 +6,7 @@ import type { z } from 'zod';
 import type { AppConfig, AppContext } from './context';
 import type { Database } from './db';
 import { errorHandler, notFound } from './errors';
+import type { LiveNotifier } from './live/hub';
 import { HttpError } from './http';
 import { rejectCrossSite } from './middleware/auth';
 import { authRoutes } from './routes/auth';
@@ -23,6 +24,8 @@ export interface AppDependencies {
   now?: () => Date;
   /** False while the database is being brought up to date; requests then get 503. */
   ready?: () => boolean;
+  /** The live connection; tests without one get a stand-in that does nothing. */
+  live?: LiveNotifier;
 }
 
 /** Builds the Express app. Dependencies are passed in so tests can replace them. */
@@ -32,6 +35,10 @@ export function createApp(deps: AppDependencies): Express {
     c: deps.database.collections,
     config: deps.config,
     now: deps.now ?? (() => new Date()),
+    live: deps.live ?? {
+      sessionEnded: () => undefined,
+      participantWithdrawn: () => undefined,
+    },
   };
 
   const app = express();

@@ -175,5 +175,17 @@ export function summarize(e: StoredEvent): string {
       return e.payload.reason.replace('_', ' ');
     case 'questionnaire.response':
       return `${QUESTIONNAIRE_WHEN[e.payload.when]}, version ${String(e.payload.version)}: ${String(e.payload.answers.length)} answers`;
+    case 'group.formed':
+      return `group ${e.payload.groupCode} formed with ${String(e.payload.members.length)} members after ${String(Math.round(e.payload.waitedMs / 1000))} s`;
+    case 'group.presence':
+      return e.payload.state;
+    case 'chat.message':
+      return e.payload.text;
+    case 'script.trigger':
+      return `${e.payload.script.replaceAll('_', ' ')}: ${e.payload.outcome.replaceAll('_', ' ')} (${e.payload.reason})`;
+    case 'script.shown':
+      return e.payload.text;
+    case 'script.closed':
+      return e.payload.reason.replace('_', ' ');
   }
 }

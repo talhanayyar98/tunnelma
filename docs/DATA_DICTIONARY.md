@@ -2,7 +2,7 @@
 
 <!-- Generated from the Zod schemas in packages/shared by `pnpm dictionary`. Do not edit by hand. -->
 
-Event schema version: **1.1.0**. Every study export contains a copy of this file.
+Event schema version: **1.2.0**. Every study export contains a copy of this file.
 
 ## Conventions
 
@@ -46,14 +46,14 @@ The first columns of every event file.
 | `studyId` | id |  | yes | Study the event belongs to. |
 | `sessionId` | id |  | yes | Session the event belongs to. |
 | `participantId` | id |  | yes | Pseudonymous id of the participant. |
-| `groupId` | id |  | no | Group id in group sessions; empty for solo sessions. |
+| `groupId` | id |  | no | Group of the session (see groups.csv); empty for solo sessions and in the waiting room. |
 | `clientTs` | datetime |  | yes | Wall-clock time on the participant's device when the event happened (ISO 8601, UTC). |
 | `clientMono` | number | ms | yes | Time since the session started, from the browser’s monotonic clock. Not affected by changes to the device clock; continues across page reloads. |
 | `pageLoadId` | id |  | no | Id of the page load that made the event. With seq it shows lost events. Empty for events made by the server and before schema 1.1.0. |
 | `seq` | integer |  | no | Number of the event within its page load: 1, 2, 3, … A missing number is a lost event. Empty for events made by the server and before schema 1.1.0. |
 | `clockOffsetMs` | number | ms | no | Estimated server time minus device time. clientTs plus this gives server-aligned time. Empty before the first clock sync. |
 | `serverTs` | datetime |  | yes | When the server received the event (ISO 8601, UTC). |
-| `source` | text |  | yes | client: made in the participant's browser. server: made by the API (support.trigger); its clientTs and clientMono are the server's estimate of the participant's time. Values: `client`, `server`. |
+| `source` | text |  | yes | client: made in the participant's browser. server: made by the API, such as support.trigger, or code.edit in group sessions; its clientTs and clientMono are the server's estimate of the participant's time. Values: `client`, `server`. |
 | `synthetic` | boolean |  | yes | True for demo data made by the seed script. |
 
 ## Event types
@@ -85,16 +85,17 @@ A task was opened, or the participant switched tasks. File: `events_task_open.cs
 | `taskVersion` | text |  | yes | Version of the task: a hash of its content, so any change gives a new version. |
 | `position` | integer |  | yes | Position of the task in the session, from 1. |
 | `total` | integer |  | yes | Number of tasks in the session. |
+| `by` | id |  | no | Group sessions: the member who moved the group to this task; empty for solo sessions. |
 
 ### `code.edit`
 
-The code changed. Grouped per second of typing. File: `events_code_edit.csv`.
+The code changed. Grouped per second of typing. In group sessions the server makes it, in the session of the member who typed. File: `events_code_edit.csv`.
 
 | Column | Type | Unit | Required | Description |
 | --- | --- | --- | --- | --- |
 | `taskId` | text |  | yes | Task id, such as py-loops. |
 | `docVersion` | integer |  | yes | Version of the code after these changes. |
-| `changes` | list (JSON) |  | yes | Changes in the order they happened; applying them one by one to the previous code gives the new code. Grouped per second of typing, so individual keystroke timing is not kept. |
+| `changes` | list (JSON) |  | yes | Changes in the order they happened; applying them one by one to the previous code gives the new code. Grouped per second of typing, so individual keystroke timing is not kept. In group sessions each event holds one member’s changes, and applying the group’s events in docVersion order rebuilds the shared code. |
 
 Each element of `changes`:
 
@@ -106,12 +107,12 @@ Each element of `changes`:
 
 ### `code.snapshot`
 
-The full code, every 30 s if changed and on every run. File: `events_code_snapshot.csv`.
+The full code, every 30 s if changed and on every run. In group sessions the server makes the open and interval snapshots, in every member’s session. File: `events_code_snapshot.csv`.
 
 | Column | Type | Unit | Required | Description |
 | --- | --- | --- | --- | --- |
 | `taskId` | text |  | yes | Task id, such as py-loops. |
-| `docVersion` | integer |  | yes | Version of the code in the editor; goes up by one with every change. |
+| `docVersion` | integer |  | yes | Version of the code in the editor; goes up by one with every change. In group sessions, the version of the shared code, counted by the server. |
 | `reason` | text |  | yes | open: task opened. interval: every 30 s if the code changed. run: on every run. Values: `open`, `interval`, `run`. |
 | `code` | text |  | yes | The full code. |
 
@@ -123,7 +124,7 @@ The participant ran the code; the run finished. File: `events_code_run.csv`.
 | --- | --- | --- | --- | --- |
 | `taskId` | text |  | yes | Task id, such as py-loops. |
 | `runId` | id |  | yes | Id of the run; links code.error and test.result to it. |
-| `docVersion` | integer |  | yes | Version of the code that ran. |
+| `docVersion` | integer |  | yes | Version of the code that ran. In group sessions, the shared version when the server allowed the run; the code.snapshot of the run has the exact code. |
 | `status` | text |  | yes | ok: the code ran. error: it raised an error. timeout: it hit the time limit. Values: `ok`, `error`, `timeout`. |
 | `durationMs` | number | ms | yes | How long the run took. |
 | `stdout` | text |  | yes | Printed output, cut to 4096 characters. |
@@ -296,6 +297,85 @@ Each element of `answers`:
 | `text` | text |  | no | Free-text answer; empty for other item types. |
 | `choices` | list of text (JSON) |  | no | Chosen option ids; empty for other item types. |
 
+### `group.formed`
+
+The member’s group formed and the tasks began. Made by the server. File: `events_group_formed.csv`.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `groupCode` | text |  | yes | Short code of the group, numbered per study: G001, G002, … |
+| `formation` | text |  | yes | random: groups form from the waiting room, first come, first served, anew for every session. manual: teams of participant codes made by the researchers, the same in every session. Values: `random`, `manual`. |
+| `members` | list (JSON) |  | yes | Members, in joining order. |
+| `waitedMs` | number | ms | yes | How long this member waited in the waiting room. |
+
+Each element of `members`:
+
+| Field | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `participantId` | id |  | yes | Member. |
+| `label` | text |  | yes | Colour name the group saw. Values: `Violet`, `Amber`, `Teal`, `Rose`. |
+
+### `group.presence`
+
+The member’s live connection to the group opened or closed. Made by the server. File: `events_group_presence.csv`.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `state` | text |  | yes | online: the member's live connection opened. offline: it closed, or stopped answering for about 30 s. Values: `online`, `offline`. |
+
+### `chat.message`
+
+The member sent a chat message to the group. Stored by the server, so its clientTs and clientMono are server time. File: `events_chat_message.csv`.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `messageId` | id |  | yes | Id of the message. |
+| `taskId` | text |  | yes | Task on screen when it was sent. |
+| `text` | text |  | yes | The message as written. Participants may have typed personal details. |
+
+### `script.trigger`
+
+A collaboration script fired, and what followed. Made by the server, in each member’s session. File: `events_script_trigger.csv`.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `triggerId` | id |  | yes | Id of the trigger; the same in every member’s session. |
+| `script` | text |  | yes | role_swap: driver and navigator roles that rotate. explain_before_run: a prompt to explain the code before a run. turn_taking: a nudge when one member has done most of the typing. Values: `role_swap`, `explain_before_run`, `turn_taking`. |
+| `reason` | text |  | yes | Plain-language reason, as in "Why am I seeing this?". |
+| `outcome` | text |  | yes | delivered: the group saw the prompt. logged_only: the condition only logs this script. cooldown: too soon after the last prompt of this script. Values: `delivered`, `logged_only`, `cooldown`. |
+| `taskId` | text |  | yes | Task on screen. |
+| `driverId` | id |  | no | role_swap: the member who is driver from now on. |
+| `runId` | id |  | no | explain_before_run: the run that was asked for (see code.run). |
+| `shares` | list (JSON) |  | no | turn_taking: how the typing was shared. |
+
+Each element of `shares`:
+
+| Field | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `participantId` | id |  | yes | Member. |
+| `share` | number |  | yes | Share of the characters typed in the window. |
+
+### `script.shown`
+
+A collaboration prompt appeared, with its "Why am I seeing this?" line. File: `events_script_shown.csv`.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `triggerId` | id |  | yes | Trigger (see script.trigger). |
+| `script` | text |  | yes | role_swap: driver and navigator roles that rotate. explain_before_run: a prompt to explain the code before a run. turn_taking: a nudge when one member has done most of the typing. Values: `role_swap`, `explain_before_run`, `turn_taking`. |
+| `text` | text |  | yes | Prompt text as shown. |
+| `why` | text |  | yes | The "Why am I seeing this?" line as shown. |
+
+### `script.closed`
+
+A collaboration prompt closed. File: `events_script_closed.csv`.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `triggerId` | id |  | yes | Trigger (see script.trigger). |
+| `reason` | text |  | yes | acknowledged: the member pressed OK, or "Run now". dismissed: they closed it. task_changed: the group moved to another task. session_end: the session ended. Values: `acknowledged`, `dismissed`, `task_changed`, `session_end`. |
+| `waitedMs` | number | ms | no | explain_before_run, for the member who ran: from the prompt to "Run now". |
+
 ## Tables
 
 ### `participants.csv`
@@ -312,6 +392,7 @@ One row per participant.
 | `assignment.block` | integer |  | no | Block the participant was drawn from (block method); empty otherwise. |
 | `assignment.at` | datetime |  | no | When the participant was assigned. |
 | `isTest` | boolean |  | yes | True for researchers trying the study; leave out of analyses. |
+| `team` | integer |  | no | Team made by the researchers, who work together (manual group formation); empty otherwise. |
 | `createdAt` | datetime |  | yes | When the participant joined, or their code was made. |
 | `joinedAt` | datetime |  | no | When the participant gave consent and joined; empty for a code not used yet. |
 | `withdrawnAt` | datetime |  | no | When the participant withdrew; empty if not. |
@@ -328,7 +409,8 @@ One row per session.
 | `studyId` | id |  | yes | Study the session belongs to. |
 | `participantId` | id |  | yes | Participant of the session. |
 | `conditionId` | id |  | yes | Condition the session ran under. |
-| `groupId` | id |  | no | Group id for group sessions; empty for solo sessions. |
+| `groupId` | id |  | no | Group the session was worked in (see groups.csv); empty for solo sessions and until the group forms. |
+| `groupState` | text |  | no | Group conditions only. waiting: in the waiting room. grouped: working in a group. alone: started on their own after the wait limit. Values: `waiting`, `grouped`, `alone`. |
 | `index` | integer |  | yes | Scheduled session this is: 1 for the first session of the study’s schedule. |
 | `attempt` | integer |  | yes | Attempt at the scheduled session: 2 or more if an earlier attempt timed out. |
 | `status` | text |  | yes | active or ended. Values: `active`, `ended`. |
@@ -400,6 +482,16 @@ One row per condition of the study.
 | `support.maxPerTask` | integer |  | yes | Most hints a participant gets per task. |
 | `support.templates` | list of text (JSON) |  | yes | General hint texts, given in order once a task has no scripted hints left. |
 | `groupSize` | integer |  | yes | 1 for solo work, 2 or more for groups. |
+| `collaboration.chat` | boolean |  | yes | Whether members can chat. |
+| `collaboration.roleSwap.on` | boolean |  | yes | Whether the group has driver and navigator roles. Without roles nothing is logged. |
+| `collaboration.roleSwap.everyMin` | integer | min | yes | Minutes between role swaps. |
+| `collaboration.explainBeforeRun.show` | boolean |  | yes | Whether students see the prompt; if not, its triggers are only logged. |
+| `collaboration.explainBeforeRun.cooldownSec` | integer | s | yes | Least time between two prompts in a group. |
+| `collaboration.turnTaking.show` | boolean |  | yes | Whether students see the prompt; if not, its triggers are only logged. |
+| `collaboration.turnTaking.windowSec` | integer | s | yes | Time looked back over. |
+| `collaboration.turnTaking.share` | number |  | yes | Share of the typed characters above which one member dominates, such as 0.8. |
+| `collaboration.turnTaking.minChars` | integer |  | yes | Least characters the group must have typed in the window. |
+| `collaboration.turnTaking.cooldownSec` | integer | s | yes | Least time between two nudges in a group. |
 | `createdAt` | datetime |  | yes | When the condition was created. |
 | `synthetic` | boolean |  | yes | True for demo data made by the seed script. |
 

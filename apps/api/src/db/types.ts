@@ -4,7 +4,12 @@ import type {
   AuditTargetKind,
   CheckinConfig,
   ClientEvent,
+  CollaborationConfig,
   ConsentChoices,
+  GroupFormation,
+  GroupState,
+  Grouping,
+  MemberLabel,
   QuestionnaireItem,
   QuestionnaireWhen,
   ResearcherRole,
@@ -15,6 +20,7 @@ import type {
   SupportConfig,
   TaskContent,
 } from '@tunnelma/shared';
+import type { Binary } from 'mongodb';
 
 /** MongoDB documents. Ids are UUIDv7 strings in `_id`; times are Dates (event clientTs stays a string). */
 
@@ -50,6 +56,7 @@ export interface StudyDoc {
   checkins: CheckinConfig;
   schedule: ScheduledSessionDoc[];
   assignment: { method: AssignmentMethod; blockSize: number | null };
+  grouping: Grouping;
   retentionDays: number | null;
   openedAt: Date | null;
   closedAt: Date | null;
@@ -75,6 +82,7 @@ export interface ConditionDoc {
   name: string;
   support: SupportConfig;
   groupSize: number;
+  collaboration: CollaborationConfig;
   createdAt: Date;
   synthetic: boolean;
 }
@@ -111,6 +119,8 @@ export interface ParticipantDoc {
   /** SHA-256 of the personal code (without its hyphen); null if the participant has none. */
   personalCodeHash: string | null;
   isTest: boolean;
+  /** Team of codes made together for manual group formation; null otherwise. */
+  team: number | null;
   createdAt: Date;
   joinedAt: Date | null;
   withdrawnAt: Date | null;
@@ -135,6 +145,8 @@ export interface SessionDoc {
   participantId: string;
   conditionId: string;
   groupId: string | null;
+  /** In group conditions: waiting for the group, in it, or working alone. Null in solo ones. */
+  groupState: GroupState | null;
   /** Scheduled session, from 1. */
   index: number;
   attempt: number;
@@ -234,4 +246,38 @@ export interface AllocationDoc {
   order: string[];
   /** Position of the next participant in `order`. */
   next: number;
+}
+
+/** A group: members working together on one scheduled session. */
+export interface GroupDoc {
+  _id: string;
+  studyId: string;
+  conditionId: string;
+  /** G001, G002, … per study. */
+  code: string;
+  sessionIndex: number;
+  formation: GroupFormation;
+  team: number | null;
+  members: { participantId: string; sessionId: string; label: MemberLabel; joinedAt: Date }[];
+  /** Index of the task on screen. */
+  position: number;
+  /** Tasks a run of the group has solved. */
+  solved: string[];
+  /** The driver, when the condition has roles. */
+  driverId: string | null;
+  formedAt: Date;
+  endedAt: Date | null;
+  synthetic: boolean;
+}
+
+/** The shared code of a group: its Yjs document, saved so a restart loses nothing. */
+export interface SharedDocDoc {
+  /** The group id. */
+  _id: string;
+  studyId: string;
+  /** The document as one Yjs update. */
+  state: Binary;
+  /** Shared-code version per task: the docVersion of its last code.edit. */
+  versions: Record<string, number>;
+  updatedAt: Date;
 }
