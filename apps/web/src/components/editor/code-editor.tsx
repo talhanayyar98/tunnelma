@@ -4,7 +4,10 @@ import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 
 import type { EditorChange } from '../../lib/editor/changes';
+import type { GroupLive } from '../../lib/live/group-live';
 import { monaco } from './monaco';
+import type { SharedModel } from './shared-binding';
+import { bindShared } from './shared-binding';
 import { defineEditorTheme, EDITOR_OPTIONS } from './theme';
 
 export interface CodeEditorProps {
@@ -20,6 +23,11 @@ export interface CodeEditorProps {
   onReady?: (read: (taskId: string) => string | null) => void;
   /** Where the cursor is, for the status bar. */
   onCursor?: (line: number, column: number) => void;
+  /**
+   * A group session: every task's code is the group's shared document, with the others' cursors.
+   * `onChange` then reports only this member's own changes (typing, undo and redo). Set once.
+   */
+  shared?: GroupLive;
 }
 
 const models = new Map<string, monaco.editor.ITextModel>();
@@ -44,6 +52,8 @@ const MINIMAP_MIN_WIDTH = 560;
 export default function CodeEditor(props: CodeEditorProps): ReactNode {
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
+  /** Group sessions: each task's model bound to the shared document. */
+  const bound = useRef(new Map<string, SharedModel>());
   // The latest callbacks, so the editor's listeners never call stale ones.
   const latest = useRef(props);
   useEffect(() => {
@@ -69,8 +79,11 @@ export default function CodeEditor(props: CodeEditorProps): ReactNode {
       minimap = wanted;
       instance.updateOptions({ minimap: { enabled: wanted } });
     };
+    const current = (): SharedModel | undefined => bound.current.get(latest.current.taskId);
     const subscriptions = [
       instance.onDidChangeModelContent((event) => {
+        // In a group, what the others typed is theirs: only this member's changes count here.
+        if (current()?.binding.source === 'remote') return;
         latest.current.onChange(event.changes);
       }),
       instance.onDidFocusEditorText(() => {
@@ -90,12 +103,23 @@ export default function CodeEditor(props: CodeEditorProps): ReactNode {
     instance.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
       latest.current.onRun();
     });
+    if (latest.current.shared) {
+      // Undo and redo only this member's own changes, never the others'.
+      const undo = (): void => current()?.binding.undo();
+      const redo = (): void => current()?.binding.redo();
+      instance.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyZ, undo);
+      instance.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyZ, redo);
+      instance.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyY, redo);
+    }
     latest.current.onReady?.((taskId) => {
       const model = models.get(taskId);
       return model && !model.isDisposed() ? model.getValue() : null;
     });
+    const shared = bound.current;
     return () => {
       for (const s of subscriptions) s.dispose();
+      for (const b of shared.values()) b.dispose();
+      shared.clear();
       instance.dispose();
       editor.current = null;
       for (const model of models.values()) model.dispose();
@@ -105,7 +129,14 @@ export default function CodeEditor(props: CodeEditorProps): ReactNode {
 
   const { taskId, initialCode } = props;
   useEffect(() => {
-    editor.current?.setModel(modelFor(taskId, initialCode));
+    const instance = editor.current;
+    if (!instance) return;
+    const live = latest.current.shared;
+    const model = modelFor(taskId, live ? live.code(taskId) : initialCode);
+    if (live && !bound.current.has(taskId)) {
+      bound.current.set(taskId, bindShared(instance, model, live, taskId));
+    }
+    instance.setModel(model);
     // initialCode is only used when the model is first made.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [taskId]);

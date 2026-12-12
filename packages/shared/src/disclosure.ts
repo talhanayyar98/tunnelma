@@ -17,3 +17,11 @@ export const CORE_DISCLOSURE = {
     'The timing of individual keystrokes',
   ],
 } as const;
+
+/** Added to the list in group sessions. */
+export const GROUP_DISCLOSURE = {
+  recorded: [
+    'In group work: which parts of the shared code you typed, the runs you start and your chat messages',
+  ],
+  notRecorded: ['Where your cursor is in the shared code: your group sees it, but it is not kept'],
+} as const;

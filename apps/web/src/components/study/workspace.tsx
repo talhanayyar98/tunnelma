@@ -1,9 +1,11 @@
 'use client';
 
+import type { LiveGroup } from '@tunnelma/shared';
 import dynamic from 'next/dynamic';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 
+import type { GroupLive, LiveState } from '../../lib/live/group-live';
 import type { UploadState } from '../../lib/logger/uploader';
 import { sharedRunner } from '../../lib/runner/shared';
 import { StudyController } from '../../lib/study/controller';
@@ -17,7 +19,9 @@ import { ConfirmDialog } from '../ui/dialog';
 import { Icon, PythonFileIcon } from '../ui/icons';
 import { LogoMark } from '../ui/logo';
 import { Loading, Spinner } from '../ui/spinner';
+import { useToast } from '../ui/toast';
 import { CursorStore, IdeStatus } from './ide-status';
+import { Members } from './members';
 import { RecordedPanel } from './recorded-panel';
 import { RunOutput } from './run-output';
 import { TaskBrief } from './task-brief';
@@ -48,22 +52,45 @@ interface Props {
   onFinish: (reason: 'finished' | 'left') => void;
   /** The participant withdrew: the page clears this browser and leaves. */
   onWithdrawn: () => Promise<void>;
+  /** A group session: the live connection and the group as it is now. */
+  live?: GroupLive;
+  group?: LiveGroup;
 }
 
-export function Workspace({ session, onFinish, onWithdrawn }: Props): ReactNode {
+const SOLO_STATE: LiveState = {
+  phase: { kind: 'connecting' },
+  online: true,
+  synced: true,
+  chat: [],
+};
+const noSubscription = (): (() => void) => () => undefined;
+const solo = (): LiveState => SOLO_STATE;
+
+export function Workspace({ session, onFinish, onWithdrawn, live, group }: Props): ReactNode {
   const { start, logger } = session;
-  const [controller] = useState(
-    () =>
-      new StudyController({
-        sessionId: start.session.id,
-        tasks: start.tasks,
-        checkins: start.checkins,
-        logger,
-        runner: sharedRunner(),
-        store: browserWorkStore,
-        isVisible: () => document.visibilityState === 'visible',
-      }),
+  const toast = useToast();
+  const [controller] = useState(() => {
+    const created = new StudyController({
+      sessionId: start.session.id,
+      tasks: start.tasks,
+      checkins: start.checkins,
+      logger,
+      runner: sharedRunner(),
+      store: browserWorkStore,
+      isVisible: () => document.visibilityState === 'visible',
+      ...(live &&
+        group && { group: { link: live, position: group.position, solved: group.solved } }),
+    });
+    // In a group the code is the shared document, whichever task the editor shows.
+    if (live) created.attachEditor(live.code);
+    return created;
+  });
+  const liveState = useSyncExternalStore(
+    live?.subscribe ?? noSubscription,
+    live?.getState ?? solo,
+    live?.getState ?? solo,
   );
+  const online = liveState.online;
   const [poller] = useState(
     () =>
       new SupportPoller({
@@ -94,6 +121,25 @@ export function Workspace({ session, onFinish, onWithdrawn }: Props): ReactNode 
     };
   }, [controller, poller]);
 
+  // What the rest of the group does reaches this member's controller.
+  useEffect(() => {
+    if (!live) return;
+    return live.listen({
+      group: (g) => {
+        controller.groupJoined(g);
+      },
+      task: (position, by) => {
+        controller.groupMoved(position, by);
+        if (by !== live.participantId) {
+          toast(`${live.labelOf(by) ?? 'Someone'} opened task ${String(position + 1)}`, 'info');
+        }
+      },
+      run: (by, run, solved) => {
+        controller.groupRan(by, run, solved);
+      },
+    });
+  }, [live, controller, toast]);
+
   useEffect(() => {
     const timer = setInterval(() => {
       setUpload(logger.uploadState);
@@ -119,6 +165,9 @@ export function Workspace({ session, onFinish, onWithdrawn }: Props): ReactNode 
   const allSolved = solvedCount === tasks.length;
   const solved = state.solved[task.id] ?? false;
   const last = state.position === tasks.length - 1;
+  // In a group, moving between tasks and running need the connection.
+  const blocked = Boolean(live) && !online;
+  const runBy = state.runBy[task.id];
 
   return (
     <div className="workspace theme-focus">
@@ -147,6 +196,7 @@ export function Workspace({ session, onFinish, onWithdrawn }: Props): ReactNode 
                     aria-label={`Task ${String(i + 1)}: ${t.title}${done ? ' (solved)' : ''}`}
                     aria-current={i === state.position ? 'step' : undefined}
                     data-solved={done}
+                    disabled={blocked}
                     onClick={() => {
                       controller.open(i);
                     }}
@@ -165,16 +215,24 @@ export function Workspace({ session, onFinish, onWithdrawn }: Props): ReactNode 
         </nav>
 
         <div className="study-tools">
-          <span
-            className="pill"
-            data-tone={upload === 'ok' ? 'ok' : upload === 'retrying' ? 'warn' : 'bad'}
-            role="status"
-          >
-            {UPLOAD_LABEL[upload]}
-          </span>
+          {group && <Members group={group} online={online} />}
+          {live && !online ? (
+            <span className="pill" data-tone="warn" role="status">
+              Reconnecting
+            </span>
+          ) : (
+            <span
+              className="pill"
+              data-tone={upload === 'ok' ? 'ok' : upload === 'retrying' ? 'warn' : 'bad'}
+              role="status"
+            >
+              {UPLOAD_LABEL[upload]}
+            </span>
+          )}
           <RecordedPanel
             participantCode={start.participantCode}
             token={session.participant.token}
+            group={Boolean(live)}
             onWithdrawn={async () => {
               poller.stop();
               controller.stop();
@@ -202,6 +260,14 @@ export function Workspace({ session, onFinish, onWithdrawn }: Props): ReactNode 
       {upload !== 'ok' && (
         <div className="study-banner">
           <Alert tone={upload === 'retrying' ? 'warning' : 'error'}>{UPLOAD_TEXT[upload]}</Alert>
+        </div>
+      )}
+      {blocked && (
+        <div className="study-banner">
+          <Alert tone="warning">
+            The connection to your group is down; trying again. You can keep typing: your changes
+            are shared when it is back.
+          </Alert>
         </div>
       )}
 
@@ -242,7 +308,7 @@ export function Workspace({ session, onFinish, onWithdrawn }: Props): ReactNode 
             <button
               type="button"
               className="nav-prev"
-              disabled={state.position === 0}
+              disabled={state.position === 0 || blocked}
               onClick={() => {
                 controller.open(state.position - 1);
               }}
@@ -253,7 +319,7 @@ export function Workspace({ session, onFinish, onWithdrawn }: Props): ReactNode 
               type="button"
               className="nav-next"
               data-ready={solved && !last}
-              disabled={last}
+              disabled={last || blocked}
               onClick={() => {
                 controller.open(state.position + 1);
               }}
@@ -272,7 +338,7 @@ export function Workspace({ session, onFinish, onWithdrawn }: Props): ReactNode 
               <button
                 type="button"
                 className="run-button"
-                disabled={state.running || state.runner !== 'ready'}
+                disabled={state.running || state.runner !== 'ready' || blocked}
                 onClick={() => {
                   void controller.run();
                 }}
@@ -293,6 +359,22 @@ export function Workspace({ session, onFinish, onWithdrawn }: Props): ReactNode 
               </span>
             )}
           </div>
+          {state.problem && (
+            <div className="runner-problem">
+              <Alert tone="warning">
+                {state.problem}{' '}
+                <button
+                  type="button"
+                  className="link-button small"
+                  onClick={() => {
+                    controller.dismissProblem();
+                  }}
+                >
+                  OK
+                </button>
+              </Alert>
+            </div>
+          )}
           {state.runner === 'failed' && (
             <div className="runner-problem">
               <Alert tone="error" title="Python could not start in this browser">
@@ -303,6 +385,7 @@ export function Workspace({ session, onFinish, onWithdrawn }: Props): ReactNode 
           <CodeEditor
             taskId={task.id}
             initialCode={controller.initialCode(task.id)}
+            {...(live && { shared: live })}
             onChange={(changes) => {
               controller.edited(changes);
             }}
@@ -313,11 +396,14 @@ export function Workspace({ session, onFinish, onWithdrawn }: Props): ReactNode 
               void controller.run();
             }}
             onReady={(read) => {
-              controller.attachEditor(read);
+              if (!live) controller.attachEditor(read);
             }}
             onCursor={cursor.set}
           />
-          <RunOutput result={state.results[task.id]} />
+          <RunOutput
+            result={state.results[task.id]}
+            {...(runBy && { by: live?.labelOf(runBy) ?? 'another member' })}
+          />
           <IdeStatus runner={state.runner} running={state.running} cursor={cursor} />
         </section>
       </div>
@@ -339,9 +425,12 @@ export function Workspace({ session, onFinish, onWithdrawn }: Props): ReactNode 
       >
         <p>
           {allSolved
-            ? 'You solved every task.'
-            : `You have solved ${String(solvedCount)} of ${String(tasks.length)} tasks.`}{' '}
+            ? live
+              ? 'Your group solved every task.'
+              : 'You solved every task.'
+            : `${live ? 'Your group has' : 'You have'} solved ${String(solvedCount)} of ${String(tasks.length)} tasks.`}{' '}
           You can’t come back to the tasks afterwards.
+          {live && ' The others in your group can carry on without you.'}
         </p>
         <div className="finish-meter" aria-hidden="true">
           <i style={{ width: `${String((solvedCount / tasks.length) * 100)}%` }} />

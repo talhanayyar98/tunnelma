@@ -15,10 +15,13 @@ import { WithdrawDialog } from './withdraw-button';
 export function RecordedPanel({
   participantCode,
   token,
+  group = false,
   onWithdrawn,
 }: {
   participantCode: string;
   token: string;
+  /** A group session: the list adds what groups record. */
+  group?: boolean;
   onWithdrawn: () => Promise<void>;
 }): ReactNode {
   const [open, setOpen] = useState(false);
@@ -54,7 +57,7 @@ export function RecordedPanel({
         <p>
           You take part as <strong>{participantCode}</strong>. Nothing here is linked to your name.
         </p>
-        <Disclosure />
+        <Disclosure group={group} />
         <p className="withdraw-line">
           You can stop at any time.{' '}
           <button
