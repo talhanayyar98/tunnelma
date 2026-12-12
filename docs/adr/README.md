@@ -15,5 +15,6 @@ One short record per major decision: the context, what was decided and what foll
 | [0009](0009-support-engine.md) | The support engine and how hints reach the browser | Accepted |
 | [0010](0010-tasks-in-the-database.md) | Tasks in the database, with fixed versions | Accepted |
 | [0011](0011-violet-brand-and-google-sans.md) | A violet brand gradient and Google Sans | Accepted |
+| [0012](0012-readable-links.md) | Readable links for studies, task sets and sessions | Accepted |
 
 Template: copy an existing record, keep the headings (Context, Decision, Consequences) and give it the next number.
