@@ -108,7 +108,7 @@ export function TaskSetList(): ReactNode {
                 {sets.map((s) => (
                   <tr key={s.id}>
                     <td>
-                      <Link href={`/researcher/task-sets/${s.id}`}>{s.title}</Link>
+                      <Link href={`/researcher/task-sets/${s.slug}`}>{s.title}</Link>
                       {s.archivedAt && <span className="tag">archived</span>}
                       {s.description && <span className="cell-sub">{s.description}</span>}
                     </td>
@@ -130,7 +130,7 @@ export function TaskSetList(): ReactNode {
         }}
         onImported={(result) => {
           setImporting(false);
-          if (result.taskSet?.id) router.push(`/researcher/task-sets/${result.taskSet.id}`);
+          if (result.taskSet?.slug) router.push(`/researcher/task-sets/${result.taskSet.slug}`);
           else reload();
         }}
       />

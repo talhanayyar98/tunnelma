@@ -228,7 +228,7 @@ export function TaskList(): ReactNode {
         }}
         onImported={(result) => {
           setImporting(false);
-          if (result.taskSet?.id) router.push(`/researcher/task-sets/${result.taskSet.id}`);
+          if (result.taskSet?.slug) router.push(`/researcher/task-sets/${result.taskSet.slug}`);
           else if (result.tasks.length === 1 && result.tasks[0])
             router.push(`/researcher/tasks/${result.tasks[0].id}`);
           else reload();
