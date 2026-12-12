@@ -11,6 +11,14 @@ import {
 import { ClockSyncPayload, PageStatePayload } from './context';
 import { EditorFocusPayload, EditorIdlePayload } from './editor';
 import { envelopeShape, storedShape } from './envelope';
+import {
+  ChatMessagePayload,
+  GroupFormedPayload,
+  GroupPresencePayload,
+  ScriptClosedPayload,
+  ScriptShownPayload,
+  ScriptTriggerPayload,
+} from './group';
 import { SessionEndPayload, SessionStartPayload, TaskOpenPayload } from './session';
 import {
   HintClosedPayload,
@@ -25,6 +33,7 @@ export * from './code';
 export * from './context';
 export * from './editor';
 export * from './envelope';
+export * from './group';
 export * from './session';
 export * from './support';
 
@@ -34,16 +43,20 @@ function event<T extends string, P extends z.ZodType>(type: T, payload: P, descr
     .describe(description);
 }
 
-/** Every event type in schema 1.1.0. All but `support.trigger` come from the browser. */
+/** Every event type in schema 1.2.0. SERVER_EVENT_TYPES lists those only the server makes. */
 export const ClientEvent = z.discriminatedUnion('type', [
   event('session.start', SessionStartPayload, 'The participant started a session.'),
   event('session.end', SessionEndPayload, 'The participant ended the session.'),
   event('task.open', TaskOpenPayload, 'A task was opened, or the participant switched tasks.'),
-  event('code.edit', CodeEditPayload, 'The code changed. Grouped per second of typing.'),
+  event(
+    'code.edit',
+    CodeEditPayload,
+    'The code changed. Grouped per second of typing. In group sessions the server makes it, in the session of the member who typed.',
+  ),
   event(
     'code.snapshot',
     CodeSnapshotPayload,
-    'The full code, every 30 s if changed and on every run.',
+    'The full code, every 30 s if changed and on every run. In group sessions the server makes the open and interval snapshots, in every member’s session.',
   ),
   event('code.run', CodeRunPayload, 'The participant ran the code; the run finished.'),
   event('code.error', CodeErrorPayload, 'A run ended with a Python error.'),
@@ -75,6 +88,32 @@ export const ClientEvent = z.discriminatedUnion('type', [
     QuestionnaireResponsePayload,
     'The participant sent a questionnaire. Stored by the server once it has checked the answers, so its clientTs and clientMono are server time.',
   ),
+  event(
+    'group.formed',
+    GroupFormedPayload,
+    'The member’s group formed and the tasks began. Made by the server.',
+  ),
+  event(
+    'group.presence',
+    GroupPresencePayload,
+    'The member’s live connection to the group opened or closed. Made by the server.',
+  ),
+  event(
+    'chat.message',
+    ChatMessagePayload,
+    'The member sent a chat message to the group. Stored by the server, so its clientTs and clientMono are server time.',
+  ),
+  event(
+    'script.trigger',
+    ScriptTriggerPayload,
+    'A collaboration script fired, and what followed. Made by the server, in each member’s session.',
+  ),
+  event(
+    'script.shown',
+    ScriptShownPayload,
+    'A collaboration prompt appeared, with its "Why am I seeing this?" line.',
+  ),
+  event('script.closed', ScriptClosedPayload, 'A collaboration prompt closed.'),
 ]);
 export type ClientEvent = z.infer<typeof ClientEvent>;
 export type EventType = ClientEvent['type'];
@@ -92,6 +131,10 @@ export function isEventType(type: string): type is EventType {
 export const SERVER_EVENT_TYPES: readonly EventType[] = [
   'support.trigger',
   'questionnaire.response',
+  'group.formed',
+  'group.presence',
+  'chat.message',
+  'script.trigger',
 ];
 
 export function isServerEventType(type: string): boolean {

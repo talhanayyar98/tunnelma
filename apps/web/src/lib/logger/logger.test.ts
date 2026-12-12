@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 
-import { DEFAULT_CHECKIN_ITEMS } from '@tunnelma/shared';
+import { DEFAULT_CHECKIN_ITEMS, SCHEMA_VERSION } from '@tunnelma/shared';
 import { sampleEvent, sampleIds } from '@tunnelma/shared/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -75,7 +75,7 @@ describe('Logger', () => {
     const [event] = await queue.peek(ids.sessionId, 10);
     expect(event).toMatchObject({
       eventId: id,
-      schemaVersion: '1.1.0',
+      schemaVersion: SCHEMA_VERSION,
       ...ids,
       seq: 1,
       type: 'editor.focus',

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { Id } from '../ids';
 import { TaskId, TaskVersion } from '../tasks';
 
 export const SessionStartPayload = z.object({
@@ -22,4 +23,7 @@ export const TaskOpenPayload = z.object({
   taskVersion: TaskVersion,
   position: z.number().int().min(1).describe('Position of the task in the session, from 1.'),
   total: z.number().int().min(1).describe('Number of tasks in the session.'),
+  by: Id.optional().describe(
+    'Group sessions: the member who moved the group to this task; empty for solo sessions.',
+  ),
 });

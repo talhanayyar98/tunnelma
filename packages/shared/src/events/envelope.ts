@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { Id, IsoDateTime } from '../ids';
 
 /** Version of the event schema. Bump the minor version when adding event types or fields. */
-export const SCHEMA_VERSION = '1.1.0';
+export const SCHEMA_VERSION = '1.2.0';
 
 /** Fields every event carries, as sent by the browser. */
 export const envelopeShape = {
@@ -15,7 +15,9 @@ export const envelopeShape = {
   studyId: Id.describe('Study the event belongs to.'),
   sessionId: Id.describe('Session the event belongs to.'),
   participantId: Id.describe('Pseudonymous id of the participant.'),
-  groupId: Id.optional().describe('Group id in group sessions; empty for solo sessions.'),
+  groupId: Id.optional().describe(
+    'Group of the session (see groups.csv); empty for solo sessions and in the waiting room.',
+  ),
   clientTs: IsoDateTime.describe(
     "Wall-clock time on the participant's device when the event happened (ISO 8601, UTC).",
   ),
@@ -48,7 +50,7 @@ export const storedShape = {
   source: z
     .enum(['client', 'server'])
     .describe(
-      "client: made in the participant's browser. server: made by the API (support.trigger); its clientTs and clientMono are the server's estimate of the participant's time.",
+      "client: made in the participant's browser. server: made by the API, such as support.trigger, or code.edit in group sessions; its clientTs and clientMono are the server's estimate of the participant's time.",
     ),
   synthetic: z.boolean().describe('True for demo data made by the seed script.'),
 };
