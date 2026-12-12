@@ -78,7 +78,7 @@ Status: built on branch `phase-1` on 2026-12-11; not pushed yet. Decisions in [A
 
 ### Done
 
-- **Theme:** light, in the "Focus indigo" palette (primary `#4F46E5`, accent `#F59E0B`, text `#0F172A`, background `#FFF7ED`). The old stylesheet followed the system's dark mode. The task view has a dark "focus" theme (see below). Styles are split into six files in `apps/web/src/styles/`; animations are CSS only and respect reduced motion.
+- **Theme:** light, in the "Aurora violet" palette since ADR 0011 (primary `#6D3FE8`, a blue–violet–pink brand gradient, accent `#F59E0B`, text `#0F172A`, background `#F8F7FC`), in Google Sans served from the app. Before that it was "Focus indigo" (primary `#4F46E5`, background `#FFF7ED`). The old stylesheet followed the system's dark mode. The task view has a dark "focus" theme (see below). Styles are split into six files in `apps/web/src/styles/`; animations are CSS only and respect reduced motion.
 - **Brand:** the Tunnelma logo (a tunnel with a warm light) in every header and as the tab icon.
 - **Building blocks** (`apps/web/src/components/ui/`): icons, logo, header, dialogs and confirmation dialogs on `<dialog>`, toasts, alerts, a stepper, a copy button, spinners and centred message cards.
 - **Participants:**

@@ -1,6 +1,6 @@
 # ADR 0006: Visual design
 
-- Status: Accepted; amended by [ADR 0007](0007-dark-task-view.md), which makes the task view dark
+- Status: Accepted; amended by [ADR 0007](0007-dark-task-view.md), which makes the task view dark, and [ADR 0011](0011-violet-brand-and-google-sans.md), which changes the palette and the font
 - Date: 2026-12-11
 
 ## Context
