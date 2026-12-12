@@ -17,7 +17,7 @@ export interface Sender {
   participant: ParticipantDoc;
   study: Pick<StudyDoc, 'mode'>;
   consent: Pick<ConsentDoc, 'choices'> | null;
-  sessions: Map<string, Pick<SessionDoc, 'groupId'>>;
+  sessions: Map<string, Pick<SessionDoc, 'groupId' | 'groupState'>>;
 }
 
 export type Verdict = { event: ClientEvent } | { result: EventResult };
@@ -66,12 +66,16 @@ export function judge(raw: unknown, sender: Sender): Verdict {
   const event = parsed.data;
   const session = sender.sessions.get(event.sessionId);
   if (
+    !session ||
     event.participantId !== sender.participant._id ||
     event.studyId !== sender.participant.studyId ||
-    // Also true when the session is not one of the participant's.
-    session?.groupId !== (event.groupId ?? null)
+    // Events from the waiting room, made before the group formed, carry no group.
+    (event.groupId !== undefined && event.groupId !== session.groupId)
   ) {
     return reject('wrong_session', 'The event does not belong to this participant’s sessions.');
+  }
+  if (event.type === 'code.edit' && session.groupState === 'grouped') {
+    return reject('server_only', 'In group sessions the server records the edits.');
   }
   return { event };
 }
@@ -86,7 +90,7 @@ export async function ingest(
     ctx.c.studies.findOne({ _id: participant.studyId }, { projection: { mode: 1 } }),
     ctx.c.consents.findOne({ participantId: participant._id }, { sort: { givenAt: -1 } }),
     ctx.c.sessions
-      .find({ participantId: participant._id }, { projection: { groupId: 1 } })
+      .find({ participantId: participant._id }, { projection: { groupId: 1, groupState: 1 } })
       .toArray(),
   ]);
   if (!study) throw new Error(`Participant ${participant._id} has no study.`);
