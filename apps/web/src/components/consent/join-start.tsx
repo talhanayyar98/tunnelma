@@ -44,12 +44,13 @@ export function JoinStart({ initial }: { initial: JoinMode }): ReactNode {
     }
     saveParticipant({
       studyId: res.studyId,
+      studySlug: res.studySlug,
       participantId: res.participantId,
       code: res.code,
       token: res.token,
       personalCode,
     });
-    router.push(`/study/${res.studyId}`);
+    router.push(`/study/${res.studySlug}`);
   };
 
   if (view.kind === 'consent') {

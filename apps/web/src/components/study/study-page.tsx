@@ -52,9 +52,9 @@ type Phase =
     };
 
 /** Rendered only in the browser: it reads the participant from localStorage. */
-export default function StudyPage({ studyId }: { studyId: string }): ReactNode {
+export default function StudyPage({ study }: { study: string }): ReactNode {
   const router = useRouter();
-  const [participant] = useState(() => loadParticipant(studyId));
+  const [participant] = useState(() => loadParticipant(study));
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
   // Work is kept in this browser either way, but closing the tab ends nothing cleanly: ask first.
   useBeforeUnload(phase.kind !== 'loading' && phase.kind !== 'locked' && phase.kind !== 'error');
@@ -74,7 +74,7 @@ export default function StudyPage({ studyId }: { studyId: string }): ReactNode {
         if (!active) return;
         // The last session's questionnaires come first: the progress page asks them.
         if (error instanceof ApiRequestError && error.code === 'questionnaire_pending') {
-          router.replace(`/study/${studyId}`);
+          router.replace(`/study/${study}`);
           return;
         }
         // The server does not know this participant (any more): joining again is the way back.
@@ -88,7 +88,7 @@ export default function StudyPage({ studyId }: { studyId: string }): ReactNode {
       active = false;
       releaseSession(participant);
     };
-  }, [participant, router, studyId]);
+  }, [participant, router, study]);
 
   /**
    * Sends every event, ends the session on the server, asks the questionnaires that follow it and
@@ -144,13 +144,13 @@ export default function StudyPage({ studyId }: { studyId: string }): ReactNode {
     clearParticipant();
     forgetSession();
     disposeSharedRunner();
-    router.replace(`/study/${studyId}/withdrawn`);
+    router.replace(`/study/${study}/withdrawn`);
   };
 
   /** Forgets the participant in this browser and shows the thank-you page. */
   const thank = (session: ActiveSession, progress: ProgressResponse | null): void => {
     saveFinished({
-      studyId,
+      study,
       participantCode: session.start.participantCode,
       personalCode: session.participant.personalCode,
       sessions: progress?.sessions.length ?? session.start.scheduled.count,
@@ -162,7 +162,7 @@ export default function StudyPage({ studyId }: { studyId: string }): ReactNode {
     clearParticipant();
     forgetSession();
     disposeSharedRunner();
-    router.replace(`/study/${studyId}/done`);
+    router.replace(`/study/${study}/done`);
   };
 
   if (!participant) {
@@ -221,7 +221,7 @@ export default function StudyPage({ studyId }: { studyId: string }): ReactNode {
                   Join again
                 </Link>
               ) : phase.back ? (
-                <Link className="button primary" href={`/study/${studyId}`}>
+                <Link className="button primary" href={`/study/${study}`}>
                   <Icon name="arrow-left" /> Your sessions
                 </Link>
               ) : (

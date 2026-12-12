@@ -9,12 +9,12 @@ export const metadata: Metadata = { title: 'Thank you · Tunnelma' };
 
 export default async function DonePage({
   params,
-}: PageProps<'/study/[studyId]/done'>): Promise<ReactNode> {
-  const { studyId } = await params;
+}: PageProps<'/study/[study]/done'>): Promise<ReactNode> {
+  const { study } = await params;
   return (
     <PublicPage size="narrow">
       <Stepper steps={JOIN_STEPS} current={JOIN_STEPS.length} />
-      <DoneLoader studyId={studyId} />
+      <DoneLoader study={study} />
     </PublicPage>
   );
 }

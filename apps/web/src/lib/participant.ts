@@ -4,7 +4,7 @@
  * code is kept too, to show it again until the participant finishes a session; after that the
  * browser forgets them, and the code is how they come back.
  */
-import { Id, ParticipantCode, PersonalCode } from '@tunnelma/shared';
+import { Id, ParticipantCode, PersonalCode, Slug } from '@tunnelma/shared';
 import { z } from 'zod';
 
 import { readJson, removeKey, writeJson } from './storage';
@@ -13,6 +13,8 @@ const KEY = 'tunnelma:participant';
 
 export const StoredParticipant = z.object({
   studyId: Id,
+  /** The study's name in links; empty for a participant who joined before studies had one. */
+  studySlug: Slug.nullable().default(null),
   participantId: Id,
   code: ParticipantCode,
   token: z.string().min(32),
@@ -25,10 +27,19 @@ export function saveParticipant(participant: z.input<typeof StoredParticipant>):
   writeJson('local', KEY, participant);
 }
 
-/** The participant of this study, or null if this browser has not joined it. */
-export function loadParticipant(studyId: string): StoredParticipant | null {
+/**
+ * The participant of a study, or null if this browser has not joined it. `study` is the study's
+ * id, or its slug as the participant's links name it.
+ */
+export function loadParticipant(study: string): StoredParticipant | null {
   const parsed = StoredParticipant.safeParse(readJson('local', KEY));
-  return parsed.success && parsed.data.studyId === studyId ? parsed.data : null;
+  if (!parsed.success) return null;
+  return parsed.data.studyId === study || parsed.data.studySlug === study ? parsed.data : null;
+}
+
+/** The participant's own study page: by slug, or by id for someone who joined before slugs. */
+export function studyPath(participant: Pick<StoredParticipant, 'studyId' | 'studySlug'>): string {
+  return `/study/${participant.studySlug ?? participant.studyId}`;
 }
 
 export function clearParticipant(): void {

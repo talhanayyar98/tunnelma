@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: 'Tasks · Tunnelma' };
 
 export default async function SessionRoute({
   params,
-}: PageProps<'/study/[studyId]/session'>): Promise<ReactNode> {
-  const { studyId } = await params;
-  return <StudyLoader studyId={studyId} />;
+}: PageProps<'/study/[study]/session'>): Promise<ReactNode> {
+  const { study } = await params;
+  return <StudyLoader study={study} />;
 }
