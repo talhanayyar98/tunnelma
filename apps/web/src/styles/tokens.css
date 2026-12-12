@@ -1,19 +1,26 @@
 /*
- * Design tokens. The palette is "Focus indigo": primary #4F46E5, accent #F59E0B, text #0F172A,
- * background #FFF7ED. Light (ADR 0006); the task view gives them dark values in focus.css (ADR 0007).
- * Amber is used as a fill with dark text, never as text on a light background, where it is too faint
- * to read.
+ * Design tokens. The palette is "Aurora violet" (ADR 0011): primary #6D3FE8, the brand gradient
+ * from blue through violet to pink, accent #F59E0B, text #0F172A, background #F8F7FC. Light
+ * (ADR 0006); the task view gives them dark values in focus.css (ADR 0007). Amber is used as a fill
+ * with dark text, never as text on a light background, where it is too faint to read.
  */
 :root {
   color-scheme: light;
 
   /* Brand */
-  --primary: #4f46e5;
-  --primary-hover: #4338ca;
-  --primary-active: #3730a3;
-  --primary-soft: #eef2ff;
-  --primary-tint: #e0e7ff;
+  --primary: #6d3fe8;
+  --primary-rgb: 109 63 232;
+  --primary-hover: #5b2fd6;
+  --primary-active: #4c24b8;
+  --primary-soft: #f3efff;
+  --primary-tint: #e6deff;
   --on-primary: #ffffff;
+  /* The brand gradient. --ai-fill keeps white text at 4.5:1 or more along its whole length. */
+  --ai-blue: #4f7bff;
+  --ai-violet: #8b5cf6;
+  --ai-pink: #f0609e;
+  --ai-gradient: linear-gradient(120deg, var(--ai-blue), var(--ai-violet) 50%, var(--ai-pink));
+  --ai-fill: linear-gradient(120deg, #4f46e5, #6d3fe8 40%, #9333ea 75%, #c026d3);
   --accent: #f59e0b;
   --accent-hover: #fbbf24;
   --accent-soft: #fef3c7;
@@ -21,10 +28,10 @@
   --on-accent: #0f172a;
 
   /* Surfaces and text */
-  --bg: #fff7ed;
+  --bg: #f8f7fc;
   --surface: #ffffff;
-  --surface-warm: #fffbf5;
-  --surface-sunken: #f8fafc;
+  --surface-warm: #faf8ff;
+  --surface-sunken: #f5f4fa;
   --text: #0f172a;
   --muted: #475569;
   --subtle: #64748b;
@@ -44,19 +51,21 @@
   --info-soft: var(--primary-soft);
 
   /* Shape and depth */
-  --radius-sm: 8px;
+  --radius-sm: 10px;
   --radius: 12px;
   --radius-lg: 18px;
   --radius-full: 999px;
   --shadow-xs: 0 1px 2px rgb(15 23 42 / 6%);
   --shadow-sm: 0 1px 2px rgb(15 23 42 / 5%), 0 2px 8px -2px rgb(15 23 42 / 8%);
-  --shadow: 0 1px 3px rgb(15 23 42 / 6%), 0 12px 28px -12px rgb(30 27 75 / 20%);
-  --shadow-lg: 0 2px 6px rgb(15 23 42 / 6%), 0 28px 56px -20px rgb(30 27 75 / 35%);
-  --ring: 0 0 0 3px rgb(79 70 229 / 30%);
+  --shadow: 0 1px 3px rgb(15 23 42 / 6%), 0 12px 28px -12px rgb(46 16 101 / 20%);
+  --shadow-lg: 0 2px 6px rgb(15 23 42 / 6%), 0 28px 56px -20px rgb(46 16 101 / 35%);
+  --shadow-glow: 0 10px 30px -10px rgb(var(--primary-rgb) / 55%);
+  --ring: 0 0 0 3px rgb(var(--primary-rgb) / 30%);
 
   /* Type */
   --font-sans:
-    ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    var(--font-google-sans), ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
+    'Helvetica Neue', Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
 
   /* Layout */

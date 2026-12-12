@@ -58,6 +58,7 @@ export function qualityOf(
       sessionId: session.id,
       participantCode: session.participantCode,
       index: session.index,
+      attempt: session.attempt,
       status: session.status,
       rejectedEvents: session.rejectedEvents,
       consentWithdrawn: false,

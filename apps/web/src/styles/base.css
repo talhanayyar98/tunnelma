@@ -22,14 +22,15 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* A soft glow of the brand colours behind every page; fixed, so it never scrolls. */
+/* A soft glow of the brand gradient behind every page; fixed, so it never scrolls. */
 body::before {
   position: fixed;
   z-index: -1;
   inset: 0;
   background:
-    radial-gradient(60rem 30rem at 105% -10%, rgb(79 70 229 / 9%), transparent 65%),
-    radial-gradient(48rem 26rem at -10% -5%, rgb(245 158 11 / 11%), transparent 65%);
+    radial-gradient(60rem 30rem at 105% -10%, rgb(var(--primary-rgb) / 11%), transparent 65%),
+    radial-gradient(48rem 26rem at -10% -5%, rgb(79 123 255 / 10%), transparent 65%),
+    radial-gradient(40rem 24rem at 50% 115%, rgb(240 96 158 / 7%), transparent 65%);
   content: '';
   pointer-events: none;
 }
@@ -64,7 +65,7 @@ p {
 
 a {
   color: var(--primary);
-  text-decoration-color: rgb(79 70 229 / 35%);
+  text-decoration-color: rgb(var(--primary-rgb) / 35%);
   text-underline-offset: 0.2em;
   transition: color var(--fast) ease;
 }
@@ -168,8 +169,8 @@ button,
   gap: 0.45rem;
   align-items: center;
   justify-content: center;
-  min-height: 2.5rem;
-  padding: 0.5rem 1rem;
+  min-height: 2.625rem;
+  padding: 0.55rem 1.1rem;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   background: var(--surface);
@@ -177,7 +178,7 @@ button,
   color: var(--text);
   font: inherit;
   font-size: 0.95rem;
-  font-weight: 550;
+  font-weight: 600;
   line-height: 1.2;
   text-decoration: none;
   white-space: nowrap;
@@ -187,13 +188,15 @@ button,
     border-color var(--fast) ease,
     box-shadow var(--fast) ease,
     color var(--fast) ease,
-    transform var(--fast) ease;
+    transform var(--fast) ease,
+    background-position var(--normal) var(--ease-out);
 }
 
+/* Every button answers the pointer: a violet edge and tint, so what can be pressed is clear. */
 button:hover:not(:disabled),
 .button:hover {
-  border-color: rgb(79 70 229 / 40%);
-  background: var(--surface-warm);
+  border-color: rgb(var(--primary-rgb) / 50%);
+  background: var(--primary-soft);
   color: var(--text);
 }
 
@@ -208,21 +211,32 @@ button:disabled {
   cursor: not-allowed;
 }
 
+/* The main action: the brand gradient, which slides towards pink and lifts under the pointer. */
 button.primary,
 .button.primary {
   border-color: transparent;
-  background: linear-gradient(180deg, #5b52f0, var(--primary));
+  background: var(--ai-fill) 0% 50% / 170% 100%;
   box-shadow:
-    0 1px 2px rgb(30 27 75 / 25%),
-    inset 0 1px 0 rgb(255 255 255 / 18%);
+    0 1px 2px rgb(46 16 101 / 25%),
+    0 6px 18px -8px rgb(var(--primary-rgb) / 60%),
+    inset 0 1px 0 rgb(255 255 255 / 22%);
   color: var(--on-primary);
 }
 
 button.primary:hover:not(:disabled),
 .button.primary:hover {
-  background: var(--primary-hover);
-  box-shadow: 0 6px 16px -6px rgb(79 70 229 / 60%);
+  background: var(--ai-fill) 100% 50% / 170% 100%;
+  box-shadow:
+    0 1px 2px rgb(46 16 101 / 25%),
+    var(--shadow-glow),
+    inset 0 1px 0 rgb(255 255 255 / 22%);
   color: var(--on-primary);
+  transform: translateY(-1px);
+}
+
+button.primary:active:not(:disabled),
+.button.primary:active {
+  transform: translateY(1px);
 }
 
 button.accent,
@@ -240,6 +254,7 @@ button.accent:hover:not(:disabled),
   background: var(--accent);
   box-shadow: 0 6px 16px -6px rgb(245 158 11 / 70%);
   color: var(--on-accent);
+  transform: translateY(-1px);
 }
 
 button.danger,
@@ -274,11 +289,14 @@ button.small,
   font-size: 0.85rem;
 }
 
+/* The one or two actions a page is for: tall, rounded and easy to hit on a phone. */
 button.large,
 .button.large {
-  min-height: 3rem;
-  padding: 0.75rem 1.4rem;
-  font-size: 1rem;
+  gap: 0.6rem;
+  min-height: 3.25rem;
+  padding: 0.8rem 1.6rem;
+  border-radius: var(--radius-full);
+  font-size: 1.025rem;
 }
 
 button.icon-only,
@@ -304,7 +322,7 @@ button.block,
   font-size: inherit;
   font-weight: 550;
   text-decoration: underline;
-  text-decoration-color: rgb(79 70 229 / 35%);
+  text-decoration-color: rgb(var(--primary-rgb) / 35%);
   text-underline-offset: 0.2em;
 }
 
@@ -343,7 +361,7 @@ select {
 input:hover:not(:disabled),
 textarea:hover:not(:disabled),
 select:hover:not(:disabled) {
-  border-color: rgb(79 70 229 / 45%);
+  border-color: rgb(var(--primary-rgb) / 45%);
 }
 
 input:focus-visible,
@@ -459,7 +477,7 @@ input[type='range']::-webkit-slider-thumb {
   border: 3px solid #ffffff;
   border-radius: 50%;
   background: var(--primary);
-  box-shadow: 0 1px 4px rgb(30 27 75 / 40%);
+  box-shadow: 0 1px 4px rgb(46 16 101 / 40%);
   appearance: none;
   transition: transform var(--fast) ease;
 }
@@ -470,7 +488,7 @@ input[type='range']::-moz-range-thumb {
   border: 3px solid #ffffff;
   border-radius: 50%;
   background: var(--primary);
-  box-shadow: 0 1px 4px rgb(30 27 75 / 40%);
+  box-shadow: 0 1px 4px rgb(46 16 101 / 40%);
 }
 
 input[type='range']:active::-webkit-slider-thumb {
@@ -545,11 +563,11 @@ label {
 
 @keyframes pulse-ring {
   0% {
-    box-shadow: 0 0 0 0 rgb(79 70 229 / 35%);
+    box-shadow: 0 0 0 0 rgb(var(--primary-rgb) / 35%);
   }
 
   100% {
-    box-shadow: 0 0 0 8px rgb(79 70 229 / 0%);
+    box-shadow: 0 0 0 8px rgb(var(--primary-rgb) / 0%);
   }
 }
 

@@ -36,6 +36,7 @@ import {
   changedFields,
   createStudy,
   findStudy,
+  findStudyByRef,
   newJoinCode,
   studyCounts,
   updateStudy,
@@ -57,6 +58,7 @@ export function studyRoutes(ctx: AppContext): Router {
     ]);
     const summaries: StudySummary[] = studies.map((doc) => ({
       id: doc._id,
+      slug: doc.slug,
       title: doc.title,
       mode: doc.mode,
       status: doc.status,
@@ -85,8 +87,9 @@ export function studyRoutes(ctx: AppContext): Router {
     res.status(201).json(body);
   });
 
+  // The study page's link names the study by slug (or by id, in older links).
   router.get('/studies/:id', viewer, async (req, res) => {
-    const study = await findStudy(ctx, param(req.params, 'id'));
+    const study = await findStudyByRef(ctx, param(req.params, 'id'));
     const body: StudyResponse = { study: toStudy(study) };
     res.json(body);
   });

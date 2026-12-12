@@ -15,6 +15,7 @@
   color-scheme: dark;
 
   --primary: #818cf8;
+  --primary-rgb: 99 102 241;
   --primary-hover: #a5b4fc;
   --primary-active: #c7d2fe;
   --primary-soft: rgb(99 102 241 / 15%);

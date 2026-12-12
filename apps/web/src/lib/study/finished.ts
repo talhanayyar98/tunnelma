@@ -3,7 +3,7 @@
  * the browser forgets the participant when a session is finished.
  */
 import type { ProgressResponse } from '@tunnelma/shared';
-import { Id, IsoDateTime, ParticipantCode, PersonalCode } from '@tunnelma/shared';
+import { IsoDateTime, ParticipantCode, PersonalCode } from '@tunnelma/shared';
 import { z } from 'zod';
 
 import { readJson, writeJson } from '../storage';
@@ -11,7 +11,8 @@ import { readJson, writeJson } from '../storage';
 const KEY = 'tunnelma:finished';
 
 export const Finished = z.object({
-  studyId: Id,
+  /** The study as the page's link names it: its slug, or its id in older links. */
+  study: z.string().min(1).max(80),
   participantCode: ParticipantCode,
   personalCode: PersonalCode.nullable(),
   sessions: z.number().int().min(1),
@@ -38,7 +39,7 @@ export function saveFinished(finished: Finished): void {
 }
 
 /** The record of the last session finished in this tab, if it belongs to this study. */
-export function loadFinished(studyId: string): Finished | null {
+export function loadFinished(study: string): Finished | null {
   const parsed = Finished.safeParse(readJson('session', KEY));
-  return parsed.success && parsed.data.studyId === studyId ? parsed.data : null;
+  return parsed.success && parsed.data.study === study ? parsed.data : null;
 }

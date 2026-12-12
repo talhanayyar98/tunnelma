@@ -4,7 +4,7 @@ import type { TaskListItem, TaskSetListItem } from '@tunnelma/shared';
 import { TaskListResponse, TaskSetResponse } from '@tunnelma/shared';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { api, errorMessage, problemText } from '../../../lib/api';
@@ -48,8 +48,14 @@ export function TaskSetEditor({ id }: { id: string | null }): ReactNode {
   );
 }
 
+/** A saved set; `id` is its slug, or its id in older links, which then show the slug. */
 function ExistingSet({ id, tasks }: { id: string; tasks: TaskListItem[] }): ReactNode {
+  const router = useRouter();
   const { data, error } = useApi(`/task-sets/${id}`, TaskSetResponse);
+  const slug = data?.taskSet.slug;
+  useEffect(() => {
+    if (slug && slug !== id) router.replace(`/researcher/task-sets/${slug}`);
+  }, [slug, id, router]);
   if (error !== undefined) return <Alert tone="error">{errorMessage(error)}</Alert>;
   if (!data) return <Loading>Loading the task set…</Loading>;
   return <Editor key={data.taskSet.updatedAt} saved={data.taskSet} tasks={tasks} />;
@@ -112,7 +118,7 @@ function Editor({
         : await api('/task-sets', { method: 'POST', body, schema: TaskSetResponse });
       toast(isNew ? 'Task set created' : 'Task set saved');
       if (isNew) {
-        router.replace(`/researcher/task-sets/${taskSet.id}`);
+        router.replace(`/researcher/task-sets/${taskSet.slug}`);
         return;
       }
       setSaved(taskSet);

@@ -18,8 +18,8 @@ const StudyPage = dynamic(() => import('./study-page'), {
   ),
 });
 
-export function StudyLoader({ studyId }: { studyId: string }): ReactNode {
-  return <StudyPage studyId={studyId} />;
+export function StudyLoader({ study }: { study: string }): ReactNode {
+  return <StudyPage study={study} />;
 }
 
 const ProgressPage = dynamic(() => import('./progress-page'), {
@@ -32,13 +32,13 @@ const ProgressPage = dynamic(() => import('./progress-page'), {
 });
 
 /** The participant's progress; it reads the participant from localStorage. */
-export function ProgressLoader({ studyId }: { studyId: string }): ReactNode {
-  return <ProgressPage studyId={studyId} />;
+export function ProgressLoader({ study }: { study: string }): ReactNode {
+  return <ProgressPage study={study} />;
 }
 
 const DoneCard = dynamic(() => import('./done-card'), { ssr: false, loading: () => <Loading /> });
 
 /** The thank-you card; it reads what to show from sessionStorage. */
-export function DoneLoader({ studyId }: { studyId: string }): ReactNode {
-  return <DoneCard studyId={studyId} />;
+export function DoneLoader({ study }: { study: string }): ReactNode {
+  return <DoneCard study={study} />;
 }

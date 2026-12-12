@@ -14,7 +14,7 @@ import { Alert } from '../../ui/alert';
 import { Icon } from '../../ui/icons';
 import { TableSkeleton } from '../study-list';
 import { Section } from './form-parts';
-import { useStudy } from './study-frame';
+import { sessionHref, useStudy } from './study-frame';
 
 /** How often the "active now" panel asks again, while the page is visible. */
 const LIVE_POLL_MS = 10_000;
@@ -113,10 +113,11 @@ function ms(value: number | null): string {
 }
 
 function QualityRow({ quality: q }: { quality: SessionQuality }): ReactNode {
+  const { study } = useStudy();
   return (
     <tr data-flagged={q.flags.length > 0 || undefined}>
       <td>
-        <Link href={`/researcher/sessions/${q.sessionId}`}>
+        <Link href={sessionHref(study, q)}>
           {q.participantCode}, session {q.index}
         </Link>
         {q.status === 'active' && <span className="tag">running</span>}
@@ -166,6 +167,7 @@ export function QualityFlags({ flags }: { flags: readonly QualityFlag[] }): Reac
 
 /** Sessions running now, asked again every few seconds while the page is visible. */
 function LivePanel({ studyId }: { studyId: string }): ReactNode {
+  const { study } = useStudy();
   const [live, setLive] = useState<{ sessions: LiveSession[]; at: number } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -214,7 +216,7 @@ function LivePanel({ studyId }: { studyId: string }): ReactNode {
             return (
               <li key={s.sessionId} data-quiet={quiet || undefined}>
                 <span className="live-dot" aria-hidden="true" />
-                <Link href={`/researcher/sessions/${s.sessionId}`}>
+                <Link href={sessionHref(study, s)}>
                   {s.participantCode}, session {s.index}
                 </Link>
                 <span className="muted small">

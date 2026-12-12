@@ -31,11 +31,17 @@ export function SiteHeader({
 }
 
 const PUBLIC_LINKS = [
-  { href: '/join', label: 'Join a study', icon: 'key' },
-  { href: '/researcher/login', label: 'Researcher login', icon: 'log-in' },
+  {
+    href: '/researcher/login',
+    label: 'Researcher login',
+    short: 'Log in',
+    icon: 'log-in',
+    cta: false,
+  },
+  { href: '/join', label: 'Join a study', short: 'Join', icon: 'key', cta: true },
 ] as const;
 
-/** Links on the pages anyone can open. */
+/** Links on the pages anyone can open; joining, the main way in, is a button. */
 export function PublicNav(): ReactNode {
   const pathname = usePathname();
   return (
@@ -44,25 +50,38 @@ export function PublicNav(): ReactNode {
         <Link
           key={link.href}
           href={link.href}
+          className={link.cta ? 'nav-cta' : undefined}
           aria-current={pathname.startsWith(link.href) ? 'page' : undefined}
         >
-          <Icon name={link.icon} size={16} /> {link.label}
+          <Icon name={link.icon} size={16} />
+          <span className="nav-label">{link.label}</span>
+          <span className="nav-label-short">{link.short}</span>
         </Link>
       ))}
     </nav>
   );
 }
 
-/** Header, content and footer of the pages anyone can open. */
+/**
+ * Header, content and footer of the pages anyone can open. `backdrop` is decoration drawn behind
+ * the top of the page, under the header and the content.
+ */
 export function PublicPage({
   size,
+  backdrop,
   children,
 }: {
   size?: 'narrow' | 'wide' | 'full';
+  backdrop?: ReactNode;
   children: ReactNode;
 }): ReactNode {
   return (
     <>
+      {backdrop && (
+        <div className="page-backdrop" aria-hidden="true">
+          {backdrop}
+        </div>
+      )}
       <SiteHeader nav={<PublicNav />} />
       <main className="page" data-size={size}>
         {children}

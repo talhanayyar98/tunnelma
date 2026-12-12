@@ -12,6 +12,7 @@ const session: QualitySession = {
   sessionId: '01938f7e-8c1a-7b3e-9f2a-1c2d3e4f5a6b',
   participantCode: 'P001',
   index: 1,
+  attempt: 1,
   status: 'ended',
   rejectedEvents: 0,
   consentWithdrawn: false,

@@ -14,7 +14,13 @@ const now = new Date('2026-12-11T10:00:00.000Z');
 const earlier = new Date('2026-11-01T10:00:00.000Z');
 let database: Database;
 
-const ids = { draft: newId(), open: newId(), condition: newId(), participant: newId() };
+const ids = {
+  draft: newId(),
+  open: newId(),
+  copy: newId(),
+  condition: newId(),
+  participant: newId(),
+};
 
 /** Documents as Phase 1 stored them, with Phase 1's unique token index. */
 beforeAll(async () => {
@@ -29,12 +35,12 @@ beforeAll(async () => {
     createdAt: earlier,
     updatedAt: earlier,
   });
-  await db
-    .collection('studies')
-    .insertMany([
-      study(ids.draft, 'draft', [], 'DRAFT2'),
-      study(ids.open, 'active', ['py-loops', 'py-strings'], 'OPEN22'),
-    ] as never[]);
+  await db.collection('studies').insertMany([
+    study(ids.draft, 'draft', [], 'DRAFT2'),
+    study(ids.open, 'active', ['py-loops', 'py-strings'], 'OPEN22'),
+    // Same title as the first draft, made later.
+    { ...study(ids.copy, 'draft', [], 'COPY22'), createdAt: new Date(earlier.getTime() + 1) },
+  ] as never[]);
   await db
     .collection('conditions')
     .insertOne({ _id: ids.condition, studyId: ids.open, support: { type: 'none' } } as never);
@@ -118,5 +124,19 @@ describe('migration 2026-12-002', () => {
   it('runs only once', async () => {
     expect(await migrate({ c: database.collections, bundledTasks: BUNDLED, now })).toEqual([]);
     expect(await database.collections.taskSets.countDocuments()).toBe(1);
+  });
+});
+
+describe('migration 2026-12-003', () => {
+  it('gives studies and task sets slugs from their titles, numbering repeats oldest first', async () => {
+    const c = database.collections;
+    const slugs = await Promise.all(
+      [ids.draft, ids.copy, ids.open].map(
+        async (id) => (await c.studies.findOne({ _id: id }))?.slug,
+      ),
+    );
+    expect(slugs).toEqual(['study-draft', 'study-draft-2', 'study-active']);
+    expect((await c.taskSets.findOne())?.slug).toBe('study-active-tasks');
+    expect((await c.studies.indexes()).map((i) => i.name)).toContain('slug_1');
   });
 });

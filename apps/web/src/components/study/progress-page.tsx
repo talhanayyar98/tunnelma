@@ -35,9 +35,9 @@ const STATE: Record<ScheduledSessionState, { icon: IconName; text: string }> = {
 };
 
 /** Where the participant is in the study: the sessions done, and the next one. */
-export default function ProgressPage({ studyId }: { studyId: string }): ReactNode {
+export default function ProgressPage({ study }: { study: string }): ReactNode {
   const router = useRouter();
-  const [participant] = useState(() => loadParticipant(studyId));
+  const [participant] = useState(() => loadParticipant(study));
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   // Counts reloads: after the questionnaires, the progress is loaded again.
   const [loads, setLoads] = useState(0);
@@ -186,7 +186,7 @@ export default function ProgressPage({ studyId }: { studyId: string }): ReactNod
               type="button"
               className="primary large block"
               onClick={() => {
-                router.push(`/study/${studyId}/session`);
+                router.push(`/study/${study}/session`);
               }}
             >
               {next.state === 'active' ? 'Continue' : 'Start'}
@@ -228,7 +228,7 @@ export default function ProgressPage({ studyId }: { studyId: string }): ReactNod
             token={participant.token}
             onWithdrawn={() => {
               clearParticipant();
-              router.replace(`/study/${studyId}/withdrawn`);
+              router.replace(`/study/${study}/withdrawn`);
             }}
           />
         </footer>

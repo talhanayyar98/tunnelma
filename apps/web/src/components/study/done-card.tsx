@@ -26,8 +26,8 @@ const CONFETTI = Array.from({ length: 18 }, (_, i) => ({
  * shows (the next session, the code to come back with) was kept for this tab only. Rendered only
  * in the browser, which has that record.
  */
-export default function DoneCard({ studyId }: { studyId: string }): ReactNode {
-  const [finished] = useState<Finished | null>(() => loadFinished(studyId));
+export default function DoneCard({ study }: { study: string }): ReactNode {
+  const [finished] = useState<Finished | null>(() => loadFinished(study));
   const more = finished?.next ?? null;
 
   return (

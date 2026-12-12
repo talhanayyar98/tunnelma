@@ -2,7 +2,7 @@
 
 ## Phase 2: Studies over time
 
-Status: built on branch `phase-2` on 2026-12-12 and awaiting review; not pushed yet. Plan approved on 2026-12-11 ([plans/phase-2.md](plans/phase-2.md)). Decisions in [ADR 0008](adr/0008-returning-participants.md) (returning participants), [ADR 0009](adr/0009-support-engine.md) (support engine) and [ADR 0010](adr/0010-tasks-in-the-database.md) (tasks in the database), and the [biometrics note](ethics/biometrics.md), marked "to be confirmed with the university's data protection officer".
+Status: built on branch `phase-2` on 2026-12-12 and awaiting review; not pushed yet. Plan approved on 2026-12-11 ([plans/phase-2.md](plans/phase-2.md)). Decisions in [ADR 0008](adr/0008-returning-participants.md) (returning participants), [ADR 0009](adr/0009-support-engine.md) (support engine), [ADR 0010](adr/0010-tasks-in-the-database.md) (tasks in the database) and [ADR 0012](adr/0012-readable-links.md) (readable links), and the [biometrics note](ethics/biometrics.md), marked "to be confirmed with the university's data protection officer".
 
 ### Done
 
@@ -34,6 +34,10 @@ Status: built on branch `phase-2` on 2026-12-12 and awaiting review; not pushed 
 - **Data quality:** per session, events received and the share expected (from `seq`), rejected events, the longest silence, time hidden and offline, reloads, clock offset and spread, upload delay and check-ins, with flags. An "active now" panel lists the sessions running.
 - **Timeline:** a Support lane (triggers, hints, ratings) and questionnaire answers in the renamed Self-reports lane.
 - **Export additions:** `session_summary.csv` (one row per session, for comparing conditions), `schedule.csv`, `task_versions.csv`, `tasks/<id>@<version>.yaml`, and the questionnaire codebook, answers (long format) and subscale scores. Withdrawn participants' sessions, events and answers are left out.
+- **Readable links** ([ADR 0012](adr/0012-readable-links.md)):
+  - Studies and task sets have a slug made from the title, such as `/researcher/studies/demo-introductory-python` and `/researcher/task-sets/demo-1-basics`. A draft's slug follows its title; it is fixed once the study opens. Migration `2026-12-003-slugs` gives existing data slugs.
+  - Sessions sit under their study: `/researcher/studies/<study>/sessions/P001-1`, with `-a2` for a later attempt. The old `/researcher/sessions/<id>` page is removed.
+  - Students' pages use the slug (`/study/<slug>/session`). Old links with an id still open and are replaced with the slug. The API keeps ids for every change; exports keep ids, and the zip is named `tunnelma-<slug>-<date>.zip`.
 - **Seed:** the demo study now has two conditions ("No support", "Scripted hints") in balanced blocks, three sessions of 3, 2 and 2 tasks, NASA-TLX after each finished session and the acceptance questionnaire at the end.
   - 16 synthetic participants. Five drop out early, one session times out and is tried again, and one participant withdraws and has their data deleted (with the audit entries).
   - Triggers and hints come from the API's own rules module, replayed at the browser's 5 s poll; ratings and closing follow the participant's profile.
@@ -57,6 +61,7 @@ Status: built on branch `phase-2` on 2026-12-12 and awaiting review; not pushed 
 - The "tested" mark of a task moves to a new version when the starter code, tests and solution are unchanged (found by the end-to-end test: the browser lost its check result when the editor reloaded after "Create task").
 - The withdraw confirmation is its own dialog, opened after "What's being recorded" closes (found by the end-to-end test: as a dialog inside a dialog, it closed both).
 - In the seed, support is laid over sessions that were already simulated: hints do not change what the simulated participant does next.
+- Readable links (ADR 0012) were added after the plan, on request, together with the violet brand and Google Sans (ADR 0011).
 - The seed's demo now writes audit entries, and `--reset` removes the audit entries of synthetic studies.
 - API tests get more time (60 s for setup, 30 s per test), because `pnpm check` runs every package's tests at once.
 - Playwright runs one test at a time. Side by side, the tests timed out while the dev servers compiled each page on its first visit, and they share the seeded demo study.
@@ -78,7 +83,7 @@ Status: built on branch `phase-1` on 2026-12-11; not pushed yet. Decisions in [A
 
 ### Done
 
-- **Theme:** light, in the "Focus indigo" palette (primary `#4F46E5`, accent `#F59E0B`, text `#0F172A`, background `#FFF7ED`). The old stylesheet followed the system's dark mode. The task view has a dark "focus" theme (see below). Styles are split into six files in `apps/web/src/styles/`; animations are CSS only and respect reduced motion.
+- **Theme:** light, in the "Aurora violet" palette since ADR 0011 (primary `#6D3FE8`, a blue–violet–pink brand gradient, accent `#F59E0B`, text `#0F172A`, background `#F8F7FC`), in Google Sans served from the app. Before that it was "Focus indigo" (primary `#4F46E5`, background `#FFF7ED`). The old stylesheet followed the system's dark mode. The task view has a dark "focus" theme (see below). Styles are split into six files in `apps/web/src/styles/`; animations are CSS only and respect reduced motion.
 - **Brand:** the Tunnelma logo (a tunnel with a warm light) in every header and as the tab icon.
 - **Building blocks** (`apps/web/src/components/ui/`): icons, logo, header, dialogs and confirmation dialogs on `<dialog>`, toasts, alerts, a stepper, a copy button, spinners and centred message cards.
 - **Participants:**

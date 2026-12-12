@@ -226,7 +226,7 @@ export async function taskUsage(
 export async function versionStudies(
   c: Collections,
   id: string,
-): Promise<Map<string, { id: string; title: string }[]>> {
+): Promise<Map<string, { id: string; slug: string; title: string }[]>> {
   const [fromSessions, scheduled] = await Promise.all([
     c.sessions
       .aggregate<{ _id: string; studies: string[] }>([
@@ -256,16 +256,19 @@ export async function versionStudies(
     }
   }
   const ids = [...new Set([...byVersion.values()].flatMap((set) => [...set]))];
-  const titles = new Map(
-    (await c.studies.find({ _id: { $in: ids } }, { projection: { title: 1 } }).toArray()).map(
-      (s) => [s._id, s.title],
-    ),
+  const studies = new Map(
+    (
+      await c.studies.find({ _id: { $in: ids } }, { projection: { slug: 1, title: 1 } }).toArray()
+    ).map((s) => [s._id, s]),
   );
   return new Map(
     [...byVersion].map(([version, set]) => [
       version,
       [...set]
-        .map((studyId) => ({ id: studyId, title: titles.get(studyId) ?? studyId }))
+        .map((studyId) => {
+          const study = studies.get(studyId);
+          return { id: studyId, slug: study?.slug ?? studyId, title: study?.title ?? studyId };
+        })
         .sort((a, b) => a.title.localeCompare(b.title)),
     ]),
   );

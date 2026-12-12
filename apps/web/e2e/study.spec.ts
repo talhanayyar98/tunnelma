@@ -26,6 +26,8 @@ test('a student solves a task, and a researcher sees the session and exports it'
   await expect(page.getByTestId('personal-code')).toHaveText(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/);
   await page.getByLabel('I have saved my code.').check();
   await page.getByRole('button', { name: 'Continue' }).click();
+  // The participant's pages are named after the study.
+  await expect(page).toHaveURL(/\/study\/demo-introductory-python$/);
   await page.getByRole('button', { name: 'Start session 1' }).click();
   await expect(page.getByText('Task 1 of 3')).toBeVisible({ timeout: 60_000 });
   await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeEnabled({
@@ -81,6 +83,10 @@ test('a student solves a task, and a researcher sees the session and exports it'
     .click();
   await research.getByRole('link', { name: code, exact: true }).click();
 
+  // The session's link names the study and the participant's session.
+  await expect(research).toHaveURL(
+    new RegExp(`/researcher/studies/demo-introductory-python/sessions/${code}-1$`),
+  );
   await expect(research.getByRole('heading', { name: `${code}, session 1` })).toBeVisible();
   await expect(research.getByText(/1 task solved · 1 check-in answered/)).toBeVisible();
   const lane = (id: string) => research.locator(`.lane[data-lane="${id}"]`);

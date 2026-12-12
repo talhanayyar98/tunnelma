@@ -62,7 +62,7 @@ export function NewStudyForm(): ReactNode {
             schema: StudyResponse,
           }).then(
             ({ study }) => {
-              router.push(`/researcher/studies/${study.id}`);
+              router.push(`/researcher/studies/${study.slug}`);
             },
             (error: unknown) => {
               setBusy(false);

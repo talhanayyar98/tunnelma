@@ -32,6 +32,7 @@ export const SessionQuality = z.object({
   sessionId: Id,
   participantCode: z.string(),
   index: z.number().int().min(1),
+  attempt: z.number().int().min(1),
   status: z.enum(['active', 'ended']),
   received: z.number().int().min(0).describe('Events stored.'),
   expected: z
@@ -62,6 +63,7 @@ export const LiveSession = z.object({
   sessionId: Id,
   participantCode: z.string(),
   index: z.number().int().min(1),
+  attempt: z.number().int().min(1),
   startedAt: IsoDateTime,
   lastSeenAt: IsoDateTime,
   eventsLastMinute: z.number().int().min(0),
@@ -102,6 +104,7 @@ export interface QualitySession {
   sessionId: string;
   participantCode: string;
   index: number;
+  attempt: number;
   status: 'active' | 'ended';
   rejectedEvents: number;
   consentWithdrawn: boolean;
@@ -221,6 +224,7 @@ export function sessionQuality(
     sessionId: session.sessionId,
     participantCode: session.participantCode,
     index: session.index,
+    attempt: session.attempt,
     status: session.status,
     received: events.length,
     expected,

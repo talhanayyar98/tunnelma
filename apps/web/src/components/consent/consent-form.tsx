@@ -9,7 +9,7 @@ import type { ReactNode } from 'react';
 
 import { api, ApiRequestError, errorMessage } from '../../lib/api';
 import { downloadText } from '../../lib/download';
-import { loadParticipant, saveParticipant } from '../../lib/participant';
+import { loadParticipant, saveParticipant, studyPath } from '../../lib/participant';
 import { Disclosure } from '../disclosure';
 import { Markdown } from '../markdown';
 import { Alert } from '../ui/alert';
@@ -127,7 +127,7 @@ export function ConsentDecision({
   onConsentChanged: () => void;
 }): ReactNode {
   const router = useRouter();
-  const [joinedBefore] = useState(() => loadParticipant(info.studyId) !== null);
+  const [joinedBefore] = useState(() => loadParticipant(info.studyId));
   const [agreed, setAgreed] = useState(false);
   const [choices, setChoices] = useState<Partial<Record<'mouse' | 'face', boolean>>>(() =>
     Object.fromEntries(info.signals.map((s) => [s, false])),
@@ -144,13 +144,14 @@ export function ConsentDecision({
       const res = await api('/participants', { method: 'POST', body, schema: JoinResponse });
       saveParticipant({
         studyId: res.studyId,
+        studySlug: res.studySlug,
         participantId: res.participantId,
         code: res.code,
         token: res.token,
         personalCode: res.personalCode ?? ('personalCode' in request ? request.personalCode : null),
       });
       if (res.personalCode) setNewCode(res.personalCode);
-      else router.push(`/study/${res.studyId}`);
+      else router.push(`/study/${res.studySlug}`);
     } catch (error) {
       setSubmitting(false);
       if (error instanceof ApiRequestError && error.code === 'consent_changed') {
@@ -168,7 +169,7 @@ export function ConsentDecision({
         personalCode={newCode}
         sessions={info.sessions}
         onContinue={() => {
-          router.push(`/study/${info.studyId}`);
+          router.push(`/study/${info.studySlug}`);
         }}
       />
     );
@@ -197,7 +198,7 @@ export function ConsentDecision({
       {joinedBefore && (
         <Alert tone="info" title="Welcome back">
           You have already joined this study in this browser.{' '}
-          <Link href={`/study/${info.studyId}`}>Continue where you left off</Link>.
+          <Link href={studyPath(joinedBefore)}>Continue where you left off</Link>.
         </Alert>
       )}
       <section className="card consent-text" aria-label="Consent text">

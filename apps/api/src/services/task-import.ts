@@ -99,7 +99,7 @@ export async function importYaml(
   if (parsed.kind === 'taskSet') {
     const { title, description } = parsed.set;
     if (options.dryRun) {
-      result.taskSet = { id: null, title };
+      result.taskSet = { id: null, slug: null, title };
     } else {
       const set = await createTaskSet(
         c,
@@ -113,7 +113,7 @@ export async function importYaml(
         details: `${String(ids.length)} tasks`,
         at: options.now,
       });
-      result.taskSet = { id: set._id, title };
+      result.taskSet = { id: set._id, slug: set.slug, title };
     }
   }
   return result;
