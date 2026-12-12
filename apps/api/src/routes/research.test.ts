@@ -111,6 +111,18 @@ describe('session views', () => {
     expect(body.events[0]).toMatchObject({ type: 'task.open', synthetic: false });
     expect(typeof body.events[0]?.serverTs).toBe('string');
   });
+
+  it('finds a session by participant code and session number, as in links', async () => {
+    const byRef = async (ref: string) =>
+      app.request('GET', `/api/studies/${studyId}/sessions/${ref}/events`, { cookie });
+    for (const ref of ['P001-1', 'p001-1']) {
+      const res = await byRef(ref);
+      expect((res.body as SessionEventsResponse).session.id).toBe(sessionId);
+    }
+    for (const ref of ['P001-2', 'P001-1-a2', 'P002-1', 'nonsense']) {
+      expect((await byRef(ref)).status).toBe(404);
+    }
+  });
 });
 
 describe('GET /api/studies/:id/export', () => {

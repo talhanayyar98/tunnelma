@@ -5,11 +5,13 @@ import type {
   SessionEventsResponse,
   SessionListResponse,
 } from '@tunnelma/shared';
-import { Id } from '@tunnelma/shared';
+import { Id, parseSessionRef } from '@tunnelma/shared';
 import { Router } from 'express';
+import type { Response } from 'express';
 import { z } from 'zod';
 
 import type { AppContext } from '../context';
+import type { SessionDoc } from '../db';
 import { toEvent } from '../db/mappers';
 import { exportFileName, writeStudyExport } from '../export/study-export';
 import { HttpError, param, parse } from '../http';
@@ -68,8 +70,8 @@ export function researchRoutes(ctx: AppContext): Router {
     res.json(body);
   });
 
-  router.get('/sessions/:id/events', viewer, async (req, res) => {
-    const session = await ctx.c.sessions.findOne({ _id: param(req.params, 'id') });
+  /** A session's events, unless its participant withdrew. Looking is written to the audit log. */
+  const sendEvents = async (session: SessionDoc | null, res: Response): Promise<void> => {
     if (!session) throw new HttpError(404, 'not_found', 'No such session.');
     const participant = await ctx.c.participants.findOne(
       { _id: session.participantId },
@@ -101,6 +103,30 @@ export function researchRoutes(ctx: AppContext): Router {
     });
     const body: SessionEventsResponse = { session: item, events: events.map(toEvent) };
     res.json(body);
+  };
+
+  router.get('/sessions/:id/events', viewer, async (req, res) => {
+    await sendEvents(await ctx.c.sessions.findOne({ _id: param(req.params, 'id') }), res);
+  });
+
+  // The session page's link names a session as the study's P001-1, or P001-1-a2 for a retry.
+  router.get('/studies/:id/sessions/:ref/events', viewer, async (req, res) => {
+    const studyId = param(req.params, 'id');
+    const ref = parseSessionRef(param(req.params, 'ref'));
+    if (!ref) throw new HttpError(404, 'not_found', 'No such session.');
+    const participant = await ctx.c.participants.findOne(
+      { studyId, code: ref.participantCode },
+      { projection: { _id: 1 } },
+    );
+    const session = participant
+      ? await ctx.c.sessions.findOne({
+          studyId,
+          participantId: participant._id,
+          index: ref.index,
+          attempt: ref.attempt,
+        })
+      : null;
+    await sendEvents(session, res);
   });
 
   // Viewers can look at data but not take it away.
