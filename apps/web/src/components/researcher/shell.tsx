@@ -44,7 +44,13 @@ const ROLE_TEXT: Record<ResearcherRole, string> = {
 };
 
 /** The researcher pages, and which paths belong to each. */
-const NAV: { href: string; label: string; icon: IconName; section: (path: string) => boolean }[] = [
+const NAV: {
+  href: string;
+  label: string;
+  icon: IconName;
+  section: (path: string) => boolean;
+  adminOnly?: boolean;
+}[] = [
   {
     href: '/researcher',
     label: 'Studies',
@@ -65,6 +71,13 @@ const NAV: { href: string; label: string; icon: IconName; section: (path: string
     label: 'Task sets',
     icon: 'layers',
     section: (path) => path.startsWith('/researcher/task-sets'),
+  },
+  {
+    href: '/researcher/activity',
+    label: 'Activity',
+    icon: 'activity',
+    section: (path) => path === '/researcher/activity',
+    adminOnly: true,
   },
 ];
 
@@ -117,16 +130,18 @@ export function ResearcherShell({ children }: { children: ReactNode }): ReactNod
         tag="Research"
         nav={
           <nav className="site-nav" aria-label="Research">
-            {NAV.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                data-active={item.section(pathname)}
-                aria-current={pathname === item.href ? 'page' : undefined}
-              >
-                <Icon name={item.icon} size={16} /> {item.label}
-              </Link>
-            ))}
+            {NAV.filter((item) => !item.adminOnly || state.researcher.role === 'admin').map(
+              (item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  data-active={item.section(pathname)}
+                  aria-current={pathname === item.href ? 'page' : undefined}
+                >
+                  <Icon name={item.icon} size={16} /> {item.label}
+                </Link>
+              ),
+            )}
           </nav>
         }
         end={<UserMenu researcher={state.researcher} />}

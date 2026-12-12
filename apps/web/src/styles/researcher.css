@@ -1257,3 +1257,12 @@
   text-align: right;
   white-space: nowrap;
 }
+
+.activity .nowrap {
+  white-space: nowrap;
+}
+
+.activity-details {
+  display: block;
+  margin-top: 0.15rem;
+}
