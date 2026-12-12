@@ -11,6 +11,7 @@ import {
   StartSessionResponse,
   StudyResponse,
 } from '@tunnelma/shared';
+import { strFromU8, unzipSync } from 'fflate';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import type { TestApp } from '../test/app';
@@ -281,5 +282,100 @@ describe('questionnaires for participants', () => {
     const removed = await app.request('DELETE', `/api/questionnaires/${post.id}`, { cookie });
     expect(removed.status).toBe(409);
     expect(ApiError.parse(removed.body).error.code).toBe('questionnaire_in_use');
+  });
+});
+
+/** Rows of a CSV file without quoted fields, keyed by its header. */
+function csvRows(text: string): Record<string, string>[] {
+  const [header = '', ...lines] = text.trim().split('\n');
+  expect(text).not.toContain('"');
+  const names = header.split(',');
+  return lines.map((line) => {
+    const cells = line.split(',');
+    return Object.fromEntries(names.map((name, i) => [name, cells[i] ?? '']));
+  });
+}
+
+describe('questionnaires in the export', () => {
+  const scale = (id: string, reverse: boolean) => ({
+    type: 'likert' as const,
+    id,
+    text: `How ${id} were you?`,
+    required: true,
+    min: 1,
+    max: 5,
+    step: 1,
+    minLabel: 'Not at all',
+    maxLabel: 'Very',
+    subscale: 'mood',
+    reverse,
+  });
+
+  it('holds the codebook, every answer and the subscale scores', async () => {
+    const study = await newStudy(1);
+    const after = await add(study.id, {
+      ...questionnaire('After', 'post'),
+      items: [
+        scale('calm', false),
+        scale('tense', true),
+        { type: 'text', id: 'notes', text: 'Anything else?', required: false, maxLength: 200 },
+      ],
+    });
+    await app.request('PATCH', `/api/studies/${study.id}`, { cookie, body: { status: 'active' } });
+    const p = await join(study.joinCode);
+    const one = await p.start();
+    if ('error' in one) throw new Error(one.error.message);
+    await p.end(one.session.id);
+    const answers = [
+      { itemId: 'calm', value: 4 },
+      { itemId: 'tense', value: 2 },
+      { itemId: 'notes', text: 'fine' },
+    ];
+    expect((await p.answer(one.session.id, after.id, answers)).status).toBe(201);
+
+    const res = await fetch(`${app.base}/api/studies/${study.id}/export`, { headers: { cookie } });
+    const files = unzipSync(new Uint8Array(await res.arrayBuffer()));
+    const table = (name: string) => {
+      const file = files[name];
+      if (!file) throw new Error(`Missing ${name}`);
+      return csvRows(strFromU8(file));
+    };
+
+    expect(table('questionnaire_items.csv')).toEqual([
+      expect.objectContaining({ itemId: 'calm', version: '1', subscale: 'mood', reverse: 'false' }),
+      expect.objectContaining({ itemId: 'tense', position: '2', reverse: 'true', max: '5' }),
+      expect.objectContaining({ itemId: 'notes', type: 'text', maxLength: '200', reverse: '' }),
+    ]);
+    const response = {
+      questionnaireId: after.id,
+      version: '1',
+      when: 'post',
+      sessionId: one.session.id,
+      session: '1',
+    };
+    expect(table('questionnaire_answers.csv')).toEqual([
+      expect.objectContaining({ ...response, itemId: 'calm', value: '4', text: '' }),
+      expect.objectContaining({ ...response, itemId: 'tense', value: '2' }),
+      expect.objectContaining({ ...response, itemId: 'notes', value: '', text: 'fine' }),
+    ]);
+    // tense is reverse-scored: 1 + 5 - 2 = 4.
+    expect(table('questionnaire_scores.csv')).toEqual([
+      expect.objectContaining({ ...response, subscale: 'mood', mean: '4', answered: '2' }),
+    ]);
+    expect(table('session_summary.csv')).toEqual([
+      expect.objectContaining({
+        sessionId: one.session.id,
+        participantCode: 'P001',
+        session: '1',
+        status: 'ended',
+        endReason: 'finished',
+        tasks: '1',
+        runs: '0',
+        hintsShown: '0',
+      }),
+    ]);
+    expect(table('schedule.csv')).toEqual([
+      expect.objectContaining({ session: '1', title: 'Session 1', position: '1' }),
+    ]);
   });
 });

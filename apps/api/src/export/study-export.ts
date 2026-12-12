@@ -19,6 +19,13 @@ import type { ResearcherDoc, StudyDoc, TaskVersionDoc } from '../db';
 import { toCondition, toConsent, toEvent, toParticipant, toSession, toStudy } from '../db/mappers';
 import { versionsByKey } from '../services/tasks';
 import { csvLine } from './csv';
+import type { ExportScope } from './rows';
+import {
+  questionnaireItemRows,
+  questionnaireResponseRows,
+  scheduleRows,
+  sessionSummaryRows,
+} from './rows';
 import { ZipStream } from './zip';
 
 /** File name for a study export, such as `tunnelma-intro-python-2026-12-11.zip`. */
@@ -45,15 +52,20 @@ export async function writeStudyExport(
 ): Promise<void> {
   const now = ctx.now();
   const studyId = study._id;
-  const [conditions, participants, consents] = await Promise.all([
+  const [conditions, participants, consents, questionnaires] = await Promise.all([
     ctx.c.conditions.find({ studyId }).sort({ createdAt: 1 }).toArray(),
     ctx.c.participants.find({ studyId }).sort({ createdAt: 1 }).toArray(),
     ctx.c.consents.find({ studyId }).sort({ givenAt: 1 }).toArray(),
+    ctx.c.questionnaires.find({ studyId }).sort({ order: 1 }).toArray(),
   ]);
   const withdrawn = participants.filter((p) => p.withdrawnAt !== null).map((p) => p._id);
-  const scope = { studyId, participantId: { $nin: withdrawn } };
+  const scope: ExportScope = { studyId, participantId: { $nin: withdrawn } };
   const sessions = await ctx.c.sessions.find(scope).sort({ startedAt: 1 }).toArray();
-  const taskVersions = await taskVersionsOf(ctx, study, sessions);
+  const [taskVersions, summary, responses] = await Promise.all([
+    taskVersionsOf(ctx, study, sessions),
+    sessionSummaryRows(ctx, scope, sessions, participants, conditions),
+    questionnaireResponseRows(ctx, scope, sessions, questionnaires),
+  ]);
   const zip = new ZipStream(out);
 
   const readme = [
@@ -77,9 +89,14 @@ export async function writeStudyExport(
   const tables: Record<string, unknown[]> = {
     'participants.csv': participants.map(toParticipant),
     'sessions.csv': sessions.map(toSession),
+    'session_summary.csv': summary,
     'conditions.csv': conditions.map(toCondition),
     'consents.csv': consents.map(toConsent),
     'task_versions.csv': taskVersions.map(taskVersionRow),
+    'schedule.csv': scheduleRows(study),
+    'questionnaire_items.csv': questionnaireItemRows(questionnaires),
+    'questionnaire_answers.csv': responses.answers,
+    'questionnaire_scores.csv': responses.scores,
   };
   for (const table of EXPORT_TABLES) {
     const columns = columnsOf(table.schema);
@@ -135,20 +152,14 @@ function taskYaml(doc: TaskVersionDoc): string {
   return taskToYaml({ id: taskId, ...content, solution: '' });
 }
 
-/** The study's events, without those of participants who withdrew. */
-interface EventScope {
-  studyId: string;
-  participantId: { $nin: string[] };
-}
-
-async function* jsonLines(ctx: AppContext, scope: EventScope): AsyncIterable<string> {
+async function* jsonLines(ctx: AppContext, scope: ExportScope): AsyncIterable<string> {
   const cursor = ctx.c.events.find(scope).sort({ sessionId: 1, clientMono: 1 });
   for await (const doc of cursor) yield `${JSON.stringify(toEvent(doc))}\n`;
 }
 
 async function* csvRows(
   ctx: AppContext,
-  scope: EventScope,
+  scope: ExportScope,
   type: (typeof EVENT_TYPES)[number],
   header: string,
 ): AsyncIterable<string> {

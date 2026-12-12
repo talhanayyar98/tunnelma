@@ -170,6 +170,13 @@ describe('GET /api/studies/:id/export', () => {
       '"[{""offset"":0,""deleted"":0,""inserted"":""print(\\""a, b\\"")\\n""}]"',
     );
     expect(text('participants.csv')).toContain(',P001,');
+    const [header = '', summary = ''] = text('session_summary.csv').trim().split('\n');
+    const cells = summary.split(',');
+    const cell = (name: string) => cells[header.split(',').indexOf(name)];
+    expect(cell('sessionId')).toBe(sessionId);
+    // One run, which ended in an error; a later test result passed every test.
+    expect([cell('runs'), cell('failedRuns'), cell('tasksSolved')]).toEqual(['1', '1', '1']);
+    expect([cell('checkinsShown'), cell('checkinsAnswered')]).toEqual(['1', '1']);
     expect(text('task_versions.csv')).toContain('py-loops');
     const loops = taskFiles.find((name) => name.startsWith('tasks/py-loops@'));
     expect(text(loops ?? '')).toContain('format: tunnelma-task/1');
