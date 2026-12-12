@@ -70,7 +70,7 @@ export function StudyList(): ReactNode {
                   {studies.map((s) => (
                     <tr key={s.id}>
                       <td>
-                        <Link href={`/researcher/studies/${s.id}`}>{s.title}</Link>
+                        <Link href={`/researcher/studies/${s.slug}`}>{s.title}</Link>
                         {s.synthetic && <span className="tag">demo</span>}
                       </td>
                       <td>
@@ -89,7 +89,7 @@ export function StudyList(): ReactNode {
                       </td>
                       <td className="num">{s.participants}</td>
                       <td className="num">
-                        <Link href={`/researcher/studies/${s.id}/sessions`}>{s.sessions}</Link>
+                        <Link href={`/researcher/studies/${s.slug}/sessions`}>{s.sessions}</Link>
                       </td>
                       <td className="muted nowrap">{new Date(s.updatedAt).toLocaleString()}</td>
                     </tr>

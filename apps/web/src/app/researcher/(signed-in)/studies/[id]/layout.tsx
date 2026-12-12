@@ -8,7 +8,7 @@ export default async function StudyLayout({
 }: LayoutProps<'/researcher/studies/[id]'>): Promise<ReactNode> {
   const { id } = await params;
   return (
-    <StudyFrame key={id} id={id}>
+    <StudyFrame key={id} idOrSlug={id}>
       {children}
     </StudyFrame>
   );

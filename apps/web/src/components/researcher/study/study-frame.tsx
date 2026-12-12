@@ -1,10 +1,10 @@
 'use client';
 
-import type { Study } from '@tunnelma/shared';
-import { retentionEnd, RETENTION_WARNING_DAYS, StudyResponse } from '@tunnelma/shared';
+import type { SessionRefParts, Study } from '@tunnelma/shared';
+import { retentionEnd, RETENTION_WARNING_DAYS, sessionRef, StudyResponse } from '@tunnelma/shared';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { createContext, use, useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import { createContext, use, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { errorMessage } from '../../../lib/api';
@@ -32,6 +32,11 @@ export function useStudy(): StudyState {
   return state;
 }
 
+/** The page of one session of a study, such as /researcher/studies/intro-python/sessions/P001-1. */
+export function sessionHref(study: Pick<Study, 'slug'>, session: SessionRefParts): string {
+  return `/researcher/studies/${study.slug}/sessions/${sessionRef(session)}`;
+}
+
 /** The study's pages; later phases add more. */
 const TABS: { path: string; label: string; icon: IconName }[] = [
   { path: '', label: 'Setup', icon: 'edit' },
@@ -44,16 +49,37 @@ const TABS: { path: string; label: string; icon: IconName }[] = [
   { path: '/activity', label: 'Activity', icon: 'activity' },
 ];
 
-/** The heading and tabs of a study's pages, which share the study through useStudy(). */
-export function StudyFrame({ id, children }: { id: string; children: ReactNode }): ReactNode {
-  const { data, error } = useApi(`/studies/${id}`, StudyResponse);
+/**
+ * The heading and tabs of a study's pages, which share the study through useStudy().
+ * `idOrSlug` is the study as the link names it: its slug, or its id in older links. Requests to
+ * the API use the id; links use the slug.
+ */
+export function StudyFrame({
+  idOrSlug,
+  children,
+}: {
+  idOrSlug: string;
+  children: ReactNode;
+}): ReactNode {
+  const { data, error } = useApi(`/studies/${idOrSlug}`, StudyResponse);
   const [saved, setSaved] = useState<Study | null>(null);
   const path = usePathname();
+  const router = useRouter();
   const canEdit = useCanEdit();
   const study = saved ?? data?.study;
+
+  // An older link by id, or a draft whose title (and so slug) just changed: show the slug.
+  const slug = study?.slug;
+  useEffect(() => {
+    const prefix = `/researcher/studies/${idOrSlug}`;
+    if (slug && slug !== idOrSlug && path.startsWith(prefix)) {
+      router.replace(`/researcher/studies/${slug}${path.slice(prefix.length)}`);
+    }
+  }, [slug, idOrSlug, path, router]);
+
   if (error !== undefined) return <Alert tone="error">{errorMessage(error)}</Alert>;
   if (!study) return <Loading>Loading the study…</Loading>;
-  const base = `/researcher/studies/${study.id}`;
+  const base = `/researcher/studies/${study.slug}`;
 
   return (
     <StudyContext value={{ study, setStudy: setSaved }}>
@@ -83,8 +109,14 @@ export function StudyFrame({ id, children }: { id: string; children: ReactNode }
       <nav className="tabs" aria-label="Study pages">
         {TABS.map((tab) => {
           const href = base + tab.path;
+          // A page inside a tab, such as one session, keeps its tab marked.
+          const inside = tab.path !== '' && path.startsWith(`${href}/`);
           return (
-            <Link key={tab.path} href={href} aria-current={path === href ? 'page' : undefined}>
+            <Link
+              key={tab.path}
+              href={href}
+              aria-current={path === href ? 'page' : inside ? 'true' : undefined}
+            >
               <Icon name={tab.icon} size={16} /> {tab.label}
             </Link>
           );

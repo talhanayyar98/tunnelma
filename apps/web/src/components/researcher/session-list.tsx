@@ -10,6 +10,7 @@ import { useApi } from '../../lib/use-api';
 import { duration } from '../timeline/draw';
 import { Alert } from '../ui/alert';
 import { Icon } from '../ui/icons';
+import { sessionHref, useStudy } from './study/study-frame';
 import { TableSkeleton } from './study-list';
 
 export function sessionLength(
@@ -39,8 +40,10 @@ export function SessionStatus({
   );
 }
 
-export function SessionList({ studyId }: { studyId: string }): ReactNode {
-  const { data, error } = useApi(`/studies/${studyId}/sessions`, SessionListResponse);
+/** The sessions of the study whose pages these are. */
+export function SessionList(): ReactNode {
+  const { study } = useStudy();
+  const { data, error } = useApi(`/studies/${study.id}/sessions`, SessionListResponse);
   return (
     <>
       <div className="title-row">
@@ -79,7 +82,7 @@ export function SessionList({ studyId }: { studyId: string }): ReactNode {
                 {data.sessions.map((s) => (
                   <tr key={s.id}>
                     <td>
-                      <Link href={`/researcher/sessions/${s.id}`}>{s.participantCode}</Link>
+                      <Link href={sessionHref(study, s)}>{s.participantCode}</Link>
                       {s.synthetic && <span className="tag">synthetic</span>}
                     </td>
                     <td className="num">{s.index}</td>

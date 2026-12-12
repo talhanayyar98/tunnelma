@@ -524,7 +524,7 @@ function TaskEditor({
                         {v.studies.map((s, i) => (
                           <span key={s.id}>
                             {i > 0 && ', '}
-                            <Link href={`/researcher/studies/${s.id}`}>{s.title}</Link>
+                            <Link href={`/researcher/studies/${s.slug}`}>{s.title}</Link>
                           </span>
                         ))}
                       </span>

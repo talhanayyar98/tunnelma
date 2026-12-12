@@ -1,7 +1,6 @@
 'use client';
 
 import type { EventType, SessionEventsResponse } from '@tunnelma/shared';
-import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 
@@ -15,9 +14,14 @@ import { Icon } from '../ui/icons';
 import { Loading } from '../ui/spinner';
 import { SessionStatus, sessionLength } from './session-list';
 import { QualityFlags } from './study/quality-panel';
+import { useStudy } from './study/study-frame';
 
-/** One session: its timeline and every event. */
-export function SessionView({ id }: { id: string }): ReactNode {
+/**
+ * One session of the study whose pages these are: its timeline and every event. `name` is the
+ * session as its link names it, such as P001-1.
+ */
+export function SessionView({ name }: { name: string }): ReactNode {
+  const { study } = useStudy();
   const [data, setData] = useState<SessionEventsResponse | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [type, setType] = useState<EventType | 'all'>('all');
@@ -25,7 +29,7 @@ export function SessionView({ id }: { id: string }): ReactNode {
   useEffect(() => {
     const abort = new AbortController();
     // Our own API's answer; the events were checked against the schema when they arrived.
-    api(`/sessions/${id}/events`, { signal: abort.signal }).then(
+    api(`/studies/${study.id}/sessions/${name}/events`, { signal: abort.signal }).then(
       (body) => {
         setData(body as SessionEventsResponse);
       },
@@ -36,7 +40,7 @@ export function SessionView({ id }: { id: string }): ReactNode {
     return () => {
       abort.abort();
     };
-  }, [id]);
+  }, [study.id, name]);
 
   const timeline = useMemo(() => (data ? timelineOf(data.events) : null), [data]);
   const quality = useMemo(() => (data ? qualityOf(data.session, data.events) : null), [data]);
@@ -48,21 +52,11 @@ export function SessionView({ id }: { id: string }): ReactNode {
 
   return (
     <>
-      <nav aria-label="Breadcrumb">
-        <ol className="crumbs">
-          <li>
-            <Link href="/researcher">Studies</Link>
-          </li>
-          <li>
-            <Link href={`/researcher/studies/${session.studyId}/sessions`}>Sessions</Link>
-          </li>
-          <li aria-current="page">{session.participantCode}</li>
-        </ol>
-      </nav>
       <div className="title-row">
-        <h1>
+        <h2>
           {session.participantCode}, session {session.index}
-        </h1>
+          {session.attempt > 1 && `, attempt ${String(session.attempt)}`}
+        </h2>
         <SessionStatus session={session} />
         {session.synthetic && <span className="tag">synthetic</span>}
       </div>

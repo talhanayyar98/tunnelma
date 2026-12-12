@@ -1122,7 +1122,8 @@
   color: var(--text);
 }
 
-.tabs a[aria-current='page'] {
+.tabs a[aria-current='page'],
+.tabs a[aria-current='true'] {
   border-bottom-color: var(--accent);
   color: var(--text);
 }

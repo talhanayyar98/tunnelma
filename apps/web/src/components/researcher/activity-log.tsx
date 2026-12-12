@@ -1,6 +1,7 @@
 'use client';
 
 import type { AuditEntry } from '@tunnelma/shared';
+import type { StudySummary } from '@tunnelma/shared';
 import { AuditResponse, StudyListResponse } from '@tunnelma/shared';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -18,10 +19,7 @@ import { TableSkeleton } from './study-list';
 export function AllActivity(): ReactNode {
   const studies = useApi('/studies', StudyListResponse);
   return (
-    <ActivityLog
-      studyId={null}
-      titleOf={(id) => studies.data?.studies.find((s) => s.id === id)?.title ?? 'A deleted study'}
-    />
+    <ActivityLog studyId={null} studyOf={(id) => studies.data?.studies.find((s) => s.id === id)} />
   );
 }
 
@@ -31,10 +29,11 @@ export function AllActivity(): ReactNode {
  */
 export function ActivityLog({
   studyId,
-  titleOf = () => '',
+  studyOf = () => undefined,
 }: {
   studyId: string | null;
-  titleOf?: (studyId: string) => string;
+  /** The study an entry is about, for its title and link; undefined if it was deleted. */
+  studyOf?: (studyId: string) => Pick<StudySummary, 'slug' | 'title'> | undefined;
 }): ReactNode {
   const query = studyId ? `?studyId=${studyId}` : '';
   const first = useApi(`/audit${query}`, AuditResponse);
@@ -89,8 +88,10 @@ export function ActivityLog({
                 {!studyId && (
                   <td>
                     {e.studyId ? (
-                      <Link href={`/researcher/studies/${e.studyId}/activity`}>
-                        {titleOf(e.studyId)}
+                      <Link
+                        href={`/researcher/studies/${studyOf(e.studyId)?.slug ?? e.studyId}/activity`}
+                      >
+                        {studyOf(e.studyId)?.title ?? 'A deleted study'}
                       </Link>
                     ) : (
                       <span className="muted">–</span>
