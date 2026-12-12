@@ -11,6 +11,7 @@ import { api, ApiRequestError, errorMessage } from '../../lib/api';
 import { readableDateTime } from '../../lib/dates';
 import { clearParticipant, loadParticipant } from '../../lib/participant';
 import { QuestionnaireRunner } from '../questionnaire/questionnaire-runner';
+import { WithdrawButton } from './withdraw-button';
 import { Alert } from '../ui/alert';
 import { CopyButton } from '../ui/copy-button';
 import { Icon } from '../ui/icons';
@@ -223,6 +224,13 @@ export default function ProgressPage({ studyId }: { studyId: string }): ReactNod
               Not you, or a shared computer? Leave this computer
             </button>
           )}
+          <WithdrawButton
+            token={participant.token}
+            onWithdrawn={() => {
+              clearParticipant();
+              router.replace(`/study/${studyId}/withdrawn`);
+            }}
+          />
         </footer>
       </div>
     </PublicPage>

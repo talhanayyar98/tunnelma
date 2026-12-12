@@ -46,9 +46,11 @@ const UPLOAD_TEXT: Record<Exclude<UploadState, 'ok'>, string> = {
 interface Props {
   session: ActiveSession;
   onFinish: (reason: 'finished' | 'left') => void;
+  /** The participant withdrew: the page clears this browser and leaves. */
+  onWithdrawn: () => Promise<void>;
 }
 
-export function Workspace({ session, onFinish }: Props): ReactNode {
+export function Workspace({ session, onFinish, onWithdrawn }: Props): ReactNode {
   const { start, logger } = session;
   const [controller] = useState(
     () =>
@@ -170,7 +172,15 @@ export function Workspace({ session, onFinish }: Props): ReactNode {
           >
             {UPLOAD_LABEL[upload]}
           </span>
-          <RecordedPanel participantCode={start.participantCode} />
+          <RecordedPanel
+            participantCode={start.participantCode}
+            token={session.participant.token}
+            onWithdrawn={async () => {
+              poller.stop();
+              controller.stop();
+              await onWithdrawn();
+            }}
+          />
           <span className="participant-chip" title="Your participant code">
             <Icon name="user" size={15} />
             <span className="visually-hidden">You take part as </span>

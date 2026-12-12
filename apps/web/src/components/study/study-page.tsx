@@ -137,6 +137,16 @@ export default function StudyPage({ studyId }: { studyId: string }): ReactNode {
     thank(session, progress);
   };
 
+  /** After withdrawing: removes everything of the participant from this browser and leaves. */
+  const withdrawn = async (session: ActiveSession): Promise<void> => {
+    await session.logger.discard().catch(() => undefined);
+    browserWorkStore.clear(session.start.session.id);
+    clearParticipant();
+    forgetSession();
+    disposeSharedRunner();
+    router.replace(`/study/${studyId}/withdrawn`);
+  };
+
   /** Forgets the participant in this browser and shows the thank-you page. */
   const thank = (session: ActiveSession, progress: ProgressResponse | null): void => {
     saveFinished({
@@ -266,6 +276,7 @@ export default function StudyPage({ studyId }: { studyId: string }): ReactNode {
           onFinish={(reason) => {
             void complete(phase.session, reason, false);
           }}
+          onWithdrawn={() => withdrawn(phase.session)}
         />
       );
     case 'finishing':
