@@ -22,14 +22,15 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* A soft glow of the brand colours behind every page; fixed, so it never scrolls. */
+/* A soft glow of the brand gradient behind every page; fixed, so it never scrolls. */
 body::before {
   position: fixed;
   z-index: -1;
   inset: 0;
   background:
-    radial-gradient(60rem 30rem at 105% -10%, rgb(79 70 229 / 9%), transparent 65%),
-    radial-gradient(48rem 26rem at -10% -5%, rgb(245 158 11 / 11%), transparent 65%);
+    radial-gradient(60rem 30rem at 105% -10%, rgb(var(--primary-rgb) / 11%), transparent 65%),
+    radial-gradient(48rem 26rem at -10% -5%, rgb(79 123 255 / 10%), transparent 65%),
+    radial-gradient(40rem 24rem at 50% 115%, rgb(240 96 158 / 7%), transparent 65%);
   content: '';
   pointer-events: none;
 }
@@ -64,7 +65,7 @@ p {
 
 a {
   color: var(--primary);
-  text-decoration-color: rgb(79 70 229 / 35%);
+  text-decoration-color: rgb(var(--primary-rgb) / 35%);
   text-underline-offset: 0.2em;
   transition: color var(--fast) ease;
 }
@@ -304,7 +305,7 @@ button.block,
   font-size: inherit;
   font-weight: 550;
   text-decoration: underline;
-  text-decoration-color: rgb(79 70 229 / 35%);
+  text-decoration-color: rgb(var(--primary-rgb) / 35%);
   text-underline-offset: 0.2em;
 }
 
@@ -343,7 +344,7 @@ select {
 input:hover:not(:disabled),
 textarea:hover:not(:disabled),
 select:hover:not(:disabled) {
-  border-color: rgb(79 70 229 / 45%);
+  border-color: rgb(var(--primary-rgb) / 45%);
 }
 
 input:focus-visible,
@@ -459,7 +460,7 @@ input[type='range']::-webkit-slider-thumb {
   border: 3px solid #ffffff;
   border-radius: 50%;
   background: var(--primary);
-  box-shadow: 0 1px 4px rgb(30 27 75 / 40%);
+  box-shadow: 0 1px 4px rgb(46 16 101 / 40%);
   appearance: none;
   transition: transform var(--fast) ease;
 }
@@ -470,7 +471,7 @@ input[type='range']::-moz-range-thumb {
   border: 3px solid #ffffff;
   border-radius: 50%;
   background: var(--primary);
-  box-shadow: 0 1px 4px rgb(30 27 75 / 40%);
+  box-shadow: 0 1px 4px rgb(46 16 101 / 40%);
 }
 
 input[type='range']:active::-webkit-slider-thumb {
@@ -545,11 +546,11 @@ label {
 
 @keyframes pulse-ring {
   0% {
-    box-shadow: 0 0 0 0 rgb(79 70 229 / 35%);
+    box-shadow: 0 0 0 0 rgb(var(--primary-rgb) / 35%);
   }
 
   100% {
-    box-shadow: 0 0 0 8px rgb(79 70 229 / 0%);
+    box-shadow: 0 0 0 8px rgb(var(--primary-rgb) / 0%);
   }
 }
 

@@ -459,7 +459,7 @@
 }
 
 .option:hover {
-  border-color: rgb(79 70 229 / 45%);
+  border-color: rgb(var(--primary-rgb) / 45%);
 }
 
 .option:has(input:checked) {
@@ -564,7 +564,7 @@
   width: 100%;
   margin: 0.5rem 0 1.25rem;
   padding: 1.25rem;
-  border: 2px dashed rgb(79 70 229 / 30%);
+  border: 2px dashed rgb(var(--primary-rgb) / 30%);
   border-radius: var(--radius-lg);
   background: var(--primary-soft);
 }
@@ -606,7 +606,7 @@
 .personal-code-card > .personal-code {
   margin: 0.25rem 0;
   padding: 0.75rem 1.25rem;
-  border: 2px dashed rgb(79 70 229 / 30%);
+  border: 2px dashed rgb(var(--primary-rgb) / 30%);
   border-radius: var(--radius-lg);
   background: var(--primary-soft);
   color: var(--primary);
