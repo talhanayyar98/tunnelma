@@ -2,14 +2,14 @@
 
 Goal (BUILD_SPEC §7): two browsers can solve a task together, every action is attributed to the right participant, and collaboration scripts fire and are logged. One Playwright test covers that flow.
 
-Phase 2 is merged into `main` (PRs #4 and #5). This plan changes the data model (§2), which needs your approval, and leaves five questions open (§8), each with a recommendation.
+Phase 2 is merged into `main` (PRs #4 and #5). This plan changes the data model (§2). The plan, including these changes, was approved on 2026-12-12 with the recommendations; the decisions are in §8.
 
 ## 1. What gets built
 
 ### How a group session works
 
 1. A condition with a group size of 2–4 makes its participants work in groups. Solo conditions work as before, so one study can compare solo work with pairs.
-2. A participant in a group condition who starts a session enters a waiting room. The server forms a group as soon as enough members of the same condition and scheduled session are waiting (question 1).
+2. A participant in a group condition who starts a session enters a waiting room. The server forms a group as soon as enough members of the same condition and scheduled session are waiting (decision 1).
 3. **Every member keeps their own session**, as in Phase 2; the sessions share a `groupId`. Progress pages, questionnaires, check-ins, withdrawal and data quality keep working per participant, and every event still belongs to exactly one participant.
 4. The group works on one task at a time in a shared editor, with each other's cursors, a chat, each other's runs and the collaboration prompts.
 5. Each member finishes on their own: Finish ends that member's session, and the others are told and can carry on. The group ends when every member's session has ended.
@@ -37,7 +37,7 @@ Phase 2 is merged into `main` (PRs #4 and #5). This plan changes the data model 
 | Script | Fires | The group sees |
 | --- | --- | --- |
 | `role_swap` | When the group forms (roles assigned), then every N minutes (default 5) while a member is connected. | "Swap roles: Amber types (driver), you guide (navigator)." The header shows the roles. In groups of 3–4 there is one driver and the role rotates in order. |
-| `explain_before_run` | A member presses Run, at most once per cooldown (default 3 min). | Before the run: "Before you run it, tell each other what you expect to happen." The run starts when the member presses "Run now" (question 5). |
+| `explain_before_run` | A member presses Run, at most once per cooldown (default 3 min). | Before the run: "Before you run it, tell each other what you expect to happen." The run starts when the member presses "Run now" (decision 5). |
 | `turn_taking` | Over the last 5 minutes one member typed more than 80% of the group's characters, and the group typed at least 200. Cooldown 5 min. | "One of you has done most of the typing for a while. How about switching who types?" |
 
 - Every script trigger is logged as `script.trigger` with its reason and outcome: `delivered`, `logged_only` (the script is set to "log only" in this condition) or `cooldown`.
@@ -54,7 +54,7 @@ Phase 2 is merged into `main` (PRs #4 and #5). This plan changes the data model 
 ### Researcher side
 
 1. **Conditions tab:** group size (1 = solo, or 2–4). For groups: chat on or off, and the three scripts with their settings and "show to students" or "log only".
-2. **Setup tab:** how groups form, random or manual (question 1), and the wait limit.
+2. **Setup tab:** how groups form, random or manual (decision 1), and the wait limit.
 3. **Participants tab:** with manual formation, codes are made in teams ("10 teams of 2 for condition Pairs"). The printable slips, the CSV and the list show each participant's team.
 4. **Groups tab** (new): one row per group (G001, G002, … per study) with its scheduled session, condition, members, formation time, status, duration and tasks solved.
 5. **Group page** (`/researcher/studies/<study>/groups/G001`):
@@ -73,7 +73,7 @@ Phase 2 is merged into `main` (PRs #4 and #5). This plan changes the data model 
    - Binary frames carry Yjs (document sync and cursors). Text frames carry JSON messages checked with Zod schemas from `packages/shared`: the waiting room, members, chat, run requests and results, task changes and prompts.
    - The browser reconnects with backoff; the shared document catches up when it does.
 2. **Rooms:** the API keeps one room per active group in memory, with the Yjs document, the connected members and the script timers. The document is saved to MongoDB (`groupDocs`) every few seconds and when the room empties, so a restarted API continues where it left off.
-3. **Recording edits** (question 2): every Yjs change arrives on a logged-in socket, so the server knows who made it. The server turns the changes into `code.edit` events in the order it applied them.
+3. **Recording edits** (decision 2): every Yjs change arrives on a logged-in socket, so the server knows who made it. The server turns the changes into `code.edit` events in the order it applied them.
    - Consecutive changes by one member within one second become one event, as in solo work, so keystroke timing is not kept. A change by another member closes the current event first.
    - Each event goes into its author's session, with `source: server`.
    - `docVersion` counts the shared document's versions per task, so applying a group's `code.edit` events in `docVersion` order rebuilds the shared code exactly.
@@ -207,21 +207,23 @@ docs/                     ADR 0013 (live connection), ADR 0014 (groups and attri
 3. **Edits made offline** reach the server when the browser reconnects, so their recorded time is when they arrived. The data-quality view shows the time without a connection.
 4. **Edge cases of shared editing:** a reload in the middle of typing, two members changing task at once, a run of code that changed a moment ago. Task changes go through the server (the last one wins, logged with `by`), each run records the document version it ran, and the rebuild test with random concurrent edits covers the recorder.
 5. **Chat is free text.** Participants may type names or other personal details, and the export keeps messages as written. The data dictionary and "What's being recorded" say so; there is no automatic filtering.
-6. **Withdrawal in groups** (question 4).
+6. **Withdrawal in groups** (decision 4).
 7. **Size.** Phase 3 is smaller than Phase 2, but it touches the student flow throughout. The end of step 4 is a natural point for an early look.
 
-## 8. Open questions (recommendation in brackets)
+## 8. Decisions
 
-1. **How groups form.** [Random: a waiting room per condition and scheduled session, first come, first served, with new groups every session. Manual: the researcher makes codes in teams, and a team works together in every session. Wait limit 5 minutes by default (a study setting), then "Start on my own".] Not in this phase: students forming their own groups with a group code. Ask for it if your classes need it; partners chosen by students would then have to be assigned to a condition as a team.
-2. **Recording edits in group sessions.** [The server records `code.edit` from the shared document, attributed to the author and in one order that rebuilds the code exactly.] Alternative: each browser records its own edits, as in solo work. That is simpler, but under concurrent typing the members' edits cannot be replayed into the exact shared code, only approximated between snapshots.
-3. **Roles.** [Shown, not enforced: both members can type, and the navigator's edits are recorded, so how closely roles were followed can be measured.] Alternative: the navigator's editor is read-only.
-4. **When a group member withdraws.** [Their own events (edits, runs, messages, check-ins) are deleted as in Phase 2. The shared code they helped write stays in the other members' snapshots and in the saved document, because it is also the others' work. The group keeps them as a withdrawn member. For studies with group conditions, the consent template says so in one sentence. To be confirmed with the data protection officer, like the biometrics note.]
-5. **Explain before run.** [The run waits until the member presses "Run now", with no forced delay; the time between the prompt and the run is logged.] Alternative: a note beside the output that does not hold the run.
+Plan approved on 2026-12-12, with the recommendations:
+
+1. **How groups form:** random, from a waiting room per condition and scheduled session (first come, first served, new groups every session), or manual, from teams of codes the researcher makes, which work together in every session. The wait limit is a study setting, 5 minutes by default; after it, "Start on my own" appears. Students forming their own groups with a group code is left out; partners chosen by students would have to be assigned to a condition as a team.
+2. **Recording edits in group sessions:** the server records `code.edit` from the shared document, attributed to the author and in one order that rebuilds the code exactly.
+3. **Roles:** shown, not enforced. Both members can type, and the navigator's edits are recorded, so how closely roles were followed can be measured.
+4. **When a group member withdraws:** their own events (edits, runs, messages, check-ins) are deleted as in Phase 2. The shared code they helped write stays in the other members' snapshots and in the saved document, because it is also the others' work, and the group keeps them as a withdrawn member. For studies with group conditions, the consent template says so in one sentence. To be confirmed with the data protection officer, like the biometrics note.
+5. **Explain before run:** the run waits until the member presses "Run now", with no forced delay; the time between the prompt and the run is logged.
 
 **Not in this phase:**
 
-- groups formed by students with a group code (question 1);
-- read-only navigators (question 3);
+- groups formed by students with a group code (decision 1);
+- read-only navigators (decision 3);
 - hints over the WebSocket: the support poll stays;
 - watching a group's editor live from the dashboard;
 - `llm` hints addressed to groups (Phase 4);
