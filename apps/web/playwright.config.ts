@@ -14,6 +14,9 @@ export default defineConfig({
   testDir: './e2e',
   globalSetup: './e2e/global-setup.ts',
   forbidOnly: isCI,
+  // One test at a time: the dev servers compile each page on its first visit, and tests running
+  // side by side time out waiting for it. They also share the seeded demo study.
+  workers: 1,
   retries: isCI ? 1 : 0,
   reporter: isCI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
