@@ -44,7 +44,7 @@ catalog:
   # Shared editing (Phase 3). Yjs stays on 13.6: 14 is still a prerelease.
   yjs: 13.6.33
   y-protocols: 1.0.7
-  lib0: 0.2.121
+  lib0: 0.2.120
   ws: 8.23.2
   '@types/ws': 8.18.2
 

@@ -232,8 +232,8 @@ catalogs:
       specifier: 17.15.0
       version: 17.15.0
     lib0:
-      specifier: 0.2.121
-      version: 0.2.121
+      specifier: 0.2.120
+      version: 0.2.120
     monaco-editor:
       specifier: 0.58.0
       version: 0.58.0
@@ -337,7 +337,7 @@ importers:
         version: 0.8.4
       lib0:
         specifier: 'catalog:'
-        version: 0.2.121
+        version: 0.2.120
       mongodb:
         specifier: 'catalog:'
         version: 7.10.0
@@ -389,7 +389,7 @@ importers:
         version: link:../../packages/tasks
       lib0:
         specifier: 'catalog:'
-        version: 0.2.121
+        version: 0.2.120
       monaco-editor:
         specifier: 'catalog:'
         version: 0.58.0
@@ -1910,11 +1910,6 @@ packages:
 
   lib0@0.2.120:
     resolution: {integrity: sha512-/a2eRImR8sZbmMVKe2we1/KukDQkuPyPf8yol6epvCu2PH6hurjcRI3mdGFFAi0uGoRJGyns99JquZgxwW1tQg==}
-    engines: {node: '>=16'}
-    hasBin: true
-
-  lib0@0.2.121:
-    resolution: {integrity: sha512-w86wgI9XTeaTaqkl7SRAKE18in8zsPsYXmAEZZddCNj2LiqPk8x76w8ukr6Y4SroVdPJ35Bq2JqG+rJW3GR+tQ==}
     engines: {node: '>=16'}
     hasBin: true
 
@@ -4026,10 +4021,6 @@ snapshots:
       type-check: 0.4.0
 
   lib0@0.2.120:
-    dependencies:
-      isomorphic.js: 0.2.5
-
-  lib0@0.2.121:
     dependencies:
       isomorphic.js: 0.2.5
 
