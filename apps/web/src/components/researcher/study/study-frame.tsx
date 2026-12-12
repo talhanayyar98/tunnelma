@@ -1,13 +1,14 @@
 'use client';
 
 import type { Study } from '@tunnelma/shared';
-import { StudyResponse } from '@tunnelma/shared';
+import { retentionEnd, RETENTION_WARNING_DAYS, StudyResponse } from '@tunnelma/shared';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { createContext, use, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { errorMessage } from '../../../lib/api';
+import { readableDateTime } from '../../../lib/dates';
 import { useApi } from '../../../lib/use-api';
 import { Alert } from '../../ui/alert';
 import { Icon } from '../../ui/icons';
@@ -77,6 +78,7 @@ export function StudyFrame({ id, children }: { id: string; children: ReactNode }
           </div>
         )}
       </div>
+      <RetentionNotice study={study} />
       <nav className="tabs" aria-label="Study pages">
         {TABS.map((tab) => {
           const href = base + tab.path;
@@ -89,5 +91,28 @@ export function StudyFrame({ id, children }: { id: string; children: ReactNode }
       </nav>
       {children}
     </StudyContext>
+  );
+}
+
+/** When a closed study's participant data is deleted, or was. */
+function RetentionNotice({ study }: { study: Study }): ReactNode {
+  // Read once per page view: a notice that changes while the page is open helps no one.
+  const [now] = useState(() => Date.now());
+  if (study.dataDeletedAt) {
+    return (
+      <Alert tone="info">
+        The participant data of this study was deleted on {readableDateTime(study.dataDeletedAt)},
+        when its retention period ended. Its settings and activity log are kept; it can’t reopen.
+      </Alert>
+    );
+  }
+  const ends = retentionEnd(study);
+  if (!ends || ends.getTime() - now > RETENTION_WARNING_DAYS * 24 * 3_600_000) return null;
+  return (
+    <Alert tone="warning">
+      The participant data of this study will be deleted on {readableDateTime(ends.toISOString())},{' '}
+      {study.retentionDays} days after it closed. Download the export before then if you need it, or
+      reopen the study to keep the data.
+    </Alert>
   );
 }
