@@ -118,6 +118,14 @@ export type ParticipantListItem = z.infer<typeof ParticipantListItem>;
 export const ParticipantListResponse = z.object({ participants: z.array(ParticipantListItem) });
 export type ParticipantListResponse = z.infer<typeof ParticipantListResponse>;
 
+/** Body of `POST /participants/:id/withdraw`: the researcher types the participant's code. */
+export const WithdrawParticipantRequest = z.object({ code: ParticipantCode });
+export type WithdrawParticipantRequest = z.infer<typeof WithdrawParticipantRequest>;
+
+/** Answer of both withdraw requests. The data is deleted by the next sweep. */
+export const WithdrawResponse = z.object({ withdrawnAt: IsoDateTime });
+export type WithdrawResponse = z.infer<typeof WithdrawResponse>;
+
 /** Body of `POST /studies/:id/participants`: personal codes made in advance. */
 export const CreateParticipantsRequest = z.object({
   count: z.number().int().min(1).max(200),

@@ -33,11 +33,15 @@ export async function audit(c: Collections, input: AuditInput): Promise<void> {
 /** The newest entries first, with the researchers' names. */
 export async function auditEntries(
   c: Collections,
-  filter: { studyId?: string },
+  filter: { studyId?: string | undefined; before?: string | undefined },
   limit = 500,
 ): Promise<AuditEntry[]> {
-  const query: Filter<AuditDoc> = filter.studyId ? { studyId: filter.studyId } : {};
-  const docs = await c.audit.find(query).sort({ at: -1, _id: -1 }).limit(limit).toArray();
+  const query: Filter<AuditDoc> = {
+    ...(filter.studyId && { studyId: filter.studyId }),
+    // Ids are UUIDv7, so they sort as the entries were made.
+    ...(filter.before && { _id: { $lt: filter.before } }),
+  };
+  const docs = await c.audit.find(query).sort({ _id: -1 }).limit(limit).toArray();
   const actorIds = [...new Set(docs.flatMap((d) => (d.actorId ? [d.actorId] : [])))];
   const researchers = await c.researchers.find({ _id: { $in: actorIds } }).toArray();
   const byId = new Map(researchers.map((r) => [r._id, r]));

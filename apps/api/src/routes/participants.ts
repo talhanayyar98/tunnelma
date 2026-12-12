@@ -5,6 +5,7 @@ import type {
   ProgressResponse,
   StartSessionResponse,
   SupportPollResponse,
+  WithdrawResponse,
 } from '@tunnelma/shared';
 import {
   EndSessionRequest,
@@ -32,6 +33,7 @@ import {
 import { FailureLimiter } from '../services/rate-limit';
 import { endSession, startSession } from '../services/sessions';
 import { pollSupport } from '../services/support/engine';
+import { withdraw } from '../services/withdrawal';
 
 /**
  * Wrong personal codes per address before a pause. A class behind one address mistypes now and
@@ -86,6 +88,12 @@ export function participantRoutes(ctx: AppContext, sessionTimeoutMinutes: number
       participantOf(res),
       sessionTimeoutMinutes,
     );
+    res.json(body);
+  });
+
+  router.post('/participants/me/withdraw', participant, async (_req, res) => {
+    const at = await withdraw(ctx.c, participantOf(res), null, ctx.now());
+    const body: WithdrawResponse = { withdrawnAt: at.toISOString() };
     res.json(body);
   });
 

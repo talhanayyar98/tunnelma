@@ -34,7 +34,8 @@ export function exportFileName(study: StudyDoc, now: Date): string {
 
 /**
  * Streams a study's full export as a zip into `out`. Events are read with cursors, so a large
- * study is never held in memory. Contents and columns follow the data dictionary.
+ * study is never held in memory. Contents and columns follow the data dictionary. Participants
+ * who withdrew keep their row and consent record; their sessions and events are left out.
  */
 export async function writeStudyExport(
   ctx: AppContext,
@@ -44,12 +45,14 @@ export async function writeStudyExport(
 ): Promise<void> {
   const now = ctx.now();
   const studyId = study._id;
-  const [conditions, participants, consents, sessions] = await Promise.all([
+  const [conditions, participants, consents] = await Promise.all([
     ctx.c.conditions.find({ studyId }).sort({ createdAt: 1 }).toArray(),
     ctx.c.participants.find({ studyId }).sort({ createdAt: 1 }).toArray(),
     ctx.c.consents.find({ studyId }).sort({ givenAt: 1 }).toArray(),
-    ctx.c.sessions.find({ studyId }).sort({ startedAt: 1 }).toArray(),
   ]);
+  const withdrawn = participants.filter((p) => p.withdrawnAt !== null).map((p) => p._id);
+  const scope = { studyId, participantId: { $nin: withdrawn } };
+  const sessions = await ctx.c.sessions.find(scope).sort({ startedAt: 1 }).toArray();
   const taskVersions = await taskVersionsOf(ctx, study, sessions);
   const zip = new ZipStream(out);
 
@@ -61,7 +64,7 @@ export async function writeStudyExport(
     `Exported at: ${now.toISOString()}`,
     `Exported by: ${researcher.name}`,
     `Event schema version: ${SCHEMA_VERSION}`,
-    `Participants: ${String(participants.length)}, sessions: ${String(sessions.length)}`,
+    `Participants: ${String(participants.length)} (${String(withdrawn.length)} withdrew; their sessions and events are not included), sessions: ${String(sessions.length)}`,
     '',
     'DATA_DICTIONARY.md describes every file and column.',
     'Participants appear only under pseudonymous ids and codes.',
@@ -91,10 +94,10 @@ export async function writeStudyExport(
     await zip.addFile(`tasks/${doc.taskId}@${doc.version}.yaml`, [taskYaml(doc)]);
   }
 
-  await zip.addFile('events.jsonl', jsonLines(ctx, studyId));
+  await zip.addFile('events.jsonl', jsonLines(ctx, scope));
   for (const type of EVENT_TYPES) {
     const header = csvLine(eventColumns(type).map((c) => c.name));
-    await zip.addFile(eventFileName(type), csvRows(ctx, studyId, type, header));
+    await zip.addFile(eventFileName(type), csvRows(ctx, scope, type, header));
   }
   await zip.finish();
 }
@@ -132,18 +135,24 @@ function taskYaml(doc: TaskVersionDoc): string {
   return taskToYaml({ id: taskId, ...content, solution: '' });
 }
 
-async function* jsonLines(ctx: AppContext, studyId: string): AsyncIterable<string> {
-  const cursor = ctx.c.events.find({ studyId }).sort({ sessionId: 1, clientMono: 1 });
+/** The study's events, without those of participants who withdrew. */
+interface EventScope {
+  studyId: string;
+  participantId: { $nin: string[] };
+}
+
+async function* jsonLines(ctx: AppContext, scope: EventScope): AsyncIterable<string> {
+  const cursor = ctx.c.events.find(scope).sort({ sessionId: 1, clientMono: 1 });
   for await (const doc of cursor) yield `${JSON.stringify(toEvent(doc))}\n`;
 }
 
 async function* csvRows(
   ctx: AppContext,
-  studyId: string,
+  scope: EventScope,
   type: (typeof EVENT_TYPES)[number],
   header: string,
 ): AsyncIterable<string> {
   yield header;
-  const cursor = ctx.c.events.find({ studyId, type }).sort({ sessionId: 1, clientMono: 1 });
+  const cursor = ctx.c.events.find({ ...scope, type }).sort({ sessionId: 1, clientMono: 1 });
   for await (const doc of cursor) yield csvLine(eventRow(toEvent(doc)));
 }

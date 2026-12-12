@@ -63,5 +63,10 @@ export const AuditEntry = z.object({
 });
 export type AuditEntry = z.infer<typeof AuditEntry>;
 
-export const AuditResponse = z.object({ entries: z.array(AuditEntry) });
+/** Answer of `GET /audit`, newest first. */
+export const AuditResponse = z.object({
+  entries: z.array(AuditEntry),
+  /** Pass as `before` for the next, older page; empty when there is no more. */
+  next: Id.nullable(),
+});
 export type AuditResponse = z.infer<typeof AuditResponse>;

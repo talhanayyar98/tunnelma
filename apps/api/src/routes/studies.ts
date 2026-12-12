@@ -7,6 +7,7 @@ import type {
   StudyResponse,
   StudySummary,
   TaskVersionsResponse,
+  WithdrawResponse,
 } from '@tunnelma/shared';
 import {
   ConditionInput,
@@ -14,6 +15,7 @@ import {
   CreateParticipantsRequest,
   StudyCreate,
   StudyUpdate,
+  WithdrawParticipantRequest,
 } from '@tunnelma/shared';
 import { Router } from 'express';
 
@@ -39,6 +41,7 @@ import {
   updateStudy,
   useNewerVersions,
 } from '../services/studies';
+import { withdrawByResearcher } from '../services/withdrawal';
 
 const target = (study: StudyDoc) => ({ kind: 'study' as const, id: study._id, label: study.title });
 
@@ -235,6 +238,19 @@ export function studyRoutes(ctx: AppContext): Router {
       at: ctx.now(),
     });
     res.status(201).json(body);
+  });
+
+  router.post('/participants/:id/withdraw', researcher, async (req, res) => {
+    const { code } = parse(WithdrawParticipantRequest, req.body);
+    const at = await withdrawByResearcher(
+      ctx.c,
+      param(req.params, 'id'),
+      code,
+      researcherOf(res),
+      ctx.now(),
+    );
+    const body: WithdrawResponse = { withdrawnAt: at.toISOString() };
+    res.json(body);
   });
 
   return router;

@@ -5,6 +5,7 @@ import { loadConfig } from './config';
 import { createDatabase } from './db';
 import { prepareDatabase } from './db/migrations';
 import { endInactiveSessions } from './services/sessions';
+import { SWEEP_INTERVAL_MS, sweepData } from './services/withdrawal';
 
 const config = loadConfig();
 // The bundled tasks are read once at start; a broken task stops the API with a clear message.
@@ -33,15 +34,32 @@ async function prepare(): Promise<void> {
 }
 void prepare();
 
-// Sessions whose browser went away without finishing are closed after SESSION_TIMEOUT_MINUTES.
+/**
+ * Every 10 minutes: sessions whose browser went away without finishing are closed after
+ * SESSION_TIMEOUT_MINUTES; withdrawn participants' data, and the data of closed studies whose
+ * retention period has ended, is deleted.
+ */
 const sweep = setInterval(() => {
   if (!ready) return;
-  endInactiveSessions(database.collections, new Date(), config.SESSION_TIMEOUT_MINUTES).catch(
+  const now = new Date();
+  endInactiveSessions(database.collections, now, config.SESSION_TIMEOUT_MINUTES).catch(
     (error: unknown) => {
       console.error('[api] could not end inactive sessions:', error);
     },
   );
-}, 10 * 60_000);
+  sweepData(database.collections, now).then(
+    ({ participants, studies }) => {
+      if (participants + studies > 0) {
+        console.log(
+          `[api] deleted the data of ${String(participants)} withdrawn participants and ${String(studies)} studies past retention`,
+        );
+      }
+    },
+    (error: unknown) => {
+      console.error('[api] could not delete data due for deletion:', error);
+    },
+  );
+}, SWEEP_INTERVAL_MS);
 sweep.unref();
 
 const server = app.listen(config.PORT, config.HOST, (error) => {
