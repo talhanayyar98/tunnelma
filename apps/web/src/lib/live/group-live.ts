@@ -8,6 +8,7 @@ import type {
   LiveClientMessage,
   LiveGroup,
   LiveMember,
+  LivePrompt,
   LiveServerMessage,
   MemberLabel,
   SharedRun,
@@ -79,6 +80,13 @@ export interface LiveState {
   pending: readonly PendingChat[];
 }
 
+/**
+ * The server's answer to a run request: the run may start at this version of the shared code,
+ * or the group is asked to explain first and the run waits for "Run now".
+ */
+export type RunAnswer =
+  { kind: 'allowed'; docVersion: number } | { kind: 'prompt'; prompt: LivePrompt };
+
 /** What the study controller hears from the group. */
 export interface GroupListener {
   /** The group (again) after connecting: its task, solved tasks and members. */
@@ -87,6 +95,8 @@ export interface GroupListener {
   task?: (position: number, by: string) => void;
   /** Another member's run finished. */
   run?: (by: string, run: SharedRun, solved: boolean) => void;
+  /** A collaboration prompt for the group. */
+  prompt?: (prompt: LivePrompt) => void;
 }
 
 /** Another member's cursor, as offsets into a task's code. */
@@ -120,7 +130,7 @@ export class GroupLive {
   readonly #cursorListeners = new Set<() => void>();
   readonly #runs = new Map<
     string,
-    { resolve: (version: number | null) => void; timer: ReturnType<typeof setTimeout> }
+    { resolve: (answer: RunAnswer | null) => void; timer: ReturnType<typeof setTimeout> }
   >();
   readonly #chatTimers = new Map<string, ReturnType<typeof setTimeout>>();
   #state: LiveState = {
@@ -273,10 +283,10 @@ export class GroupLive {
   }
 
   /**
-   * Asks the server whether a run may start. Resolves with the shared code's version, or null if
-   * there is no connection or no answer in time.
+   * Asks the server whether a run may start (`confirmed`: after "Run now"). Resolves with the
+   * answer, or null if there is no connection or no answer in time.
    */
-  requestRun(runId: string, taskId: string, confirmed = false): Promise<number | null> {
+  requestRun(runId: string, taskId: string, confirmed = false): Promise<RunAnswer | null> {
     return new Promise((resolve) => {
       if (!this.#send({ type: 'run.request', runId, taskId, confirmed })) {
         resolve(null);
@@ -419,7 +429,7 @@ export class GroupLive {
         return;
       }
       case 'run.allowed':
-        this.#settleRun(message.runId, message.docVersion);
+        this.#settleRun(message.runId, { kind: 'allowed', docVersion: message.docVersion });
         return;
       case 'run.result': {
         const group = this.group;
@@ -444,9 +454,15 @@ export class GroupLive {
         for (const l of this.#groupListeners) l.task?.(message.position, message.by);
         return;
       }
-      case 'prompt':
-        // Collaboration prompts come with the scripts (step 6).
+      case 'prompt': {
+        const { prompt } = message;
+        // This member's own run waits for the prompt to be read.
+        if (prompt.runId !== null && prompt.by === this.participantId) {
+          this.#settleRun(prompt.runId, { kind: 'prompt', prompt });
+        }
+        for (const l of this.#groupListeners) l.prompt?.(prompt);
         return;
+      }
     }
   }
 
@@ -496,12 +512,12 @@ export class GroupLive {
     );
   }
 
-  #settleRun(runId: string, version: number | null): void {
+  #settleRun(runId: string, answer: RunAnswer | null): void {
     const pending = this.#runs.get(runId);
     if (!pending) return;
     this.#runs.delete(runId);
     clearTimeout(pending.timer);
-    pending.resolve(version);
+    pending.resolve(answer);
   }
 
   #send(message: LiveClientMessage): boolean {

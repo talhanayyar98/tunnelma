@@ -207,7 +207,7 @@ describe('GroupLive', () => {
       confirmed: false,
     });
     socket.message({ type: 'run.allowed', runId: ID_R1, docVersion: 7 });
-    await expect(allowed).resolves.toBe(7);
+    await expect(allowed).resolves.toEqual({ kind: 'allowed', docVersion: 7 });
 
     // Without an answer in time, or without a connection, the run does not start.
     const late = live.requestRun(ID_R2, 'py-a');
@@ -217,6 +217,36 @@ describe('GroupLive', () => {
     socket.drop(1006);
     await expect(dropped).resolves.toBeNull();
     await expect(live.requestRun(ID_R4, 'py-a')).resolves.toBeNull();
+  });
+
+  it('answers a run with the prompt the group got before it, and tells the listeners', async () => {
+    const { live, socket } = setup();
+    const heard: string[] = [];
+    live.listen({ prompt: (p) => heard.push(`${p.script} ${p.triggerId}`) });
+    socket.open();
+    socket.message({ type: 'group', group: GROUP });
+    const answer = live.requestRun(ID_R1, 'py-a');
+    const prompt = {
+      triggerId: ID_R2,
+      script: 'explain_before_run' as const,
+      text: 'Before you run it, tell each other what you expect to happen.',
+      why: 'You pressed Run',
+      runId: ID_R1,
+      by: ID_PA,
+    };
+    socket.message({ type: 'prompt', prompt });
+    await expect(answer).resolves.toEqual({ kind: 'prompt', prompt });
+    expect(heard).toEqual([`explain_before_run ${ID_R2}`]);
+
+    // "Run now" asks again, confirmed.
+    const confirmed = live.requestRun(ID_R1, 'py-a', true);
+    expect(socket.json().at(-1)).toMatchObject({ type: 'run.request', confirmed: true });
+    socket.message({ type: 'run.allowed', runId: ID_R1, docVersion: 3 });
+    await expect(confirmed).resolves.toEqual({ kind: 'allowed', docVersion: 3 });
+
+    // Another member's run prompt reaches the listeners only.
+    socket.message({ type: 'prompt', prompt: { ...prompt, triggerId: ID_R3, by: ID_PB } });
+    expect(heard).toHaveLength(2);
   });
 
   it('passes task moves and runs to its listeners and keeps the group up to date', () => {
