@@ -5,12 +5,16 @@
  */
 import type {
   ChatLine,
+  CollaborationConfig,
   LiveClientMessage,
   LiveGroup,
   LiveMember,
+  LivePrompt,
+  PayloadOf,
+  ScriptKind,
   SharedRun,
 } from '@tunnelma/shared';
-import { CODE_LIMIT, LIVE_CLOSE } from '@tunnelma/shared';
+import { CODE_LIMIT, LIVE_CLOSE, newId, scriptPromptText, scriptReason } from '@tunnelma/shared';
 import { Binary, MongoBulkWriteError } from 'mongodb';
 import { Awareness, removeAwarenessStates } from 'y-protocols/awareness';
 import * as Y from 'yjs';
@@ -18,6 +22,15 @@ import * as Y from 'yjs';
 import type { Collections, ConditionDoc, EventDoc, GroupDoc, SessionDoc } from '../db';
 import { toEvent } from '../db/mappers';
 import { memberSessionOf, openSnapshots, taskTextName } from '../services/groups';
+import type { ScriptDecision, ScriptMemory, Typed } from '../services/scripts/rules';
+import {
+  emptyMemory,
+  explainBeforeRun,
+  nextDriver,
+  remember,
+  roleSwapDue,
+  turnTaking,
+} from '../services/scripts/rules';
 import type { Connection } from './connection';
 import type { MemberSession } from './events';
 import { memberEvent } from './events';
@@ -37,10 +50,30 @@ const SAVE_EVERY_MS = 2_000;
 const SNAPSHOT_EVERY_MS = 30_000;
 /** Sessions' lastSeenAt is updated at most this often per connection. */
 const TOUCH_EVERY_MS = 30_000;
+/** A member who connects this soon after a prompt still gets it (roles and turn-taking). */
+const PROMPT_REPLAY_MS = 60_000;
 
 interface Member extends MemberSession {
   label: GroupDoc['members'][number]['label'];
   finished: boolean;
+}
+
+/** A prompt the group was given, before it is worded for each member. */
+interface GroupPrompt {
+  triggerId: string;
+  script: ScriptKind;
+  reason: string;
+  runId: string | null;
+  by: string | null;
+  first: boolean;
+  at: number;
+}
+
+/** What the scripts know when a room loads: earlier triggers and the recent typing. */
+export interface ScriptHistory {
+  memory: ScriptMemory;
+  typed: Typed[];
+  rolesGiven: boolean;
 }
 
 export class Room {
@@ -57,6 +90,14 @@ export class Room {
   readonly #chat: ChatLine[];
   readonly #snapshotVersion = new Map<string, number>();
   readonly #timer: ReturnType<typeof setInterval>;
+  readonly #config: CollaborationConfig;
+  #memory: ScriptMemory;
+  #typed: Typed[];
+  /** Time with at least one member connected since roles last changed. */
+  #connectedMs = 0;
+  #lastTick: number;
+  /** Prompts given lately, for members who connect a moment later. */
+  #recent: GroupPrompt[] = [];
   #writes: Promise<void> = Promise.resolve();
   #dirty = false;
   #lastSave = 0;
@@ -73,11 +114,16 @@ export class Room {
     chat: ChatLine[],
     state: Uint8Array | null,
     versions: Record<string, number>,
+    history: ScriptHistory,
   ) {
     this.#deps = deps;
     this.id = group._id;
     this.#group = group;
     this.#condition = condition;
+    this.#config = condition.collaboration;
+    this.#memory = history.memory;
+    this.#typed = history.typed;
+    this.#lastTick = deps.now().getTime();
     this.#taskIds = (sessions[0]?.tasks ?? []).map((t) => t.id);
     this.#members = new Map(
       group.members.flatMap((m) => {
@@ -138,6 +184,22 @@ export class Room {
       this.#tick();
     }, TICK_MS);
     this.#timer.unref();
+
+    // Roles are given once, when the group's room first opens (just after it formed).
+    if (this.#config.roleSwap.on && !history.rolesGiven && group.endedAt === null) {
+      const driverId = group.driverId ?? this.#activeMembers()[0]?.participantId ?? null;
+      if (driverId !== null) {
+        this.#group.driverId = driverId;
+        this.#trigger(
+          {
+            script: 'role_swap',
+            outcome: 'delivered',
+            reason: scriptReason('role_swap', this.#config, { first: true }),
+          },
+          { driverId, first: true },
+        );
+      }
+    }
   }
 
   /** Loads a group's room from the database. */
@@ -146,7 +208,7 @@ export class Room {
     const group = await c.groups.findOne({ _id: groupId });
     if (!group) throw new Error(`No group ${groupId}.`);
     const sessionIds = group.members.map((m) => m.sessionId);
-    const [condition, sessions, shared, chat] = await Promise.all([
+    const [condition, sessions, shared, chat, history] = await Promise.all([
       c.conditions.findOne({ _id: group.conditionId }),
       c.sessions.find({ _id: { $in: sessionIds } }).toArray(),
       c.groupDocs.findOne({ _id: groupId }),
@@ -154,6 +216,7 @@ export class Room {
         .find({ sessionId: { $in: sessionIds }, type: 'chat.message' })
         .sort({ serverTs: 1, _id: 1 })
         .toArray(),
+      scriptHistory(c, sessionIds, deps.now()),
     ]);
     if (!condition) throw new Error(`Group ${groupId} has no condition.`);
     const lines: ChatLine[] = chat.map(toEvent).flatMap((e) =>
@@ -177,6 +240,7 @@ export class Room {
       lines,
       shared ? new Uint8Array(shared.state.buffer) : null,
       shared?.versions ?? {},
+      history,
     );
   }
 
@@ -208,6 +272,11 @@ export class Room {
     conn.send({ type: 'chat', lines: this.#chat });
     conn.sendBinary(syncStep1Message(this.#doc));
     if (this.#awareness.getStates().size > 0) conn.sendBinary(awarenessMessage(this.#awareness));
+    const now = this.#deps.now().getTime();
+    this.#recent = this.#recent.filter((p) => now - p.at < PROMPT_REPLAY_MS);
+    for (const prompt of this.#recent) {
+      conn.send({ type: 'prompt', prompt: this.#promptFor(prompt, conn.participantId) });
+    }
     if (!wasOnline) this.#presence(member, 'online');
     this.#broadcastMembers();
   }
@@ -243,7 +312,7 @@ export class Room {
         this.#chatSend(conn, message);
         break;
       case 'run.request':
-        this.#runRequest(conn, message.runId, message.taskId);
+        this.#runRequest(conn, message.runId, message.taskId, message.confirmed);
         break;
       case 'run.result':
         this.#runResult(conn, message.run);
@@ -268,6 +337,9 @@ export class Room {
       conn.close(LIVE_CLOSE.sessionEnded, 'The session has ended.');
       this.#conns.delete(member.participantId);
       removeAwarenessStates(this.#awareness, [...conn.awarenessIds], null);
+    }
+    if (this.#group.driverId === member.participantId && this.#activeMembers().length > 0) {
+      this.#swapRoles(true);
     }
     this.#broadcastMembers();
     if ([...this.#members.values()].every((m) => m.finished)) {
@@ -378,19 +450,42 @@ export class Room {
   #recorded(edit: RecordedEdit): void {
     const member = this.#members.get(edit.authorId);
     if (!member) return;
+    const now = this.#deps.now();
     this.#write([
       memberEvent(
         member,
         this.id,
         'code.edit',
         { taskId: edit.taskId, docVersion: edit.docVersion, changes: edit.changes },
-        this.#deps.now(),
+        now,
       ),
     ]);
+    if (this.#closed || edit.inserted === 0) return;
+    const at = now.getTime();
+    const windowMs = this.#config.turnTaking.windowSec * 1000;
+    this.#typed = [
+      ...this.#typed.filter((t) => at - t.at <= windowMs),
+      { at, participantId: edit.authorId, chars: edit.inserted },
+    ];
+    const decision = turnTaking(
+      this.#config,
+      this.#memory,
+      this.#typed,
+      this.#activeMembers().map((m) => m.participantId),
+      at,
+    );
+    if (decision) this.#trigger(decision, {});
   }
 
   #tick(): void {
     const now = this.#deps.now().getTime();
+    const elapsed = Math.max(0, now - this.#lastTick);
+    this.#lastTick = now;
+    // Roles swap after the condition's minutes of time with someone connected.
+    if (this.#config.roleSwap.on && this.#conns.size > 0 && this.#group.endedAt === null) {
+      this.#connectedMs += elapsed;
+      if (roleSwapDue(this.#config, this.#connectedMs)) this.#swapRoles(false);
+    }
     this.#recorder.tick(now);
     if (this.#dirty && now - this.#lastSave >= SAVE_EVERY_MS) void this.#save();
     if (now - this.#lastSnapshot >= SNAPSHOT_EVERY_MS) {
@@ -465,11 +560,116 @@ export class Room {
     for (const other of this.#conns.values()) other.send({ type: 'chat', lines: [line] });
   }
 
-  /** A member asks to run: the edits so far are recorded first, so the run's version is exact. */
-  #runRequest(conn: Connection, runId: string, taskId: string): void {
+  /**
+   * A member asks to run. Explain-before-run decides first: where it is shown, the group gets the
+   * prompt and the run waits until the member confirms with "Run now". Then the edits so far are
+   * recorded, so the run's version is exact.
+   */
+  #runRequest(conn: Connection, runId: string, taskId: string, confirmed: boolean): void {
     if (!this.#taskIds.includes(taskId)) return;
+    if (!confirmed) {
+      const decision = explainBeforeRun(this.#config, this.#memory, this.#deps.now().getTime());
+      this.#trigger(decision, { runId, by: conn.participantId });
+      if (decision.outcome === 'delivered') return;
+    }
     this.#recorder.flush();
     conn.send({ type: 'run.allowed', runId, docVersion: this.#recorder.version(taskId) });
+  }
+
+  /** Hands the driver's role to the next member still working. */
+  #swapRoles(driverFinished: boolean): void {
+    this.#connectedMs = 0;
+    const order = this.#activeMembers().map((m) => m.participantId);
+    // A member working on alone keeps no roles to swap, unless the driver just finished.
+    if (order.length < (driverFinished ? 1 : 2)) return;
+    const driverId = nextDriver(order, this.#group.driverId);
+    if (driverId === null) return;
+    this.#group.driverId = driverId;
+    void this.#deps.c.groups
+      .updateOne({ _id: this.id }, { $set: { driverId } })
+      .catch((error: unknown) => {
+        this.#deps.log('could not record the driver', error);
+      });
+    this.#broadcastMembers();
+    this.#trigger(
+      {
+        script: 'role_swap',
+        outcome: 'delivered',
+        reason: scriptReason('role_swap', this.#config, { driverFinished }),
+      },
+      { driverId },
+    );
+  }
+
+  /**
+   * A script fired: the trigger goes into every working member's session, with one triggerId,
+   * and a delivered one reaches the connected members as a prompt.
+   */
+  #trigger(
+    decision: ScriptDecision,
+    extra: { driverId?: string; runId?: string; by?: string; first?: boolean },
+  ): void {
+    const now = this.#deps.now();
+    const taskId = this.#taskIds[this.#group.position] ?? this.#taskIds[0];
+    if (taskId === undefined) return;
+    const triggerId = newId(now.getTime());
+    const payload: PayloadOf<'script.trigger'> = {
+      triggerId,
+      script: decision.script,
+      reason: decision.reason,
+      outcome: decision.outcome,
+      taskId,
+      ...(extra.driverId !== undefined && { driverId: extra.driverId }),
+      ...(extra.runId !== undefined && { runId: extra.runId }),
+      ...(decision.shares && { shares: decision.shares }),
+    };
+    this.#write(
+      this.#activeMembers().map((m) => memberEvent(m, this.id, 'script.trigger', payload, now)),
+    );
+    this.#memory = remember(this.#memory, decision, now.getTime());
+    if (decision.outcome !== 'delivered') return;
+    const prompt: GroupPrompt = {
+      triggerId,
+      script: decision.script,
+      reason: decision.reason,
+      runId: extra.runId ?? null,
+      by: extra.by ?? null,
+      first: extra.first ?? false,
+      at: now.getTime(),
+    };
+    // A run's prompt belongs to that moment; the others are offered to late arrivals.
+    if (prompt.script !== 'explain_before_run') this.#recent.push(prompt);
+    for (const conn of this.#conns.values()) {
+      conn.send({ type: 'prompt', prompt: this.#promptFor(prompt, conn.participantId) });
+    }
+  }
+
+  /** A prompt worded for one member. */
+  #promptFor(prompt: GroupPrompt, you: string): LivePrompt {
+    const members = this.#activeMembers().map((m) => ({
+      participantId: m.participantId,
+      label: m.label,
+    }));
+    const byLabel = prompt.by === null ? null : this.#members.get(prompt.by)?.label;
+    const why =
+      prompt.script === 'explain_before_run' && prompt.by !== null
+        ? prompt.by === you
+          ? 'You pressed Run'
+          : `${byLabel ?? 'A member'} pressed Run`
+        : prompt.reason;
+    return {
+      triggerId: prompt.triggerId,
+      script: prompt.script,
+      text: scriptPromptText(prompt.script, {
+        you,
+        members,
+        driverId: this.#group.driverId,
+        first: prompt.first,
+      }),
+      why,
+      runId: prompt.runId,
+      by: prompt.by,
+    };
   }
 
   /** A member's run finished: the others see its result; a full pass solves the task for all. */
@@ -494,6 +694,7 @@ export class Room {
     const taskId = this.#taskIds[position];
     if (taskId === undefined || position === this.#group.position) return;
     this.#recorder.flush();
+    this.#recent = [];
     this.#group.position = position;
     void this.#deps.c.groups
       .updateOne({ _id: this.id }, { $set: { position } })
@@ -514,4 +715,56 @@ export class Room {
       ),
     );
   }
+}
+
+/**
+ * Earlier triggers and the last window of typing, so a room that loads again (after a restart,
+ * or once its members return) keeps the scripts' cooldowns and the typing shares.
+ */
+async function scriptHistory(
+  c: Collections,
+  sessionIds: readonly string[],
+  now: Date,
+): Promise<ScriptHistory> {
+  const [triggers, edits] = await Promise.all([
+    c.events
+      .find(
+        { sessionId: { $in: [...sessionIds] }, type: 'script.trigger' },
+        { projection: { _id: 0, clientTs: 1, payload: 1 } },
+      )
+      .sort({ clientTs: 1 })
+      .toArray(),
+    c.events
+      .find(
+        {
+          sessionId: { $in: [...sessionIds] },
+          type: 'code.edit',
+          // Enough for the longest turn-taking window a condition can have.
+          serverTs: { $gte: new Date(now.getTime() - 3_600_000) },
+        },
+        { projection: { _id: 0, participantId: 1, clientTs: 1, payload: 1 } },
+      )
+      .toArray(),
+  ]);
+  let memory = emptyMemory();
+  let rolesGiven = false;
+  const seen = new Set<string>();
+  for (const doc of triggers) {
+    const event = doc as Pick<EventDoc, 'clientTs'> & { payload: PayloadOf<'script.trigger'> };
+    if (seen.has(event.payload.triggerId)) continue;
+    seen.add(event.payload.triggerId);
+    if (event.payload.script === 'role_swap') rolesGiven = true;
+    const { script, outcome, reason } = event.payload;
+    memory = remember(memory, { script, outcome, reason }, Date.parse(event.clientTs));
+  }
+  const typed = edits.flatMap((doc): Typed[] => {
+    const event = doc as Pick<EventDoc, 'participantId' | 'clientTs'> & {
+      payload: PayloadOf<'code.edit'>;
+    };
+    const chars = event.payload.changes.reduce((n, change) => n + change.inserted.length, 0);
+    return chars > 0
+      ? [{ at: Date.parse(event.clientTs), participantId: event.participantId, chars }]
+      : [];
+  });
+  return { memory, typed, rolesGiven };
 }
