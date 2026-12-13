@@ -12,7 +12,7 @@ import type {
   MemberLabel,
   SharedRun,
 } from '@tunnelma/shared';
-import { LIVE_CLOSE, newId } from '@tunnelma/shared';
+import { CHAT_MESSAGE_LIMIT, LIVE_CLOSE, newId } from '@tunnelma/shared';
 import * as decoding from 'lib0/decoding';
 import * as encoding from 'lib0/encoding';
 import {
@@ -38,6 +38,8 @@ const MESSAGE_AWARENESS = 1;
 const REMOTE = 'remote';
 /** How long a run waits for the server's go-ahead. */
 const RUN_REQUEST_TIMEOUT_MS = 10_000;
+/** A chat message the server has not confirmed in this time is shown as not sent. */
+export const CHAT_CONFIRM_MS = 10_000;
 
 export type LivePhase =
   | { kind: 'connecting' }
@@ -54,13 +56,27 @@ export type LivePhase =
   /** The server closed the connection for good; `code` says why (LIVE_CLOSE). */
   | { kind: 'ended'; code: number };
 
+/** A chat message this member sent that the server has not confirmed yet. */
+export interface PendingChat {
+  messageId: string;
+  taskId: string;
+  text: string;
+  /** When it was sent (ms, this browser's clock). */
+  sentAt: number;
+  /** No confirmation in time: the member may send it again. */
+  failed: boolean;
+}
+
 export interface LiveState {
   phase: LivePhase;
   /** The connection is open now. */
   online: boolean;
   /** The shared document has arrived at least once. */
   synced: boolean;
+  /** The group's chat, as the server stored it. */
   chat: readonly ChatLine[];
+  /** This member's messages on their way. */
+  pending: readonly PendingChat[];
 }
 
 /** What the study controller hears from the group. */
@@ -106,7 +122,14 @@ export class GroupLive {
     string,
     { resolve: (version: number | null) => void; timer: ReturnType<typeof setTimeout> }
   >();
-  #state: LiveState = { phase: { kind: 'connecting' }, online: false, synced: false, chat: [] };
+  readonly #chatTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  #state: LiveState = {
+    phase: { kind: 'connecting' },
+    online: false,
+    synced: false,
+    chat: [],
+    pending: [],
+  };
   #releaseTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(options: GroupLiveOptions) {
@@ -183,6 +206,8 @@ export class GroupLive {
   /** At the end: closes the connection and lets go of the document. */
   destroy(): void {
     this.stop();
+    for (const timer of this.#chatTimers.values()) clearTimeout(timer);
+    this.#chatTimers.clear();
     this.awareness.destroy();
     this.doc.destroy();
   }
@@ -199,8 +224,52 @@ export class GroupLive {
     this.#send({ type: 'alone' });
   }
 
+  /**
+   * Sends a chat message; it shows as pending until the server confirms it. False if the text is
+   * empty or too long, or the connection is down (the page then keeps the text).
+   */
   sendChat(taskId: string, text: string): boolean {
-    return this.#send({ type: 'chat.send', messageId: newId(), taskId, text });
+    const trimmed = text.trim();
+    if (trimmed.length === 0 || trimmed.length > CHAT_MESSAGE_LIMIT) return false;
+    const messageId = newId();
+    if (!this.#send({ type: 'chat.send', messageId, taskId, text: trimmed })) return false;
+    const line: PendingChat = {
+      messageId,
+      taskId,
+      text: trimmed,
+      sentAt: Date.now(),
+      failed: false,
+    };
+    this.#set({ pending: [...this.#state.pending, line] });
+    this.#awaitChat(messageId);
+    return true;
+  }
+
+  /** Sends a message that was not confirmed again, with its id, so it is never stored twice. */
+  resendChat(messageId: string): boolean {
+    const line = this.#state.pending.find((l) => l.messageId === messageId);
+    if (!line) return false;
+    const sent = this.#send({
+      type: 'chat.send',
+      messageId,
+      taskId: line.taskId,
+      text: line.text,
+    });
+    if (!sent) return false;
+    this.#set({
+      pending: this.#state.pending.map((l) =>
+        l.messageId === messageId ? { ...l, failed: false } : l,
+      ),
+    });
+    this.#awaitChat(messageId);
+    return true;
+  }
+
+  /** Forgets a message that was not confirmed. */
+  discardChat(messageId: string): void {
+    clearTimeout(this.#chatTimers.get(messageId));
+    this.#chatTimers.delete(messageId);
+    this.#set({ pending: this.#state.pending.filter((l) => l.messageId !== messageId) });
   }
 
   /**
@@ -337,7 +406,16 @@ export class GroupLive {
       case 'chat': {
         const known = new Set(this.#state.chat.map((l) => l.messageId));
         const fresh = message.lines.filter((l) => !known.has(l.messageId));
-        if (fresh.length) this.#set({ chat: [...this.#state.chat, ...fresh] });
+        if (fresh.length === 0) return;
+        const confirmed = new Set(fresh.map((l) => l.messageId));
+        for (const id of confirmed) {
+          clearTimeout(this.#chatTimers.get(id));
+          this.#chatTimers.delete(id);
+        }
+        this.#set({
+          chat: [...this.#state.chat, ...fresh],
+          pending: this.#state.pending.filter((l) => !confirmed.has(l.messageId)),
+        });
         return;
       }
       case 'run.allowed':
@@ -401,6 +479,21 @@ export class GroupLive {
       return;
     }
     if (online !== this.#state.online) this.#set({ online });
+  }
+
+  #awaitChat(messageId: string): void {
+    clearTimeout(this.#chatTimers.get(messageId));
+    this.#chatTimers.set(
+      messageId,
+      setTimeout(() => {
+        this.#chatTimers.delete(messageId);
+        this.#set({
+          pending: this.#state.pending.map((l) =>
+            l.messageId === messageId ? { ...l, failed: true } : l,
+          ),
+        });
+      }, CHAT_CONFIRM_MS),
+    );
   }
 
   #settleRun(runId: string, version: number | null): void {

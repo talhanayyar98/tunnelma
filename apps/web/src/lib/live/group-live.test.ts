@@ -266,6 +266,60 @@ describe('GroupLive', () => {
     expect(FakeSocket.all).toHaveLength(2);
   });
 
+  it('shows a chat message as pending until the server confirms it', () => {
+    const { live, socket } = setup();
+    socket.open();
+    socket.message({ type: 'group', group: GROUP });
+    expect(live.sendChat('py-a', '   ')).toBe(false);
+    expect(live.sendChat('py-a', 'x'.repeat(501))).toBe(false);
+
+    expect(live.sendChat('py-a', '  shall I type?  ')).toBe(true);
+    const sent = socket.json().at(-1);
+    expect(sent).toMatchObject({ type: 'chat.send', taskId: 'py-a', text: 'shall I type?' });
+    const messageId = sent?.type === 'chat.send' ? sent.messageId : '';
+    expect(live.getState().pending).toMatchObject([{ messageId, failed: false }]);
+
+    socket.message({
+      type: 'chat',
+      lines: [
+        {
+          messageId,
+          participantId: ID_PA,
+          taskId: 'py-a',
+          text: 'shall I type?',
+          at: '2026-12-13T10:00:00.000Z',
+        },
+      ],
+    });
+    expect(live.getState().pending).toEqual([]);
+    expect(live.getState().chat).toHaveLength(1);
+    // A line that arrives again (the history after a reconnection) shows once.
+    socket.message({ type: 'chat', lines: live.getState().chat.slice() });
+    expect(live.getState().chat).toHaveLength(1);
+  });
+
+  it('marks a chat message that is not confirmed in time, and sends it again with its id', () => {
+    const { live, socket } = setup();
+    socket.open();
+    socket.message({ type: 'group', group: GROUP });
+    live.sendChat('py-a', 'hello?');
+    const first = socket.json().at(-1);
+    vi.advanceTimersByTime(10_000);
+    expect(live.getState().pending).toMatchObject([{ failed: true }]);
+
+    const messageId = first?.type === 'chat.send' ? first.messageId : '';
+    expect(live.resendChat(messageId)).toBe(true);
+    expect(socket.json().at(-1)).toEqual(first);
+    expect(live.getState().pending).toMatchObject([{ failed: false }]);
+    live.discardChat(messageId);
+    expect(live.getState().pending).toEqual([]);
+
+    // Without a connection nothing is sent, so the page keeps the text.
+    socket.drop(1006);
+    expect(live.sendChat('py-a', 'still there?')).toBe(false);
+    expect(live.getState().pending).toEqual([]);
+  });
+
   it('shares this member’s cursor only when it moves', () => {
     const { live } = setup();
     live.text('py-a').insert(0, 'abcdef');
