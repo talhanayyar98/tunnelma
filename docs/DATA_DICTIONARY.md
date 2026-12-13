@@ -235,11 +235,11 @@ Each element of `readings`:
 
 ### `support.trigger`
 
-A support rule fired, and what followed. Made by the server, in every condition. File: `events_support_trigger.csv`.
+A support rule fired, and what followed. Made by the server, in every condition; in groups, in each member’s session. File: `events_support_trigger.csv`.
 
 | Column | Type | Unit | Required | Description |
 | --- | --- | --- | --- | --- |
-| `triggerId` | id |  | yes | Id of this trigger; links it to the hint it led to. |
+| `triggerId` | id |  | yes | Id of this trigger; links it to the hint it led to. In group sessions, the same in every member’s session. |
 | `rule` | text |  | yes | failed_runs: several failed runs in a short time. idle_after_error: no editing for a while after a failed run. checkin_answer: a check-in answered with one of the chosen options. Values: `failed_runs`, `idle_after_error`, `checkin_answer`. |
 | `reason` | text |  | yes | Plain-language reason, such as "3 failed runs in 2 min". |
 | `taskId` | text |  | yes | Task on screen when the rule fired. |

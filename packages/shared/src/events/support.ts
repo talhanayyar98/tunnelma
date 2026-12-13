@@ -7,7 +7,9 @@ import { TaskId } from '../tasks';
 
 /** Made by the server: one per trigger, in every condition, whether or not a hint followed. */
 export const SupportTriggerPayload = z.object({
-  triggerId: Id.describe('Id of this trigger; links it to the hint it led to.'),
+  triggerId: Id.describe(
+    'Id of this trigger; links it to the hint it led to. In group sessions, the same in every member’s session.',
+  ),
   rule: SupportRuleKind,
   reason: z.string().max(300).describe('Plain-language reason, such as "3 failed runs in 2 min".'),
   taskId: TaskId.describe('Task on screen when the rule fired.'),
