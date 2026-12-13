@@ -50,9 +50,14 @@ export async function findActiveStudyByCode(ctx: AppContext, code: string): Prom
   return study;
 }
 
-export function joinInfo(study: StudyDoc): JoinInfo {
+/** What the consent screen shows of a study. */
+export async function joinInfo(ctx: AppContext, study: StudyDoc): Promise<JoinInfo> {
   const consent = study.consentVersions.at(-1);
   if (!consent) throw new Error(`Study ${study._id} has no consent text.`);
+  const groupConditions = await ctx.c.conditions.countDocuments(
+    { studyId: study._id, groupSize: { $gt: 1 } },
+    { limit: 1 },
+  );
   return {
     studyId: study._id,
     studySlug: study.slug,
@@ -61,6 +66,7 @@ export function joinInfo(study: StudyDoc): JoinInfo {
     consent: { version: consent.version, text: consent.text },
     signals: offeredSignals(study),
     sessions: study.schedule.length,
+    groupWork: groupConditions > 0,
   };
 }
 
@@ -256,7 +262,7 @@ export async function join(
 export async function login(ctx: AppContext, personalCode: string): Promise<PersonalLoginResponse> {
   const participant = await findByPersonalCode(ctx, personalCode);
   const study = await openStudyOf(ctx, participant);
-  if (!participant.joinedAt) return { status: 'consent_needed', join: joinInfo(study) };
+  if (!participant.joinedAt) return { status: 'consent_needed', join: await joinInfo(ctx, study) };
   const token = newToken();
   await ctx.c.participants.updateOne(
     { _id: participant._id },

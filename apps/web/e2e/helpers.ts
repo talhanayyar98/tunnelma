@@ -4,6 +4,7 @@ import path from 'node:path';
 
 import type { Browser, Page } from '@playwright/test';
 import { expect } from '@playwright/test';
+import { GROUP_DISCLOSURE } from '@tunnelma/shared';
 import { strFromU8, unzipSync } from 'fflate';
 
 import { E2E } from './env';
@@ -47,13 +48,18 @@ export async function downloadExport(page: Page): Promise<(name: string) => stri
   return text;
 }
 
-/** A student in their own browser context: joins with the study code and starts the session. */
+/**
+ * A student in their own browser context: joins a study with group work by its code and starts
+ * the session.
+ */
 export async function student(browser: Browser, joinCode: string): Promise<Page> {
   const context = await browser.newContext();
   const page = await context.newPage();
   await page.goto('/join');
   await page.getByLabel('Study code').fill(joinCode);
   await page.getByRole('button', { name: 'Continue' }).click();
+  const inShort = page.getByRole('region', { name: 'In short' });
+  await expect(inShort.getByText(GROUP_DISCLOSURE.withdrawal)).toBeVisible();
   await page.getByLabel('I have read the text above and agree to take part.').check();
   await page.getByRole('button', { name: 'Join the study' }).click();
   await page.getByLabel('I have saved my code.').check();

@@ -25,4 +25,7 @@ export const GROUP_DISCLOSURE = {
     'Your chat messages exactly as you write them, so please leave out names and contact details',
   ],
   notRecorded: ['Where your cursor is in the shared code: your group sees it, but it is not kept'],
+  /** What withdrawing deletes in group work (plan decision 4). */
+  withdrawal:
+    'If you withdraw, your own edits, runs and messages are deleted, but the code your group wrote together stays, as it is also the other members’ work.',
 } as const;

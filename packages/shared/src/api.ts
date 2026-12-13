@@ -214,6 +214,8 @@ export const JoinInfo = z.object({
   signals: z.array(z.enum(['mouse', 'face'])),
   /** Sessions in the study's schedule. */
   sessions: z.number().int().min(1),
+  /** Some conditions work in groups: the consent screen adds what group work records. */
+  groupWork: z.boolean(),
 });
 export type JoinInfo = z.infer<typeof JoinInfo>;
 

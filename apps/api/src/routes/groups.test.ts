@@ -4,6 +4,7 @@ import {
   ConditionListResponse,
   DEFAULT_CONSENT_TEXT,
   GroupListResponse,
+  JoinInfo,
   JoinResponse,
   LiveResponse,
   QualityResponse,
@@ -204,6 +205,12 @@ describe('groups for researchers', () => {
     );
     expect(body.summary.map((s) => s.participantId)).toEqual([a.session.participantId]);
     expect(body.summary[0]?.shares.typed).toBe(1);
+  });
+
+  it('tells the consent screen that the study has group work', async () => {
+    const { study } = await pairStudy();
+    const info = JoinInfo.parse((await app.request('GET', `/api/join/${study.joinCode}`)).body);
+    expect(info.groupWork).toBe(true);
   });
 
   it('keeps the shared code until every member has withdrawn, then deletes the group', async () => {

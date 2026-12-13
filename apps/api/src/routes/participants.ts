@@ -63,7 +63,8 @@ export function participantRoutes(ctx: AppContext, sessionTimeoutMinutes: number
   };
 
   router.get('/join/:code', async (req, res) => {
-    const body: JoinInfo = joinInfo(await findActiveStudyByCode(ctx, param(req.params, 'code')));
+    const study = await findActiveStudyByCode(ctx, param(req.params, 'code'));
+    const body: JoinInfo = await joinInfo(ctx, study);
     res.json(body);
   });
 
