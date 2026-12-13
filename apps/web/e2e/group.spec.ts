@@ -94,6 +94,17 @@ test('two students wait for each other and then work on one shared document', as
   await expect(a.locator('.monaco-editor')).toContainText('# from Amber');
   await expect(a.locator('.remote-head.remote-amber')).toBeVisible();
 
+  // They chat both ways; each sees the other's message under the other's colour name.
+  await a.getByLabel('Message to your group').fill('Shall I start?');
+  await a.getByLabel('Message to your group').press('Enter');
+  const bChat = b.getByRole('log', { name: 'Messages' });
+  await expect(bChat).toContainText('Violet');
+  await expect(bChat).toContainText('Shall I start?');
+  await b.getByLabel('Message to your group').fill('Yes, go ahead');
+  await b.getByRole('button', { name: 'Send' }).click();
+  await expect(a.getByRole('log', { name: 'Messages' })).toContainText('Yes, go ahead');
+  await expect(a.getByRole('log', { name: 'Messages' })).not.toContainText('Sending');
+
   // Undo takes back only one's own typing.
   await a.locator('.monaco-editor').click();
   await a.keyboard.press('Control+End');
@@ -124,12 +135,20 @@ test('two students wait for each other and then work on one shared document', as
   await a.getByRole('button', { name: 'Finish', exact: true }).click();
   await a.getByRole('button', { name: 'Finish the session' }).click();
   await expect(a.getByTestId('participant-code')).toBeVisible({ timeout: 30_000 });
-  await expect(b.getByRole('listitem').filter({ hasText: 'Violet' })).toHaveAttribute(
+  const bMembers = b.getByRole('list', { name: 'Your group' });
+  await expect(bMembers.getByRole('listitem').filter({ hasText: 'Violet' })).toHaveAttribute(
     'data-state',
     'finished',
   );
   await typeAtEnd(b, '\n# still here');
   await expect(b.locator('.monaco-editor')).toContainText('# still here');
+
+  // A reload shows the group's messages again (after the "leave this page?" question).
+  b.once('dialog', (dialog) => void dialog.accept());
+  await b.reload();
+  await expect(b.getByRole('log', { name: 'Messages' })).toContainText('Shall I start?', {
+    timeout: 60_000,
+  });
 
   expect(aProblems).toEqual([]);
   expect(bProblems).toEqual([]);

@@ -20,6 +20,7 @@ import { Icon, PythonFileIcon } from '../ui/icons';
 import { LogoMark } from '../ui/logo';
 import { Loading, Spinner } from '../ui/spinner';
 import { useToast } from '../ui/toast';
+import { ChatPanel } from './chat-panel';
 import { CursorStore, IdeStatus } from './ide-status';
 import { Members } from './members';
 import { RecordedPanel } from './recorded-panel';
@@ -62,6 +63,7 @@ const SOLO_STATE: LiveState = {
   online: true,
   synced: true,
   chat: [],
+  pending: [],
 };
 const noSubscription = (): (() => void) => () => undefined;
 const solo = (): LiveState => SOLO_STATE;
@@ -272,62 +274,75 @@ export function Workspace({ session, onFinish, onWithdrawn, live, group }: Props
       )}
 
       <div className="panes">
-        <article className="brief" aria-labelledby="task-title">
-          <div className="brief-scroll">
-            <TaskBrief
-              task={task}
-              kicker={`Task ${String(state.position + 1)} of ${String(tasks.length)}`}
-              badges={
-                solved && (
-                  <span className="chip solved-chip">
-                    <Icon name="check" size={14} /> solved
-                  </span>
-                )
-              }
-              notes={
-                state.hints.length > 0 && (
-                  <div className="hints">
-                    {state.hints.map((hint) => (
-                      <HintCard
-                        key={hint.hintId}
-                        hint={hint}
-                        onRate={(rating) => {
-                          controller.rateHint(hint.hintId, rating);
-                        }}
-                        onDismiss={() => {
-                          controller.dismissHint(hint.hintId);
-                        }}
-                      />
-                    ))}
-                  </div>
-                )
-              }
+        <div className="side">
+          <article className="brief" aria-labelledby="task-title">
+            <div className="brief-scroll">
+              <TaskBrief
+                task={task}
+                kicker={`Task ${String(state.position + 1)} of ${String(tasks.length)}`}
+                badges={
+                  solved && (
+                    <span className="chip solved-chip">
+                      <Icon name="check" size={14} /> solved
+                    </span>
+                  )
+                }
+                notes={
+                  state.hints.length > 0 && (
+                    <div className="hints">
+                      {state.hints.map((hint) => (
+                        <HintCard
+                          key={hint.hintId}
+                          hint={hint}
+                          onRate={(rating) => {
+                            controller.rateHint(hint.hintId, rating);
+                          }}
+                          onDismiss={() => {
+                            controller.dismissHint(hint.hintId);
+                          }}
+                        />
+                      ))}
+                    </div>
+                  )
+                }
+              />
+            </div>
+            <footer className="brief-nav">
+              <button
+                type="button"
+                className="nav-prev"
+                disabled={state.position === 0 || blocked}
+                onClick={() => {
+                  controller.open(state.position - 1);
+                }}
+              >
+                <Icon name="arrow-left" size={16} /> Previous task
+              </button>
+              <button
+                type="button"
+                className="nav-next"
+                data-ready={solved && !last}
+                disabled={last || blocked}
+                onClick={() => {
+                  controller.open(state.position + 1);
+                }}
+              >
+                Next task <Icon name="arrow-right" size={16} />
+              </button>
+            </footer>
+          </article>
+          {live && group?.chat && (
+            <ChatPanel
+              live={live}
+              state={liveState}
+              taskId={task.id}
+              taskName={(taskId) => {
+                const index = tasks.findIndex((t) => t.id === taskId);
+                return index < 0 ? 'Another task' : `Task ${String(index + 1)}`;
+              }}
             />
-          </div>
-          <footer className="brief-nav">
-            <button
-              type="button"
-              className="nav-prev"
-              disabled={state.position === 0 || blocked}
-              onClick={() => {
-                controller.open(state.position - 1);
-              }}
-            >
-              <Icon name="arrow-left" size={16} /> Previous task
-            </button>
-            <button
-              type="button"
-              className="nav-next"
-              data-ready={solved && !last}
-              disabled={last || blocked}
-              onClick={() => {
-                controller.open(state.position + 1);
-              }}
-            >
-              Next task <Icon name="arrow-right" size={16} />
-            </button>
-          </footer>
-        </article>
+          )}
+        </div>
 
         <section className="ide" aria-label="Code">
           <div className="ide-tabs">

@@ -21,7 +21,8 @@ export const CORE_DISCLOSURE = {
 /** Added to the list in group sessions. */
 export const GROUP_DISCLOSURE = {
   recorded: [
-    'In group work: which parts of the shared code you typed, the runs you start and your chat messages',
+    'In group work: which parts of the shared code you typed and the runs you start',
+    'Your chat messages exactly as you write them, so please leave out names and contact details',
   ],
   notRecorded: ['Where your cursor is in the shared code: your group sees it, but it is not kept'],
 } as const;
