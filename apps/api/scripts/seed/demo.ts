@@ -538,9 +538,11 @@ function acceptanceAnswers(events: readonly Timed[], random: Random): Questionna
  * the server made carry its own time instead. Every event is checked against the schema.
  */
 export function stamp(
-  sim: SimResult,
+  sim: Pick<SimResult, 'events' | 'loads' | 'offline' | 'clockOffsetMs' | 'rttMs'>,
   ids: { studyId: string; sessionId: string; participantId: string },
   startMs: number,
+  /** Group work: the group's id, carried by browser events from session time `from` on. */
+  group?: { id: string; from: number },
 ): EventDoc[] {
   let estimate: number | undefined;
   let load = 0;
@@ -578,6 +580,7 @@ export function stamp(
       eventId: newId(Math.floor(deviceMs)),
       schemaVersion: SCHEMA_VERSION,
       ...ids,
+      ...(group && timed.at >= group.from && { groupId: group.id }),
       clientTs: new Date(deviceMs).toISOString(),
       clientMono: timed.at,
       pageLoadId: page.id,
@@ -618,6 +621,8 @@ export async function removeSynthetic(c: Collections): Promise<Removed> {
   ).map((p) => p._id);
 
   const events = await c.events.deleteMany(scope);
+  await c.groupDocs.deleteMany({ studyId: { $in: studyIds } });
+  await c.groups.deleteMany(scope);
   const sessions = await c.sessions.deleteMany(scope);
   await c.consents.deleteMany({
     $or: [{ participantId: { $in: participantIds } }, { studyId: { $in: studyIds } }],
@@ -628,7 +633,13 @@ export async function removeSynthetic(c: Collections): Promise<Removed> {
   await c.allocations.deleteMany({ studyId: { $in: studyIds } });
   await c.audit.deleteMany({ studyId: { $in: studyIds } });
   await c.counters.deleteMany({
-    _id: { $in: studyIds.flatMap((id) => [`participants:${id}`, `participants:${id}:test`]) },
+    _id: {
+      $in: studyIds.flatMap((id) => [
+        `participants:${id}`,
+        `participants:${id}:test`,
+        `groups:${id}`,
+      ]),
+    },
   });
   const studies = await c.studies.deleteMany({ _id: { $in: studyIds } });
   const kept = await c.studies.distinct('schedule.taskSetId', {

@@ -1,7 +1,8 @@
 /**
  * Demo data: an admin account, a demo study (join code TRYME2, course mode, two conditions, three
  * sessions over the seven tasks, two questionnaires) and 16 synthetic participants, some of whom
- * drop out and one of whom withdraws.
+ * drop out and one of whom withdraws; and a pair-programming demo (join code TEAM22, two pair
+ * conditions) with nine synthetic pairs and one participant who worked alone.
  *
  *   pnpm seed            add the demo data
  *   pnpm seed --reset    remove the synthetic data, then add it again
@@ -24,6 +25,7 @@ import { prepareDatabase } from '../../src/db/migrations';
 import { generatePassword } from '../../src/services/passwords';
 import { createResearcher } from '../../src/services/researchers';
 import { DEMO_JOIN_CODE, buildDemo, insertDemo, removeSynthetic } from './demo';
+import { PAIRS_JOIN_CODE, buildPairsDemo, insertPairsDemo } from './pairs';
 
 const { values } = parseArgs({
   options: {
@@ -54,13 +56,15 @@ try {
   }
 
   if (!values.remove) {
-    const taken = await c.studies.findOne({ joinCode: DEMO_JOIN_CODE });
-    if (taken) {
-      throw new Error(
-        taken.synthetic
-          ? 'The demo data is already there. Run `pnpm seed --reset` to make it again.'
-          : `A real study already uses the join code ${DEMO_JOIN_CODE}. Give it a new code first.`,
-      );
+    for (const joinCode of [DEMO_JOIN_CODE, PAIRS_JOIN_CODE]) {
+      const taken = await c.studies.findOne({ joinCode });
+      if (taken) {
+        throw new Error(
+          taken.synthetic
+            ? 'The demo data is already there. Run `pnpm seed --reset` to make it again.'
+            : `A real study already uses the join code ${joinCode}. Give it a new code first.`,
+        );
+      }
     }
 
     let admin = await c.researchers.findOne({ email: email.data.toLowerCase() });
@@ -82,13 +86,12 @@ try {
     const python = await loadPyodide();
     installHarness(python);
     const tasks = new Map(bundledTasks.map((task) => [task.id, task]));
-    const demo = buildDemo({
-      researcherId: admin._id,
-      tasks,
-      run: (code, tests) => runWithHarness(python, code, tests),
-      now: new Date(),
-    });
+    const run = (code: string, tests: string) => runWithHarness(python, code, tests);
+    const now = new Date();
+    const demo = buildDemo({ researcherId: admin._id, tasks, run, now });
     await insertDemo(c, demo);
+    const pairs = buildPairsDemo({ researcherId: admin._id, tasks, run, now });
+    await insertPairsDemo(c, pairs);
 
     const conditionName = new Map(demo.conditions.map((c) => [c._id, c.name]));
     console.log(
@@ -106,6 +109,10 @@ try {
         );
       }
     }
+    console.log(
+      `Created "${pairs.study.title}" (join code ${PAIRS_JOIN_CODE}) with ${String(pairs.participants.length)} synthetic participants in ${String(pairs.groups.length)} pairs:`,
+    );
+    for (const line of pairs.summary) console.log(`  ${line}`);
   }
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);
