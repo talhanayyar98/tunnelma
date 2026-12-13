@@ -37,6 +37,11 @@ export function sessionHref(study: Pick<Study, 'slug'>, session: SessionRefParts
   return `/researcher/studies/${study.slug}/sessions/${sessionRef(session)}`;
 }
 
+/** The page of one group of a study, such as /researcher/studies/pairs/groups/G001. */
+export function groupHref(study: Pick<Study, 'slug'>, code: string): string {
+  return `/researcher/studies/${study.slug}/groups/${code}`;
+}
+
 /** The study's pages; later phases add more. */
 const TABS: { path: string; label: string; icon: IconName }[] = [
   { path: '', label: 'Setup', icon: 'edit' },
@@ -44,7 +49,8 @@ const TABS: { path: string; label: string; icon: IconName }[] = [
   { path: '/conditions', label: 'Conditions', icon: 'beaker' },
   { path: '/questionnaires', label: 'Questionnaires', icon: 'list' },
   { path: '/participants', label: 'Participants', icon: 'key' },
-  { path: '/sessions', label: 'Sessions', icon: 'users' },
+  { path: '/sessions', label: 'Sessions', icon: 'user' },
+  { path: '/groups', label: 'Groups', icon: 'users' },
   { path: '/quality', label: 'Data quality', icon: 'gauge' },
   { path: '/activity', label: 'Activity', icon: 'activity' },
 ];

@@ -1,5 +1,12 @@
-/** What the timeline shows, worked out from a session's events. */
-import type { PayloadOf, QuestionnaireWhen, StoredEvent } from '@tunnelma/shared';
+/** What the timeline shows, worked out from a session's or a group's events. */
+import type {
+  GroupListItem,
+  MemberLabel,
+  PayloadOf,
+  QuestionnaireWhen,
+  ScriptKind,
+  StoredEvent,
+} from '@tunnelma/shared';
 
 const QUESTIONNAIRE_WHEN: Record<QuestionnaireWhen, string> = {
   pre: 'pre-session questionnaire',
@@ -20,8 +27,16 @@ export interface Marker {
 export interface Band {
   start: number;
   end: number;
-  kind: 'hidden' | 'offline' | 'idle';
+  /** apart: the member's live connection to the group was closed. */
+  kind: 'hidden' | 'offline' | 'idle' | 'apart';
 }
+
+export const BAND_TEXT: Record<Band['kind'], string> = {
+  hidden: 'tab hidden',
+  offline: 'offline',
+  idle: 'idle',
+  apart: 'not connected to the group',
+};
 
 export interface TimelineData {
   durationMs: number;
@@ -33,8 +48,16 @@ export interface TimelineData {
   checkins: Marker[];
   /** Support triggers, hints shown and their ratings. */
   support: Marker[];
+  /** Group work: the group forming, chat messages sent, collaboration prompts. */
+  group: Marker[];
   bands: Band[];
 }
+
+const SCRIPT_NAME: Record<ScriptKind, string> = {
+  role_swap: 'roles',
+  explain_before_run: 'explain before run',
+  turn_taking: 'turn-taking',
+};
 
 const HIDDEN = new Set(['hidden', 'pagehide', 'freeze']);
 const SHOWN = new Set(['visible', 'pageshow', 'resume']);
@@ -50,6 +73,7 @@ export function timelineOf(input: readonly StoredEvent[]): TimelineData {
   const runs: Marker[] = [];
   const checkins: Marker[] = [];
   const support: Marker[] = [];
+  const group: Marker[] = [];
   const bands: Band[] = [];
   const open = new Map<Band['kind'], number>();
   const begin = (kind: Band['kind'], t: number): void => {
@@ -125,13 +149,255 @@ export function timelineOf(input: readonly StoredEvent[]): TimelineData {
         else if (e.payload.state === 'offline') begin('offline', t);
         else if (e.payload.state === 'online') end('offline', t);
         break;
+      case 'group.formed':
+        group.push({ t, kind: 'open', label: `group ${e.payload.groupCode}` });
+        break;
+      case 'group.presence':
+        if (e.payload.state === 'offline') begin('apart', t);
+        else end('apart', t);
+        break;
+      case 'chat.message':
+        group.push({ t, kind: 'chat', label: 'message' });
+        break;
+      case 'script.trigger':
+        group.push({
+          t,
+          kind: e.payload.outcome === 'delivered' ? 'delivered' : 'trigger',
+          label: `${SCRIPT_NAME[e.payload.script]}: ${e.payload.outcome.replaceAll('_', ' ')}`,
+        });
+        break;
       default:
         break;
     }
   }
-  for (const kind of ['hidden', 'offline', 'idle'] as const) end(kind, durationMs);
+  for (const kind of ['hidden', 'offline', 'idle', 'apart'] as const) end(kind, durationMs);
   bands.sort((a, b) => a.start - b.start);
-  return { durationMs, edits: Float64Array.from(edits), tasks, runs, checkins, support, bands };
+  return {
+    durationMs,
+    edits: Float64Array.from(edits),
+    tasks,
+    runs,
+    checkins,
+    support,
+    group,
+    bands,
+  };
+}
+
+/** One row of the timeline. */
+export interface Lane {
+  id: string;
+  label: string;
+  count: number;
+  markers?: Marker[];
+  /** How the caption names this lane's last marker before the cursor. */
+  what?: (m: Marker) => string;
+  /** Times of edits, drawn as bars. */
+  edits?: Float64Array;
+  /** Shaded parts of this lane. */
+  bands?: Band[];
+  /** The lane shows its bands, labelled, in place of the timeline's shading. */
+  bandsOnly?: boolean;
+  /** A group member's lane, in their colour. */
+  member?: MemberLabel;
+}
+
+export interface Lanes {
+  durationMs: number;
+  lanes: Lane[];
+  /** Shaded behind every lane: when the page was hidden or offline. */
+  shade: Band[];
+}
+
+const PAGE_BANDS = new Set<Band['kind']>(['hidden', 'offline']);
+
+/** The lanes of one session's timeline. */
+export function sessionLanes(data: TimelineData): Lanes {
+  const shade = data.bands.filter((b) => PAGE_BANDS.has(b.kind));
+  const lanes: Lane[] = [
+    {
+      id: 'tasks',
+      label: 'Tasks',
+      count: data.tasks.length,
+      markers: data.tasks,
+      what: (m) => `opened task ${m.label}`,
+    },
+    {
+      id: 'edits',
+      label: 'Typing',
+      count: data.edits.length,
+      edits: data.edits,
+      bands: data.bands.filter((b) => b.kind === 'idle'),
+    },
+    {
+      id: 'runs',
+      label: 'Runs',
+      count: data.runs.length,
+      markers: data.runs,
+      what: (m) => `run (${m.label})`,
+    },
+    {
+      id: 'checkins',
+      label: 'Self-reports',
+      count: data.checkins.filter((m) => m.kind === 'shown' || m.kind === 'questionnaire').length,
+      markers: data.checkins,
+      what: (m) => (m.kind === 'questionnaire' ? m.label : `check-in ${m.kind}: ${m.label}`),
+    },
+    {
+      id: 'support',
+      label: 'Support',
+      count: data.support.filter((m) => m.kind === 'delivered' || m.kind === 'trigger').length,
+      markers: data.support,
+      what: (m) => `support: ${m.label}`,
+    },
+  ];
+  if (data.group.length > 0) {
+    lanes.push({
+      id: 'group',
+      label: 'Group',
+      count: data.group.length,
+      markers: data.group,
+      bands: data.bands.filter((b) => b.kind === 'apart'),
+      what: (m) => (m.kind === 'chat' ? 'sent a chat message' : m.label),
+    });
+  }
+  lanes.push({ id: 'page', label: 'Page', count: shade.length, bands: shade, bandsOnly: true });
+  return { durationMs: data.durationMs, lanes, shade };
+}
+
+const CHAT_LABEL_LENGTH = 40;
+
+/**
+ * Places a member's event on the group's clock, which starts when the group formed: each
+ * member's clientMono counts from the start of their own session.
+ */
+export function groupTime(
+  group: Pick<GroupListItem, 'formedAt' | 'members'>,
+): (e: Pick<StoredEvent, 'participantId' | 'clientMono'>) => number {
+  const formed = Date.parse(group.formedAt);
+  const offset = new Map(
+    group.members.map((m) => [m.participantId, Date.parse(m.startedAt) - formed]),
+  );
+  return (e) => Math.max(0, e.clientMono + (offset.get(e.participantId) ?? 0));
+}
+
+/**
+ * The lanes of a group's timeline, which starts when the group formed: the tasks, chat, prompts
+ * and support the group shared, then one lane per member with their typing, runs and the time
+ * they were away. Each member's events are moved from their own session's clock onto the
+ * group's. Members who withdrew have no events and no lane.
+ */
+export function groupLanes(group: GroupListItem, events: readonly StoredEvent[]): Lanes {
+  const members = group.members.filter((m) => !m.withdrawn);
+  const labelOf = new Map(members.map((m) => [m.participantId, m.label]));
+  const timeOf = groupTime(group);
+  const shifted = events
+    .filter((e) => labelOf.has(e.participantId))
+    .map((e) => ({ ...e, clientMono: timeOf(e) }));
+  shifted.sort((a, b) => a.clientMono - b.clientMono);
+
+  const tasks: Marker[] = [];
+  const chat: Marker[] = [];
+  const scripts: Marker[] = [];
+  const support: Marker[] = [];
+  const seen = new Set<string>();
+  let position = 0;
+  for (const e of shifted) {
+    const t = e.clientMono;
+    const label = labelOf.get(e.participantId) ?? '?';
+    switch (e.type) {
+      case 'task.open':
+        // Every member logs the task the group moved to.
+        if (e.payload.position !== position) {
+          position = e.payload.position;
+          tasks.push({
+            t,
+            kind: 'open',
+            label: `${String(e.payload.position)}. ${e.payload.taskId}`,
+          });
+        }
+        break;
+      case 'chat.message': {
+        const text = e.payload.text;
+        chat.push({
+          t,
+          kind: 'chat',
+          label: `${label}: ${text.length > CHAT_LABEL_LENGTH ? `${text.slice(0, CHAT_LABEL_LENGTH)}…` : text}`,
+        });
+        break;
+      }
+      // Triggers are stored in every member's session: one marker each.
+      case 'script.trigger':
+        if (seen.has(e.payload.triggerId)) break;
+        seen.add(e.payload.triggerId);
+        scripts.push({
+          t,
+          kind: e.payload.outcome === 'delivered' ? 'delivered' : 'trigger',
+          label: `${SCRIPT_NAME[e.payload.script]}: ${e.payload.outcome.replaceAll('_', ' ')}`,
+        });
+        break;
+      case 'support.trigger':
+        if (seen.has(e.payload.triggerId)) break;
+        seen.add(e.payload.triggerId);
+        support.push({
+          t,
+          kind: e.payload.outcome === 'delivered' ? 'delivered' : 'trigger',
+          label: `${e.payload.rule.replaceAll('_', ' ')}: ${e.payload.outcome.replaceAll('_', ' ')}`,
+        });
+        break;
+      default:
+        break;
+    }
+  }
+
+  const ends = group.endedAt ? Date.parse(group.endedAt) - Date.parse(group.formedAt) : 0;
+  const durationMs = Math.max(1_000, ends, shifted.at(-1)?.clientMono ?? 0);
+  const lanes: Lane[] = [
+    {
+      id: 'tasks',
+      label: 'Tasks',
+      count: tasks.length,
+      markers: tasks,
+      what: (m) => `opened task ${m.label}`,
+    },
+    {
+      id: 'chat',
+      label: 'Chat',
+      count: chat.length,
+      markers: chat,
+      what: (m) => `chat (${m.label})`,
+    },
+    {
+      id: 'scripts',
+      label: 'Prompts',
+      count: scripts.length,
+      markers: scripts,
+      what: (m) => `prompt: ${m.label}`,
+    },
+  ];
+  if (support.length > 0) {
+    lanes.push({
+      id: 'support',
+      label: 'Support',
+      count: support.length,
+      markers: support,
+      what: (m) => `support: ${m.label}`,
+    });
+  }
+  for (const member of members) {
+    const own = timelineOf(shifted.filter((e) => e.participantId === member.participantId));
+    lanes.push({
+      id: `member-${member.participantId}`,
+      label: member.label,
+      count: own.edits.length,
+      edits: own.edits,
+      markers: own.runs,
+      bands: own.bands.filter((b) => b.kind !== 'idle' && b.start < durationMs),
+      member: member.label,
+      what: (m) => `${member.label} ran the code (${m.label})`,
+    });
+  }
+  return { durationMs, lanes, shade: [] };
 }
 
 /** A short description of an event for the event list. */

@@ -400,6 +400,57 @@
   overflow-y: auto;
 }
 
+/* Group view */
+
+.member-name {
+  display: inline-flex;
+  gap: 0.35rem;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.member-names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.9rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.group-section {
+  margin-bottom: 1.5rem;
+}
+
+.table-note {
+  margin: 0;
+  padding: 0.75rem 1.25rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.85rem;
+}
+
+.transcript {
+  max-height: 24rem;
+  margin: 0;
+  padding: 0.25rem 1.25rem 0.75rem;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.transcript li {
+  display: grid;
+  grid-template-columns: 4.5rem 9rem 1fr;
+  gap: 0.75rem;
+  align-items: baseline;
+  padding: 0.45rem 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.9rem;
+}
+
+.transcript li:last-child {
+  border-bottom: 0;
+}
+
 /* Timeline */
 
 .timeline {
@@ -506,6 +557,11 @@
   opacity: 0.25;
 }
 
+.timeline .band[data-kind='apart'] {
+  background: var(--bad);
+  opacity: 0.14;
+}
+
 .timeline .band[data-kind='idle'] {
   background: repeating-linear-gradient(
     45deg,
@@ -556,6 +612,24 @@
 
 .timeline .marker[data-kind='questionnaire'] {
   background: var(--primary);
+}
+
+.timeline .marker[data-kind='chat'] {
+  background: var(--primary);
+}
+
+.timeline .lane[data-colour] > strong::before {
+  content: '';
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  margin-right: 0.4rem;
+  border-radius: var(--radius-full);
+  background: var(--member);
+}
+
+.timeline .lane[data-colour] .bars {
+  fill: var(--member);
 }
 
 .timeline .marker-label {
@@ -617,6 +691,10 @@
 
 .timeline .legend i[data-kind='offline'] {
   background: var(--accent);
+}
+
+.timeline .legend i[data-kind='apart'] {
+  background: var(--bad);
 }
 
 .timeline .legend i[data-kind='passed'] {
