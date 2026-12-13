@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import type { Page } from '@playwright/test';
+import type { Browser, Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 
@@ -45,6 +45,28 @@ export async function downloadExport(page: Page): Promise<(name: string) => stri
     expect(header, name).toEqual(tables.get(name));
   }
   return text;
+}
+
+/** A student in their own browser context: joins with the study code and starts the session. */
+export async function student(browser: Browser, joinCode: string): Promise<Page> {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto('/join');
+  await page.getByLabel('Study code').fill(joinCode);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByLabel('I have read the text above and agree to take part.').check();
+  await page.getByRole('button', { name: 'Join the study' }).click();
+  await page.getByLabel('I have saved my code.').check();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Start the session' }).click();
+  return page;
+}
+
+/** Types at the end of the code. Shortcuts use Control: the Chrome profile reports Windows. */
+export async function typeAtEnd(page: Page, text: string): Promise<void> {
+  await page.locator('.monaco-editor').click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type(text);
 }
 
 /** Console errors and page errors, except those matching `allowed`. */

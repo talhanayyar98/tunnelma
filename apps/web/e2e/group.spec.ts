@@ -1,14 +1,14 @@
 /**
  * Group sessions (Phase 3, step 4): two students wait for each other, then edit one shared
  * document, see each other's runs and move between tasks together. The study is set up through
- * the API; the researcher's screens for groups come later.
+ * the API; collaboration.spec.ts sets one up through the researcher's screens.
  */
-import type { APIRequestContext, Browser, Page } from '@playwright/test';
+import type { APIRequestContext } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 import { DEFAULT_CONSENT_TEXT } from '@tunnelma/shared';
 
 import { E2E } from './env';
-import { watchConsole } from './helpers';
+import { student, typeAtEnd, watchConsole } from './helpers';
 
 const TASKS = ['py-variables', 'py-loops'];
 
@@ -40,28 +40,6 @@ async function pairStudy(request: APIRequestContext): Promise<string> {
   const opened = await request.patch(`/api/studies/${study.id}`, { data: { status: 'active' } });
   expect(opened.ok()).toBe(true);
   return study.joinCode;
-}
-
-/** A student in their own browser context: joins and starts the session. */
-async function student(browser: Browser, joinCode: string): Promise<Page> {
-  const context = await browser.newContext();
-  const page = await context.newPage();
-  await page.goto('/join');
-  await page.getByLabel('Study code').fill(joinCode);
-  await page.getByRole('button', { name: 'Continue' }).click();
-  await page.getByLabel('I have read the text above and agree to take part.').check();
-  await page.getByRole('button', { name: 'Join the study' }).click();
-  await page.getByLabel('I have saved my code.').check();
-  await page.getByRole('button', { name: 'Continue' }).click();
-  await page.getByRole('button', { name: 'Start the session' }).click();
-  return page;
-}
-
-/** Types at the end of the code. Shortcuts use Control: the Chrome profile reports Windows. */
-async function typeAtEnd(page: Page, text: string): Promise<void> {
-  await page.locator('.monaco-editor').click();
-  await page.keyboard.press('Control+End');
-  await page.keyboard.type(text);
 }
 
 test('two students wait for each other and then work on one shared document', async ({
