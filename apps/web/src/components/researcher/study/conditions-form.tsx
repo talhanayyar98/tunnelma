@@ -4,7 +4,10 @@ import type {
   Assignment,
   AssignmentMethod,
   CheckinItem,
+  CollaborationConfig,
   Condition,
+  GroupFormation,
+  Grouping,
   SupportConfig,
   SupportType,
 } from '@tunnelma/shared';
@@ -18,6 +21,7 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { api, errorMessage, problemText } from '../../../lib/api';
+import { groupLabel } from '../../../lib/study/groups';
 import { defaultRule, ruleOf, templatesOf, withRule } from '../../../lib/study/support';
 import { useApi } from '../../../lib/use-api';
 import { Alert } from '../../ui/alert';
@@ -26,7 +30,8 @@ import { Icon } from '../../ui/icons';
 import { Loading, Spinner } from '../../ui/spinner';
 import { useToast } from '../../ui/toast';
 import { useCanEdit } from '../shell';
-import { NumberField, SaveBar, Section } from './form-parts';
+import { NumberField, SaveBar, Section, Switch } from './form-parts';
+import { GroupWorkFields } from './group-work-fields';
 import { useStudy } from './study-frame';
 
 export const MAX_CONDITIONS = 8;
@@ -46,6 +51,19 @@ const METHODS: { value: AssignmentMethod; label: string; text: string }[] = [
     value: 'manual',
     label: 'Chosen in advance',
     text: 'You choose the condition when you make personal codes on the Participants page. The join code does not work.',
+  },
+];
+
+const FORMATIONS: { value: GroupFormation; label: string; text: string }[] = [
+  {
+    value: 'random',
+    label: 'From the waiting room',
+    text: 'Participants of the same condition and session are grouped as they arrive, anew in every session.',
+  },
+  {
+    value: 'manual',
+    label: 'Teams you make',
+    text: 'You make personal codes in teams on the Participants page; each team works together in every session. Needs conditions chosen in advance.',
   },
 ];
 
@@ -93,6 +111,7 @@ export function StudyConditions(): ReactNode {
   return (
     <div className="editor-layout">
       <AssignmentForm conditions={conditions.length} />
+      {conditions.some((c) => c.groupSize > 1) && <GroupingForm />}
       {opened && (
         <Alert tone="info">
           The study is open, so its conditions and their support settings stay as they are. You can
@@ -240,6 +259,118 @@ function AssignmentForm({ conditions }: { conditions: number }): ReactNode {
   );
 }
 
+/** How groups form, for conditions with groups. */
+function GroupingForm(): ReactNode {
+  const { study, setStudy } = useStudy();
+  const canEdit = useCanEdit();
+  const toast = useToast();
+  const [draft, setDraft] = useState<Grouping>(study.grouping);
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(study.grouping);
+  const locked = study.openedAt !== null;
+
+  const save = async (): Promise<void> => {
+    if (!dirty || saving) return;
+    setSaving(true);
+    try {
+      const { study: saved } = await api(`/studies/${study.id}`, {
+        method: 'PATCH',
+        body: { grouping: draft },
+        schema: StudyResponse,
+      });
+      setStudy(saved);
+      setDraft(saved.grouping);
+      toast('Group settings saved');
+    } catch (e) {
+      setProblem(problemText(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save();
+      }}
+    >
+      <Section
+        icon="users"
+        title="Groups"
+        hint={
+          locked
+            ? 'How groups formed; fixed once the study opened'
+            : 'How the members of a group find each other, in conditions with groups'
+        }
+      >
+        <fieldset disabled={!canEdit || saving || locked} className="section-body">
+          <legend className="visually-hidden">How groups form</legend>
+          {FORMATIONS.map((f) => (
+            <label key={f.value} className="check">
+              <input
+                type="radio"
+                name="grouping"
+                checked={draft.method === f.value}
+                onChange={() => {
+                  setDraft({ ...draft, method: f.value });
+                  setProblem(null);
+                }}
+              />
+              <span>
+                <strong>{f.label}</strong> <span className="muted">{f.text}</span>
+              </span>
+            </label>
+          ))}
+          {draft.method === 'manual' && study.assignment.method !== 'manual' && (
+            <Alert tone="warning">
+              Teams need conditions chosen in advance: set the assignment above to “Chosen in
+              advance” before the study opens.
+            </Alert>
+          )}
+          <div className="row">
+            <Switch
+              label="Let a participant start on their own after waiting"
+              on={draft.waitMinutes !== null}
+              onToggle={(on) => {
+                setDraft({ ...draft, waitMinutes: on ? 5 : null });
+                setProblem(null);
+              }}
+            />
+            {draft.waitMinutes !== null && (
+              <NumberField
+                label="for (min)"
+                min={1}
+                max={120}
+                value={draft.waitMinutes}
+                onChange={(waitMinutes) => {
+                  setDraft({ ...draft, waitMinutes });
+                  setProblem(null);
+                }}
+              />
+            )}
+          </div>
+          <p className="field-hint">
+            A session started on its own has no group and is marked “alone” in the data.
+          </p>
+        </fieldset>
+        {problem && <Alert tone="error">{problem}</Alert>}
+        {canEdit && !locked && (
+          <SaveBar
+            dirty={dirty}
+            saving={saving}
+            onUndo={() => {
+              setDraft(study.grouping);
+              setProblem(null);
+            }}
+          />
+        )}
+      </Section>
+    </form>
+  );
+}
+
 function ConditionForm({
   condition,
   checkinItems,
@@ -259,13 +390,18 @@ function ConditionForm({
   const [name, setName] = useState(condition.name);
   const [support, setSupport] = useState<SupportConfig>(condition.support);
   const [hints, setHints] = useState(condition.support.templates.join('\n'));
+  const [groupSize, setGroupSize] = useState(condition.groupSize);
+  const [collaboration, setCollaboration] = useState<CollaborationConfig>(condition.collaboration);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const next: SupportConfig = { ...support, templates: templatesOf(hints) };
   const nameChanged = name.trim() !== saved.name;
   const supportChanged = JSON.stringify(next) !== JSON.stringify(saved.support);
-  const dirty = nameChanged || supportChanged;
+  const sizeChanged = groupSize !== saved.groupSize;
+  const collaborationChanged =
+    JSON.stringify(collaboration) !== JSON.stringify(saved.collaboration);
+  const dirty = nameChanged || supportChanged || sizeChanged || collaborationChanged;
   const checkinIds = checkinItems.map((item) => item.id);
 
   const edit = (change: SupportConfig): void => {
@@ -285,6 +421,8 @@ function ConditionForm({
         body: {
           ...(nameChanged && { name: name.trim() }),
           ...(supportChanged && { support: next }),
+          ...(sizeChanged && { groupSize }),
+          ...(collaborationChanged && { collaboration }),
         },
         schema: ConditionResponse,
       });
@@ -292,7 +430,11 @@ function ConditionForm({
       setName(after.name);
       setSupport(after.support);
       setHints(after.support.templates.join('\n'));
+      setGroupSize(after.groupSize);
+      setCollaboration(after.collaboration);
       toast(`${after.name} saved`);
+      // The study's group settings show once a condition has groups.
+      if (sizeChanged) onChange();
     } catch (e) {
       setProblem(problemText(e));
     } finally {
@@ -322,7 +464,7 @@ function ConditionForm({
       <Section
         icon="beaker"
         title={saved.name}
-        hint={SUPPORT_TYPES.find((t) => t.value === saved.support.type)?.label ?? ''}
+        hint={`${groupLabel(saved.groupSize)} · ${SUPPORT_TYPES.find((t) => t.value === saved.support.type)?.label ?? ''}`}
         actions={
           canEdit &&
           canDelete && (
@@ -373,7 +515,7 @@ function ConditionForm({
                 When support is triggered (logged in every condition)
               </p>
               <div className="row">
-                <RuleSwitch
+                <Switch
                   label="After failed runs"
                   on={failedRuns !== undefined}
                   onToggle={(on) => {
@@ -406,7 +548,7 @@ function ConditionForm({
                 )}
               </div>
               <div className="row">
-                <RuleSwitch
+                <Switch
                   label="After a failed run and no editing"
                   on={idle !== undefined}
                   onToggle={(on) => {
@@ -432,7 +574,7 @@ function ConditionForm({
                 )}
               </div>
               <div className="row">
-                <RuleSwitch
+                <Switch
                   label="After a check-in answer"
                   on={answers !== undefined}
                   onToggle={(on) => {
@@ -498,6 +640,19 @@ function ConditionForm({
               </div>
             </div>
 
+            <GroupWorkFields
+              groupSize={groupSize}
+              collaboration={collaboration}
+              onGroupSize={(size) => {
+                setGroupSize(size);
+                setProblem(null);
+              }}
+              onCollaboration={(config) => {
+                setCollaboration(config);
+                setProblem(null);
+              }}
+            />
+
             {support.type === 'scripted' && (
               <label>
                 General hints, one per line (used once a task has no hints of its own left)
@@ -522,6 +677,8 @@ function ConditionForm({
               setName(saved.name);
               setSupport(saved.support);
               setHints(saved.support.templates.join('\n'));
+              setGroupSize(saved.groupSize);
+              setCollaboration(saved.collaboration);
               setProblem(null);
             }}
           />
@@ -542,29 +699,5 @@ function ConditionForm({
         <p>The condition and its support settings are removed. This can’t be undone.</p>
       </ConfirmDialog>
     </form>
-  );
-}
-
-function RuleSwitch({
-  label,
-  on,
-  onToggle,
-}: {
-  label: string;
-  on: boolean;
-  onToggle: (on: boolean) => void;
-}): ReactNode {
-  return (
-    <label className="switch-row">
-      <input
-        type="checkbox"
-        className="switch"
-        checked={on}
-        onChange={(e) => {
-          onToggle(e.target.checked);
-        }}
-      />
-      <span>{label}</span>
-    </label>
   );
 }

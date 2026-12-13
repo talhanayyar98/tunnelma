@@ -6,6 +6,8 @@ import { ConsentRecord, Condition, Participant, Session } from './entities';
 import type { EventType, StoredEvent } from './events';
 import { EVENT_SCHEMAS, StoredEnvelope } from './events';
 import {
+  GroupMemberRow,
+  GroupRow,
   QuestionnaireAnswerRow,
   QuestionnaireItemRow,
   QuestionnaireScoreRow,
@@ -25,6 +27,17 @@ export const EXPORT_TABLES: { file: string; description: string; schema: z.ZodTy
     schema: SessionSummaryRow,
   },
   { file: 'conditions.csv', description: 'One row per condition of the study.', schema: Condition },
+  {
+    file: 'groups.csv',
+    description: 'One row per group: members of a group condition who worked together.',
+    schema: GroupRow,
+  },
+  {
+    file: 'group_members.csv',
+    description:
+      'One row per group member, with what they did and their share of the group’s total. Members who withdrew have no row, and the shares count only the others.',
+    schema: GroupMemberRow,
+  },
   {
     file: 'consents.csv',
     description: 'One row per consent given, with the exact text version.',

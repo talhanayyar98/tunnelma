@@ -138,6 +138,7 @@ describe('joining', () => {
       consent: { version: 1, text: DEFAULT_CONSENT_TEXT },
       signals: [],
       sessions: 1,
+      groupWork: false,
     });
   });
 

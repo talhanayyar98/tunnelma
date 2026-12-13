@@ -8,11 +8,12 @@ import type {
   LiveClientMessage,
   LiveGroup,
   LiveMember,
+  LivePrompt,
   LiveServerMessage,
   MemberLabel,
   SharedRun,
 } from '@tunnelma/shared';
-import { LIVE_CLOSE, newId } from '@tunnelma/shared';
+import { CHAT_MESSAGE_LIMIT, LIVE_CLOSE, newId } from '@tunnelma/shared';
 import * as decoding from 'lib0/decoding';
 import * as encoding from 'lib0/encoding';
 import {
@@ -38,6 +39,8 @@ const MESSAGE_AWARENESS = 1;
 const REMOTE = 'remote';
 /** How long a run waits for the server's go-ahead. */
 const RUN_REQUEST_TIMEOUT_MS = 10_000;
+/** A chat message the server has not confirmed in this time is shown as not sent. */
+export const CHAT_CONFIRM_MS = 10_000;
 
 export type LivePhase =
   | { kind: 'connecting' }
@@ -54,14 +57,38 @@ export type LivePhase =
   /** The server closed the connection for good; `code` says why (LIVE_CLOSE). */
   | { kind: 'ended'; code: number };
 
+/** A chat message this member sent that the server has not confirmed yet. */
+export interface PendingChat {
+  messageId: string;
+  taskId: string;
+  text: string;
+  /** When it was sent (ms, this browser's clock). */
+  sentAt: number;
+  /** No confirmation in time: the member may send it again. */
+  failed: boolean;
+}
+
 export interface LiveState {
   phase: LivePhase;
   /** The connection is open now. */
   online: boolean;
   /** The shared document has arrived at least once. */
   synced: boolean;
+  /** The group's chat, as the server stored it. */
   chat: readonly ChatLine[];
+  /** This member's messages on their way. */
+  pending: readonly PendingChat[];
 }
+
+/**
+ * The server's answer to a run request: the run may start at this version of the shared code,
+ * or the group is asked to explain first and the run waits for "Run now".
+ */
+/** Prompts kept for the first listener, at most. */
+const UNHEARD_KEPT = 20;
+
+export type RunAnswer =
+  { kind: 'allowed'; docVersion: number } | { kind: 'prompt'; prompt: LivePrompt };
 
 /** What the study controller hears from the group. */
 export interface GroupListener {
@@ -71,6 +98,8 @@ export interface GroupListener {
   task?: (position: number, by: string) => void;
   /** Another member's run finished. */
   run?: (by: string, run: SharedRun, solved: boolean) => void;
+  /** A collaboration prompt for the group. */
+  prompt?: (prompt: LivePrompt) => void;
 }
 
 /** Another member's cursor, as offsets into a task's code. */
@@ -101,12 +130,24 @@ export class GroupLive {
   readonly #socket: LiveSocket;
   readonly #listeners = new Set<() => void>();
   readonly #groupListeners = new Set<GroupListener>();
+  /**
+   * Prompts that came before anyone listened for them, such as the roles given as the group forms,
+   * which arrive before the task view is on screen.
+   */
+  #unheard: LivePrompt[] = [];
   readonly #cursorListeners = new Set<() => void>();
   readonly #runs = new Map<
     string,
-    { resolve: (version: number | null) => void; timer: ReturnType<typeof setTimeout> }
+    { resolve: (answer: RunAnswer | null) => void; timer: ReturnType<typeof setTimeout> }
   >();
-  #state: LiveState = { phase: { kind: 'connecting' }, online: false, synced: false, chat: [] };
+  readonly #chatTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  #state: LiveState = {
+    phase: { kind: 'connecting' },
+    online: false,
+    synced: false,
+    chat: [],
+    pending: [],
+  };
   #releaseTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(options: GroupLiveOptions) {
@@ -183,12 +224,19 @@ export class GroupLive {
   /** At the end: closes the connection and lets go of the document. */
   destroy(): void {
     this.stop();
+    for (const timer of this.#chatTimers.values()) clearTimeout(timer);
+    this.#chatTimers.clear();
     this.awareness.destroy();
     this.doc.destroy();
   }
 
   listen(listener: GroupListener): () => void {
     this.#groupListeners.add(listener);
+    if (listener.prompt) {
+      const unheard = this.#unheard;
+      this.#unheard = [];
+      for (const prompt of unheard) listener.prompt(prompt);
+    }
     return () => this.#groupListeners.delete(listener);
   }
 
@@ -199,15 +247,59 @@ export class GroupLive {
     this.#send({ type: 'alone' });
   }
 
+  /**
+   * Sends a chat message; it shows as pending until the server confirms it. False if the text is
+   * empty or too long, or the connection is down (the page then keeps the text).
+   */
   sendChat(taskId: string, text: string): boolean {
-    return this.#send({ type: 'chat.send', messageId: newId(), taskId, text });
+    const trimmed = text.trim();
+    if (trimmed.length === 0 || trimmed.length > CHAT_MESSAGE_LIMIT) return false;
+    const messageId = newId();
+    if (!this.#send({ type: 'chat.send', messageId, taskId, text: trimmed })) return false;
+    const line: PendingChat = {
+      messageId,
+      taskId,
+      text: trimmed,
+      sentAt: Date.now(),
+      failed: false,
+    };
+    this.#set({ pending: [...this.#state.pending, line] });
+    this.#awaitChat(messageId);
+    return true;
+  }
+
+  /** Sends a message that was not confirmed again, with its id, so it is never stored twice. */
+  resendChat(messageId: string): boolean {
+    const line = this.#state.pending.find((l) => l.messageId === messageId);
+    if (!line) return false;
+    const sent = this.#send({
+      type: 'chat.send',
+      messageId,
+      taskId: line.taskId,
+      text: line.text,
+    });
+    if (!sent) return false;
+    this.#set({
+      pending: this.#state.pending.map((l) =>
+        l.messageId === messageId ? { ...l, failed: false } : l,
+      ),
+    });
+    this.#awaitChat(messageId);
+    return true;
+  }
+
+  /** Forgets a message that was not confirmed. */
+  discardChat(messageId: string): void {
+    clearTimeout(this.#chatTimers.get(messageId));
+    this.#chatTimers.delete(messageId);
+    this.#set({ pending: this.#state.pending.filter((l) => l.messageId !== messageId) });
   }
 
   /**
-   * Asks the server whether a run may start. Resolves with the shared code's version, or null if
-   * there is no connection or no answer in time.
+   * Asks the server whether a run may start (`confirmed`: after "Run now"). Resolves with the
+   * answer, or null if there is no connection or no answer in time.
    */
-  requestRun(runId: string, taskId: string, confirmed = false): Promise<number | null> {
+  requestRun(runId: string, taskId: string, confirmed = false): Promise<RunAnswer | null> {
     return new Promise((resolve) => {
       if (!this.#send({ type: 'run.request', runId, taskId, confirmed })) {
         resolve(null);
@@ -337,11 +429,20 @@ export class GroupLive {
       case 'chat': {
         const known = new Set(this.#state.chat.map((l) => l.messageId));
         const fresh = message.lines.filter((l) => !known.has(l.messageId));
-        if (fresh.length) this.#set({ chat: [...this.#state.chat, ...fresh] });
+        if (fresh.length === 0) return;
+        const confirmed = new Set(fresh.map((l) => l.messageId));
+        for (const id of confirmed) {
+          clearTimeout(this.#chatTimers.get(id));
+          this.#chatTimers.delete(id);
+        }
+        this.#set({
+          chat: [...this.#state.chat, ...fresh],
+          pending: this.#state.pending.filter((l) => !confirmed.has(l.messageId)),
+        });
         return;
       }
       case 'run.allowed':
-        this.#settleRun(message.runId, message.docVersion);
+        this.#settleRun(message.runId, { kind: 'allowed', docVersion: message.docVersion });
         return;
       case 'run.result': {
         const group = this.group;
@@ -366,9 +467,17 @@ export class GroupLive {
         for (const l of this.#groupListeners) l.task?.(message.position, message.by);
         return;
       }
-      case 'prompt':
-        // Collaboration prompts come with the scripts (step 6).
+      case 'prompt': {
+        const { prompt } = message;
+        // This member's own run waits for the prompt to be read.
+        if (prompt.runId !== null && prompt.by === this.participantId) {
+          this.#settleRun(prompt.runId, { kind: 'prompt', prompt });
+        }
+        const heard = [...this.#groupListeners].filter((l) => l.prompt);
+        if (heard.length === 0) this.#unheard = [...this.#unheard, prompt].slice(-UNHEARD_KEPT);
+        for (const l of heard) l.prompt?.(prompt);
         return;
+      }
     }
   }
 
@@ -403,12 +512,27 @@ export class GroupLive {
     if (online !== this.#state.online) this.#set({ online });
   }
 
-  #settleRun(runId: string, version: number | null): void {
+  #awaitChat(messageId: string): void {
+    clearTimeout(this.#chatTimers.get(messageId));
+    this.#chatTimers.set(
+      messageId,
+      setTimeout(() => {
+        this.#chatTimers.delete(messageId);
+        this.#set({
+          pending: this.#state.pending.map((l) =>
+            l.messageId === messageId ? { ...l, failed: true } : l,
+          ),
+        });
+      }, CHAT_CONFIRM_MS),
+    );
+  }
+
+  #settleRun(runId: string, answer: RunAnswer | null): void {
     const pending = this.#runs.get(runId);
     if (!pending) return;
     this.#runs.delete(runId);
     clearTimeout(pending.timer);
-    pending.resolve(version);
+    pending.resolve(answer);
   }
 
   #send(message: LiveClientMessage): boolean {

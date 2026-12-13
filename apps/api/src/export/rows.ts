@@ -1,5 +1,7 @@
 import type {
   EventType,
+  GroupMemberRow,
+  GroupRow,
   QuestionnaireAnswerRow,
   QuestionnaireItem,
   QuestionnaireItemRow,
@@ -11,8 +13,17 @@ import type {
 import { scoreResponse } from '@tunnelma/shared';
 
 import type { AppContext } from '../context';
-import type { ConditionDoc, ParticipantDoc, QuestionnaireDoc, SessionDoc, StudyDoc } from '../db';
+import type {
+  ConditionDoc,
+  GroupDoc,
+  ParticipantDoc,
+  QuestionnaireDoc,
+  SessionDoc,
+  StudyDoc,
+} from '../db';
 import { toEvent } from '../db/mappers';
+import type { StatEvent } from '../services/group-stats';
+import { groupSummary } from '../services/group-stats';
 
 /** The study's data, without that of participants who withdrew. */
 export interface ExportScope {
@@ -32,6 +43,8 @@ type Counts = Pick<
   | 'hintsShown'
   | 'hintsHelpful'
   | 'hintsNotHelpful'
+  | 'chatMessages'
+  | 'promptsShown'
 >;
 
 const SUMMARY_TYPES: EventType[] = [
@@ -42,6 +55,8 @@ const SUMMARY_TYPES: EventType[] = [
   'support.trigger',
   'hint.shown',
   'hint.rated',
+  'chat.message',
+  'script.shown',
 ];
 
 /** Counts of one session's events, added in clientMono order. */
@@ -55,6 +70,8 @@ class SessionTally {
   private triggers = 0;
   private hintsDelivered = 0;
   private hintsShown = 0;
+  private chatMessages = 0;
+  private promptsShown = 0;
 
   add(event: StoredEvent): void {
     switch (event.type) {
@@ -84,6 +101,12 @@ class SessionTally {
         // A later rating of the same hint replaces the earlier one.
         this.ratings.set(event.payload.hintId, event.payload.rating);
         break;
+      case 'chat.message':
+        this.chatMessages += 1;
+        break;
+      case 'script.shown':
+        this.promptsShown += 1;
+        break;
       default:
         break;
     }
@@ -110,6 +133,8 @@ class SessionTally {
       hintsShown: this.hintsShown,
       hintsHelpful: ratings.filter((r) => r === 'helpful').length,
       hintsNotHelpful: ratings.filter((r) => r === 'not_helpful').length,
+      chatMessages: this.chatMessages,
+      promptsShown: this.promptsShown,
     };
   }
 }
@@ -126,6 +151,7 @@ export async function sessionSummaryRows(
   sessions: readonly SessionDoc[],
   participants: readonly ParticipantDoc[],
   conditions: readonly ConditionDoc[],
+  groups: readonly GroupDoc[],
 ): Promise<SessionSummaryRow[]> {
   const counts = new Map<string, Counts>();
   let sessionId = '';
@@ -145,8 +171,11 @@ export async function sessionSummaryRows(
 
   const participantById = new Map(participants.map((p) => [p._id, p]));
   const conditionName = new Map(conditions.map((c) => [c._id, c.name]));
+  const groupById = new Map(groups.map((g) => [g._id, g]));
   return sessions.map((s) => {
     const participant = participantById.get(s.participantId);
+    const group = s.groupId ? groupById.get(s.groupId) : undefined;
+    const tally = counts.get(s._id) ?? NO_EVENTS;
     return {
       sessionId: s._id,
       participantId: s.participantId,
@@ -154,6 +183,9 @@ export async function sessionSummaryRows(
       isTest: participant?.isTest ?? false,
       conditionId: s.conditionId,
       condition: conditionName.get(s.conditionId) ?? '',
+      groupId: s.groupId,
+      groupCode: group?.code ?? null,
+      startedAlone: s.groupState === 'alone',
       session: s.index,
       attempt: s.attempt,
       status: s.status,
@@ -162,9 +194,106 @@ export async function sessionSummaryRows(
       endedAt: s.endedAt?.toISOString() ?? null,
       durationMs: s.endedAt ? s.endedAt.getTime() - s.startedAt.getTime() : null,
       tasks: s.tasks.length,
-      ...(counts.get(s._id) ?? NO_EVENTS),
+      ...tally,
+      // A group member's own events hold only the runs they started.
+      tasksSolved: group ? group.solved.length : tally.tasksSolved,
     };
   });
+}
+
+/** One row per group of the study. */
+export function groupRows(
+  groups: readonly GroupDoc[],
+  conditions: readonly ConditionDoc[],
+): GroupRow[] {
+  const conditionName = new Map(conditions.map((c) => [c._id, c.name]));
+  return groups.map((g) => ({
+    groupId: g._id,
+    groupCode: g.code,
+    conditionId: g.conditionId,
+    condition: conditionName.get(g.conditionId) ?? '',
+    session: g.sessionIndex,
+    formation: g.formation,
+    team: g.team,
+    size: g.members.length,
+    formedAt: g.formedAt.toISOString(),
+    endedAt: g.endedAt?.toISOString() ?? null,
+    durationMs: g.endedAt ? g.endedAt.getTime() - g.formedAt.getTime() : null,
+    tasksSolved: g.solved.length,
+    synthetic: g.synthetic,
+  }));
+}
+
+/** The events the member summary reads. */
+const STAT_TYPES: EventType[] = [
+  'code.edit',
+  'code.run',
+  'test.result',
+  'chat.message',
+  'script.shown',
+  'script.trigger',
+];
+
+/**
+ * One row per member of each group, leaving out members who withdrew; the shares count only the
+ * others. One group's events are read at a time.
+ */
+export async function groupMemberRows(
+  ctx: AppContext,
+  scope: ExportScope,
+  groups: readonly GroupDoc[],
+  participants: readonly ParticipantDoc[],
+  now: Date,
+): Promise<GroupMemberRow[]> {
+  const withdrawn = new Set(scope.participantId.$nin);
+  const codeOf = new Map(participants.map((p) => [p._id, p.code]));
+  const rows: GroupMemberRow[] = [];
+  for (const group of groups) {
+    const members = group.members.filter((m) => !withdrawn.has(m.participantId));
+    if (members.length === 0) continue;
+    const events = await ctx.c.events
+      .find<StatEvent>(
+        {
+          ...scope,
+          sessionId: { $in: members.map((m) => m.sessionId) },
+          type: { $in: STAT_TYPES },
+        },
+        { projection: { _id: 0, participantId: 1, type: 1, clientTs: 1, payload: 1 } },
+      )
+      .toArray();
+    const summary = groupSummary(
+      members.map((m) => m.participantId),
+      events,
+      group.endedAt ?? now,
+    );
+    for (const [i, s] of summary.entries()) {
+      const member = members[i];
+      if (!member) continue;
+      rows.push({
+        groupId: group._id,
+        groupCode: group.code,
+        participantId: s.participantId,
+        participantCode: codeOf.get(s.participantId) ?? '',
+        sessionId: member.sessionId,
+        label: member.label,
+        joinedAt: member.joinedAt.toISOString(),
+        charsTyped: s.charsTyped,
+        charsDeleted: s.charsDeleted,
+        runs: s.runs,
+        failedRuns: s.failedRuns,
+        chatMessages: s.chatMessages,
+        driverMinutes: s.driverMinutes,
+        promptsShown: s.promptsShown,
+        shareTyped: s.shares.typed,
+        shareDeleted: s.shares.deleted,
+        shareRuns: s.shares.runs,
+        shareFailedRuns: s.shares.failedRuns,
+        shareChatMessages: s.shares.chatMessages,
+        shareDriver: s.shares.driver,
+      });
+    }
+  }
+  return rows;
 }
 
 /** One row per task of each scheduled session; one row without a task before the study opens. */

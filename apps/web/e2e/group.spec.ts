@@ -1,14 +1,14 @@
 /**
  * Group sessions (Phase 3, step 4): two students wait for each other, then edit one shared
  * document, see each other's runs and move between tasks together. The study is set up through
- * the API; the researcher's screens for groups come later.
+ * the API; collaboration.spec.ts sets one up through the researcher's screens.
  */
-import type { APIRequestContext, Browser, Page } from '@playwright/test';
+import type { APIRequestContext } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 import { DEFAULT_CONSENT_TEXT } from '@tunnelma/shared';
 
 import { E2E } from './env';
-import { watchConsole } from './helpers';
+import { student, typeAtEnd, watchConsole } from './helpers';
 
 const TASKS = ['py-variables', 'py-loops'];
 
@@ -42,28 +42,6 @@ async function pairStudy(request: APIRequestContext): Promise<string> {
   return study.joinCode;
 }
 
-/** A student in their own browser context: joins and starts the session. */
-async function student(browser: Browser, joinCode: string): Promise<Page> {
-  const context = await browser.newContext();
-  const page = await context.newPage();
-  await page.goto('/join');
-  await page.getByLabel('Study code').fill(joinCode);
-  await page.getByRole('button', { name: 'Continue' }).click();
-  await page.getByLabel('I have read the text above and agree to take part.').check();
-  await page.getByRole('button', { name: 'Join the study' }).click();
-  await page.getByLabel('I have saved my code.').check();
-  await page.getByRole('button', { name: 'Continue' }).click();
-  await page.getByRole('button', { name: 'Start the session' }).click();
-  return page;
-}
-
-/** Types at the end of the code. Shortcuts use Control: the Chrome profile reports Windows. */
-async function typeAtEnd(page: Page, text: string): Promise<void> {
-  await page.locator('.monaco-editor').click();
-  await page.keyboard.press('Control+End');
-  await page.keyboard.type(text);
-}
-
 test('two students wait for each other and then work on one shared document', async ({
   browser,
   request,
@@ -93,6 +71,17 @@ test('two students wait for each other and then work on one shared document', as
   await typeAtEnd(b, '\n# from Amber');
   await expect(a.locator('.monaco-editor')).toContainText('# from Amber');
   await expect(a.locator('.remote-head.remote-amber')).toBeVisible();
+
+  // They chat both ways; each sees the other's message under the other's colour name.
+  await a.getByLabel('Message to your group').fill('Shall I start?');
+  await a.getByLabel('Message to your group').press('Enter');
+  const bChat = b.getByRole('log', { name: 'Messages' });
+  await expect(bChat).toContainText('Violet');
+  await expect(bChat).toContainText('Shall I start?');
+  await b.getByLabel('Message to your group').fill('Yes, go ahead');
+  await b.getByRole('button', { name: 'Send' }).click();
+  await expect(a.getByRole('log', { name: 'Messages' })).toContainText('Yes, go ahead');
+  await expect(a.getByRole('log', { name: 'Messages' })).not.toContainText('Sending');
 
   // Undo takes back only one's own typing.
   await a.locator('.monaco-editor').click();
@@ -124,12 +113,20 @@ test('two students wait for each other and then work on one shared document', as
   await a.getByRole('button', { name: 'Finish', exact: true }).click();
   await a.getByRole('button', { name: 'Finish the session' }).click();
   await expect(a.getByTestId('participant-code')).toBeVisible({ timeout: 30_000 });
-  await expect(b.getByRole('listitem').filter({ hasText: 'Violet' })).toHaveAttribute(
+  const bMembers = b.getByRole('list', { name: 'Your group' });
+  await expect(bMembers.getByRole('listitem').filter({ hasText: 'Violet' })).toHaveAttribute(
     'data-state',
     'finished',
   );
   await typeAtEnd(b, '\n# still here');
   await expect(b.locator('.monaco-editor')).toContainText('# still here');
+
+  // A reload shows the group's messages again (after the "leave this page?" question).
+  b.once('dialog', (dialog) => void dialog.accept());
+  await b.reload();
+  await expect(b.getByRole('log', { name: 'Messages' })).toContainText('Shall I start?', {
+    timeout: 60_000,
+  });
 
   expect(aProblems).toEqual([]);
   expect(bProblems).toEqual([]);

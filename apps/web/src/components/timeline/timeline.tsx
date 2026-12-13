@@ -4,11 +4,13 @@ import { memo, useLayoutEffect, useRef, useState } from 'react';
 import type { PointerEvent, ReactNode } from 'react';
 
 import { barPath, barStep, clock, HEIGHT, roundStep, WIDTH } from './draw';
-import type { Band, Marker, TimelineData } from './lanes';
+import type { Band, Lanes, Marker } from './lanes';
+import { BAND_TEXT } from './lanes';
 
 /**
- * One session on a zoomable timeline, adapted from the study kit: zoom with the buttons or by
- * dragging over a part, scroll sideways, and point at a moment to see what happened just before.
+ * A session or a group on a zoomable timeline, adapted from the study kit: zoom with the buttons
+ * or by dragging over a part, scroll sideways, and point at a moment to see what happened just
+ * before.
  */
 
 const MAX_ZOOM = 5000;
@@ -22,14 +24,8 @@ interface View {
   target: { start: number; span: number };
 }
 
-const BAND_TEXT: Record<Band['kind'], string> = {
-  hidden: 'tab hidden',
-  offline: 'offline',
-  idle: 'idle',
-};
-
-export function Timeline({ data }: { data: TimelineData }): ReactNode {
-  const { durationMs } = data;
+export function Timeline({ data, legend }: { data: Lanes; legend: ReactNode }): ReactNode {
+  const { durationMs, lanes, shade } = data;
   const [view, setView] = useState<View>({
     start: 0,
     span: durationMs,
@@ -120,24 +116,28 @@ export function Timeline({ data }: { data: TimelineData }): ReactNode {
     </>
   );
 
-  const lastBefore = [
-    ...data.tasks.map((m) => ({ ...m, what: `opened task ${m.label}` })),
-    ...data.runs.map((m) => ({ ...m, what: `run (${m.label})` })),
-    ...data.checkins.map((m) => ({
-      ...m,
-      what: m.kind === 'questionnaire' ? m.label : `check-in ${m.kind}: ${m.label}`,
-    })),
-    ...data.support.map((m) => ({ ...m, what: `support: ${m.label}` })),
-  ]
+  const lastBefore = lanes
+    .flatMap((lane) =>
+      (lane.markers ?? []).map((m) => ({
+        t: m.t,
+        what: lane.what ? lane.what(m) : `${lane.label}: ${m.label}`,
+      })),
+    )
     .filter((m) => m.t <= moment)
     .reduce<{ t: number; what: string } | undefined>(
       (a, m) => (!a || m.t >= a.t ? m : a),
       undefined,
     );
+  const now = (b: Band): boolean => b.start <= moment && moment < b.end;
   const during = [
-    ...new Set(
-      data.bands.filter((b) => b.start <= moment && moment < b.end).map((b) => BAND_TEXT[b.kind]),
-    ),
+    ...new Set([
+      ...shade.filter(now).map((b) => BAND_TEXT[b.kind]),
+      ...lanes.flatMap((lane) =>
+        (lane.bands ?? [])
+          .filter(now)
+          .map((b) => (lane.member ? `${lane.label} ${BAND_TEXT[b.kind]}` : BAND_TEXT[b.kind])),
+      ),
+    ]),
   ];
   const tick = roundStep(span / 6);
   const ticks = Array.from(
@@ -145,57 +145,6 @@ export function Timeline({ data }: { data: TimelineData }): ReactNode {
     (_, i) => (Math.ceil(start / tick) + i) * tick,
   );
   const everything = span >= durationMs;
-  const pageBands = data.bands.filter((b) => b.kind !== 'idle');
-
-  const lanes: { id: string; label: string; count: number; body: ReactNode }[] = [
-    {
-      id: 'tasks',
-      label: 'Tasks',
-      count: data.tasks.length,
-      body: <Markers markers={data.tasks} start={start} span={span} />,
-    },
-    {
-      id: 'edits',
-      label: 'Typing',
-      count: data.edits.length,
-      body: (
-        <>
-          <Bands bands={data.bands.filter((b) => b.kind === 'idle')} start={start} span={span} />
-          <svg
-            viewBox={`0 0 ${String(WIDTH)} ${String(HEIGHT)}`}
-            preserveAspectRatio="none"
-            aria-hidden="true"
-          >
-            <path className="bars" d={barPath(data.edits, start, start + span, barStep(span))} />
-          </svg>
-        </>
-      ),
-    },
-    {
-      id: 'runs',
-      label: 'Runs',
-      count: data.runs.length,
-      body: <Markers markers={data.runs} start={start} span={span} />,
-    },
-    {
-      id: 'checkins',
-      label: 'Self-reports',
-      count: data.checkins.filter((m) => m.kind === 'shown' || m.kind === 'questionnaire').length,
-      body: <Markers markers={data.checkins} start={start} span={span} />,
-    },
-    {
-      id: 'support',
-      label: 'Support',
-      count: data.support.filter((m) => m.kind === 'delivered' || m.kind === 'trigger').length,
-      body: <Markers markers={data.support} start={start} span={span} />,
-    },
-    {
-      id: 'page',
-      label: 'Page',
-      count: pageBands.length,
-      body: <Bands bands={pageBands} start={start} span={span} labelled />,
-    },
-  ];
 
   return (
     <figure className="timeline">
@@ -248,12 +197,37 @@ export function Timeline({ data }: { data: TimelineData }): ReactNode {
         <div style={{ width: `${String((durationMs / span) * 100)}%` }}>
           <div className="window">
             {lanes.map((lane) => (
-              <div className="lane" key={lane.id} data-lane={lane.id}>
+              <div
+                className="lane"
+                key={lane.id}
+                data-lane={lane.id}
+                data-colour={lane.member?.toLowerCase()}
+              >
                 <strong>{lane.label}</strong>
                 <span>{lane.count.toLocaleString('en')}</span>
                 <div className="plot" {...pointer}>
-                  {lane.id !== 'page' && <Bands bands={pageBands} start={start} span={span} />}
-                  {lane.body}
+                  {!lane.bandsOnly && <Bands bands={shade} start={start} span={span} />}
+                  {lane.bands && (
+                    <Bands
+                      bands={lane.bands}
+                      start={start}
+                      span={span}
+                      labelled={lane.bandsOnly === true || lane.member !== undefined}
+                    />
+                  )}
+                  {lane.edits && (
+                    <svg
+                      viewBox={`0 0 ${String(WIDTH)} ${String(HEIGHT)}`}
+                      preserveAspectRatio="none"
+                      aria-hidden="true"
+                    >
+                      <path
+                        className="bars"
+                        d={barPath(lane.edits, start, start + span, barStep(span))}
+                      />
+                    </svg>
+                  )}
+                  {lane.markers && <Markers markers={lane.markers} start={start} span={span} />}
                   {over}
                 </div>
               </div>
@@ -268,14 +242,43 @@ export function Timeline({ data }: { data: TimelineData }): ReactNode {
           </div>
         </div>
       </div>
-      <p className="legend muted">
-        Shaded: <i data-kind="hidden" /> tab hidden or page closed <i data-kind="offline" /> offline{' '}
-        <i data-kind="idle" /> idle (30 s or more without typing). Runs: <i data-kind="passed" />{' '}
-        all tests passed <i data-kind="failed" /> tests failed <i data-kind="error" /> error or time
-        limit. Support: <i data-kind="delivered" /> hint given <i data-kind="trigger" /> trigger
-        logged or held back by a limit.
-      </p>
+      <p className="legend muted">{legend}</p>
     </figure>
+  );
+}
+
+/** What the colours of a session's timeline mean. */
+export function SessionLegend({ group }: { group: boolean }): ReactNode {
+  return (
+    <>
+      Shaded: <i data-kind="hidden" /> tab hidden or page closed <i data-kind="offline" /> offline{' '}
+      <i data-kind="idle" /> idle (30 s or more without typing)
+      {group && (
+        <>
+          {' '}
+          <i data-kind="apart" /> not connected to the group
+        </>
+      )}
+      . Runs: <i data-kind="passed" /> all tests passed <i data-kind="failed" /> tests failed{' '}
+      <i data-kind="error" /> error or time limit. Support{group && ' and prompts'}:{' '}
+      <i data-kind="delivered" /> shown <i data-kind="trigger" /> logged only or held back by a
+      limit.
+    </>
+  );
+}
+
+/** What the colours of a group's timeline mean. */
+export function GroupLegend(): ReactNode {
+  return (
+    <>
+      Each member’s lane shows their typing and the runs they started; a member who answered
+      check-ins or rated hints has a self-reports lane under it. Shaded: <i data-kind="hidden" />{' '}
+      tab hidden or page closed <i data-kind="offline" /> offline <i data-kind="apart" /> not
+      connected to the group. Runs: <i data-kind="passed" /> all tests passed{' '}
+      <i data-kind="failed" /> tests failed <i data-kind="error" /> error or time limit. Prompts and
+      support: <i data-kind="delivered" /> shown <i data-kind="trigger" /> logged only or held back
+      by a limit.
+    </>
   );
 }
 

@@ -21,6 +21,7 @@ export const ACTION_LABEL: Record<AuditAction, string> = {
   'participant.withdraw': 'Withdrew a participant',
   'participant.data_deleted': 'Deleted a participant’s data',
   'session.view': 'Viewed a session',
+  'group.view': 'Viewed a group',
   'task.create': 'Created a task',
   'task.update': 'Changed a task',
   'task.tested': 'Tested a task',

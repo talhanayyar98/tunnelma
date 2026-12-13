@@ -78,7 +78,7 @@ export const ClientEvent = z.discriminatedUnion('type', [
   event(
     'support.trigger',
     SupportTriggerPayload,
-    'A support rule fired, and what followed. Made by the server, in every condition.',
+    'A support rule fired, and what followed. Made by the server, in every condition; in groups, in each member’s session.',
   ),
   event('hint.shown', HintShownPayload, 'A hint appeared, with its "Why am I seeing this?" line.'),
   event('hint.rated', HintRatedPayload, 'The participant rated a hint.'),

@@ -82,9 +82,9 @@ export const ScriptShownPayload = z.object({
 export const ScriptClosedPayload = z.object({
   triggerId: Id.describe('Trigger (see script.trigger).'),
   reason: z
-    .enum(['acknowledged', 'dismissed', 'task_changed', 'session_end'])
+    .enum(['acknowledged', 'dismissed', 'replaced', 'task_changed', 'session_end'])
     .describe(
-      'acknowledged: the member pressed OK, or "Run now". dismissed: they closed it. task_changed: the group moved to another task. session_end: the session ended.',
+      'acknowledged: the member pressed OK, or "Run now". dismissed: they closed it. replaced: a newer prompt of the same script took its place. task_changed: the group moved to another task. session_end: the session ended.',
     ),
   waitedMs: z.number().min(0).optional().meta({
     description: 'explain_before_run, for the member who ran: from the prompt to "Run now".',

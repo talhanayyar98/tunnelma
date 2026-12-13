@@ -1,10 +1,10 @@
-import type { EventType, PayloadOf, StoredEvent } from '@tunnelma/shared';
+import type { EventType, GroupListItem, PayloadOf, StoredEvent } from '@tunnelma/shared';
 import { EVENT_TYPES } from '@tunnelma/shared';
 import { sampleEvent, sampleIds } from '@tunnelma/shared/testing';
 import { describe, expect, it } from 'vitest';
 
 import { barPath, clock, duration, roundStep } from './draw';
-import { summarize, timelineOf } from './lanes';
+import { groupLanes, sessionLanes, summarize, timelineOf } from './lanes';
 
 const ids = sampleIds();
 const RUN = '01a264e3-365f-76ec-99ce-373b016bbf75';
@@ -125,6 +125,175 @@ describe('timelineOf', () => {
     expect([...data.edits]).toEqual([70_000]);
   });
 });
+
+describe('sessionLanes', () => {
+  it('adds a group lane only to sessions worked in a group', () => {
+    const solo = sessionLanes(timelineOf([at(1_000, 'page.state', { state: 'hidden' })]));
+    expect(solo.lanes.map((l) => l.id)).toEqual([
+      'tasks',
+      'edits',
+      'runs',
+      'checkins',
+      'support',
+      'page',
+    ]);
+    expect(solo.shade).toEqual([]);
+
+    const pair = sessionLanes(
+      timelineOf([
+        at(1_000, 'chat.message', { messageId: RUN, taskId: 'py-a', text: 'hi' }),
+        at(2_000, 'group.presence', { state: 'offline' }),
+        at(5_000, 'group.presence', { state: 'online' }),
+        at(6_000, 'script.trigger', {
+          triggerId: RUN,
+          script: 'explain_before_run',
+          reason: 'A member pressed Run',
+          outcome: 'cooldown',
+          taskId: 'py-a',
+        }),
+      ]),
+    );
+    const group = pair.lanes.find((l) => l.id === 'group');
+    expect(group?.markers?.map((m) => m.label)).toEqual([
+      'message',
+      'explain before run: cooldown',
+    ]);
+    expect(group?.bands).toEqual([{ start: 2_000, end: 5_000, kind: 'apart' }]);
+  });
+});
+
+describe('groupLanes', () => {
+  const A = '01a264e3-365f-76ec-99ce-373b016bbfa1';
+  const B = '01a264e3-365f-76ec-99ce-373b016bbfb2';
+  const member = (participantId: string, label: 'Violet' | 'Amber', startedAt: string) => ({
+    participantId,
+    participantCode: 'P001',
+    sessionId: participantId,
+    index: 1,
+    attempt: 1,
+    label,
+    joinedAt: startedAt,
+    startedAt,
+    withdrawn: false,
+    sessionStatus: 'ended' as const,
+    endReason: 'finished' as const,
+  });
+  const group: GroupListItem = {
+    id: RUN,
+    studyId: ids.studyId,
+    conditionId: RUN,
+    code: 'G001',
+    sessionIndex: 1,
+    formation: 'random',
+    team: null,
+    formedAt: '2026-12-11T10:00:10.000Z',
+    endedAt: '2026-12-11T10:05:00.000Z',
+    synthetic: false,
+    conditionName: 'Pairs',
+    // A started 10 s before the group formed, B as it formed.
+    members: [
+      member(A, 'Violet', '2026-12-11T10:00:00.000Z'),
+      member(B, 'Amber', '2026-12-11T10:00:10.000Z'),
+    ],
+    tasks: 2,
+    tasksSolved: 1,
+    status: 'ended',
+  };
+  const by = (participantId: string, e: StoredEvent): StoredEvent => ({ ...e, participantId });
+  const open = (position: number) => ({
+    taskId: 'py-a',
+    taskVersion: 'abcdef012345',
+    position,
+    total: 2,
+  });
+  const trigger = {
+    triggerId: RUN,
+    script: 'role_swap',
+    reason: 'Roles swap every 5 min',
+    outcome: 'delivered',
+    taskId: 'py-a',
+  } as const;
+
+  it('moves each member’s events onto the group’s clock and shares what both logged', () => {
+    const data = groupLanes(group, [
+      by(A, at(10_000, 'task.open', open(1))),
+      by(B, at(0, 'task.open', open(1))),
+      by(A, at(12_000, 'code.edit', SAMPLE_EDIT)),
+      by(B, at(3_000, 'code.edit', SAMPLE_EDIT)),
+      by(A, at(70_000, 'script.trigger', trigger)),
+      by(B, at(60_000, 'script.trigger', trigger)),
+      by(B, at(61_000, 'chat.message', { messageId: RUN, taskId: 'py-a', text: 'my turn' })),
+      by(A, at(130_000, 'task.open', open(2))),
+      by(B, at(120_000, 'task.open', open(2))),
+    ]);
+    expect(data.durationMs).toBe(290_000);
+    const lane = (id: string) => data.lanes.find((l) => l.id === id);
+    expect(lane('tasks')?.markers?.map((m) => [m.t, m.label])).toEqual([
+      [0, '1. py-a'],
+      [120_000, '2. py-a'],
+    ]);
+    expect(lane('scripts')?.markers).toEqual([
+      { t: 60_000, kind: 'delivered', label: 'roles: delivered' },
+    ]);
+    expect(lane('chat')?.markers?.map((m) => m.label)).toEqual(['Amber: my turn']);
+    expect([...(lane(`member-${A}`)?.edits ?? [])]).toEqual([2_000]);
+    expect([...(lane(`member-${B}`)?.edits ?? [])]).toEqual([3_000]);
+    expect(lane(`member-${A}`)?.member).toBe('Violet');
+    // Neither member reported anything, so neither has a self-reports lane.
+    expect(data.lanes.map((l) => l.id)).toEqual([
+      'tasks',
+      'chat',
+      'scripts',
+      `member-${A}`,
+      `member-${B}`,
+    ]);
+  });
+
+  it('adds a lane of check-ins and hint ratings under the member who gave them', () => {
+    const data = groupLanes(group, [
+      by(
+        B,
+        at(5_000, 'checkin.response', {
+          checkinId: RUN,
+          outcome: 'answered',
+          itemId: 'stuck',
+          rtMs: 900,
+        }),
+      ),
+      by(B, at(8_000, 'hint.rated', { hintId: RUN, rating: 'helpful' })),
+    ]);
+    expect(data.lanes.map((l) => l.id).slice(-3)).toEqual([
+      `member-${A}`,
+      `member-${B}`,
+      `member-${B}-reports`,
+    ]);
+    const reports = data.lanes.at(-1);
+    expect(reports?.label).toBe('Amber self-reports');
+    expect(reports?.markers?.map((m) => [m.t, m.kind])).toEqual([
+      [5_000, 'answered'],
+      [8_000, 'helpful'],
+    ]);
+    expect(reports?.markers?.map((m) => reports.what?.(m))).toEqual([
+      'Amber’s check-in answered: stuck',
+      'Amber rated a hint helpful',
+    ]);
+  });
+
+  it('has no lane for a member who withdrew', () => {
+    const left = {
+      ...group,
+      members: group.members.map((m) => (m.participantId === B ? { ...m, withdrawn: true } : m)),
+    };
+    const data = groupLanes(left, [by(B, at(3_000, 'code.edit', SAMPLE_EDIT))]);
+    expect(data.lanes.map((l) => l.id)).toEqual(['tasks', 'chat', 'scripts', `member-${A}`]);
+  });
+});
+
+const SAMPLE_EDIT = {
+  taskId: 'py-a',
+  docVersion: 1,
+  changes: [{ offset: 0, deleted: 0, inserted: 'x' }],
+};
 
 describe('summarize', () => {
   it('describes every event type', () => {

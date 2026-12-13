@@ -1,4 +1,4 @@
-import type { PayloadOf, SharedRun } from '@tunnelma/shared';
+import type { CollaborationConfig, PayloadOf, SharedRun } from '@tunnelma/shared';
 import {
   ConditionListResponse,
   DEFAULT_COLLABORATION,
@@ -43,7 +43,10 @@ const browser = {
 };
 
 /** An open study whose one condition has the given group size. */
-async function openStudy(groupSize: number): Promise<{ id: string; joinCode: string }> {
+async function openStudy(
+  groupSize: number,
+  collaboration: CollaborationConfig = DEFAULT_COLLABORATION,
+): Promise<{ id: string; joinCode: string }> {
   const created = await app.request('POST', '/api/studies', {
     cookie,
     body: {
@@ -59,7 +62,7 @@ async function openStudy(groupSize: number): Promise<{ id: string; joinCode: str
   ).conditions;
   const patched = await app.request('PATCH', `/api/conditions/${condition?.id ?? ''}`, {
     cookie,
-    body: { groupSize, collaboration: DEFAULT_COLLABORATION },
+    body: { groupSize, collaboration },
   });
   expect(patched.status).toBe(200);
   const opened = await app.request('PATCH', `/api/studies/${study.id}`, {
@@ -278,6 +281,211 @@ describe('chat, runs and tasks', () => {
       2,
     );
     expect(opened).toHaveLength(2);
+  });
+});
+
+describe('collaboration scripts', () => {
+  const scripted: CollaborationConfig = {
+    ...DEFAULT_COLLABORATION,
+    explainBeforeRun: { show: true, cooldownSec: 180 },
+    turnTaking: { show: true, windowSec: 60, share: 0.8, minChars: 10, cooldownSec: 300 },
+  };
+
+  async function scriptedPair(collaboration: CollaborationConfig) {
+    const study = await openStudy(2, collaboration);
+    const a = await participant(study);
+    const b = await participant(study);
+    const ca = await connect(a);
+    const cb = await connect(b);
+    const { group } = await ca.next('group');
+    await cb.next('group');
+    return { a, b, ca, cb, groupId: group.id };
+  }
+
+  const triggers = (groupId: string, script: string, count: number) =>
+    eventsOf({ groupId, type: 'script.trigger', 'payload.script': script }, count);
+
+  it('asks the group to explain before a run, which waits for "Run now"', async () => {
+    const { a, ca, cb, groupId } = await scriptedPair(scripted);
+    const runId = newId();
+    ca.send({ type: 'run.request', runId, taskId: 'py-variables', confirmed: false });
+    const prompt = (await ca.next('prompt')).prompt;
+    expect(prompt).toMatchObject({
+      script: 'explain_before_run',
+      runId,
+      by: a.id,
+      why: 'You pressed Run',
+    });
+    expect((await cb.next('prompt')).prompt).toMatchObject({
+      triggerId: prompt.triggerId,
+      why: 'Violet pressed Run',
+    });
+    expect(ca.messages.some((m) => m.type === 'run.allowed')).toBe(false);
+
+    ca.send({ type: 'run.request', runId, taskId: 'py-variables', confirmed: true });
+    expect((await ca.next('run.allowed')).runId).toBe(runId);
+
+    // A second run in the cooldown starts at once; its trigger is logged as cooldown.
+    const second = newId();
+    cb.send({ type: 'run.request', runId: second, taskId: 'py-variables', confirmed: false });
+    expect((await cb.next('run.allowed')).runId).toBe(second);
+
+    const stored = await triggers(groupId, 'explain_before_run', 4);
+    expect(
+      stored.map((e) => {
+        const p = e.payload as PayloadOf<'script.trigger'>;
+        return [e.sessionId === a.session.id ? 'a' : 'b', p.outcome, p.runId];
+      }),
+    ).toEqual(
+      expect.arrayContaining([
+        ['a', 'delivered', runId],
+        ['b', 'delivered', runId],
+        ['a', 'cooldown', second],
+        ['b', 'cooldown', second],
+      ]),
+    );
+    // One triggerId in both sessions, each with its own event id.
+    const delivered = stored.filter(
+      (e) => (e.payload as PayloadOf<'script.trigger'>).outcome === 'delivered',
+    );
+    expect(new Set(delivered.map((e) => (e.payload as { triggerId: string }).triggerId)).size).toBe(
+      1,
+    );
+    expect(new Set(delivered.map((e) => e._id)).size).toBe(2);
+  });
+
+  it('only logs where students do not see it, and the run starts at once', async () => {
+    const { ca, groupId } = await scriptedPair(DEFAULT_COLLABORATION);
+    const runId = newId();
+    ca.send({ type: 'run.request', runId, taskId: 'py-variables', confirmed: false });
+    expect((await ca.next('run.allowed')).runId).toBe(runId);
+    const [stored] = await triggers(groupId, 'explain_before_run', 2);
+    expect(stored?.payload).toMatchObject({ outcome: 'logged_only', runId });
+    expect(ca.messages.some((m) => m.type === 'prompt')).toBe(false);
+  });
+
+  it('nudges the group when one member does most of the typing', async () => {
+    const { a, b, ca, cb, groupId } = await scriptedPair(scripted);
+    await ca.until(() => ca.text('py-variables').length > 0, 'the starter code');
+    ca.text('py-variables').insert(0, '# Violet types all of this\n');
+    const prompt = (await cb.next('prompt')).prompt;
+    expect(prompt).toMatchObject({ script: 'turn_taking', runId: null });
+    expect(prompt.why).toBe('One member typed 100% of the code in the last 1 min');
+    await ca.next('prompt');
+    const [stored] = await triggers(groupId, 'turn_taking', 2);
+    expect(stored?.payload).toMatchObject({
+      outcome: 'delivered',
+      shares: [
+        { participantId: a.id, share: 1 },
+        { participantId: b.id, share: 0 },
+      ],
+    });
+  });
+});
+
+describe('roles', () => {
+  it('are given when the group forms and swap after the condition’s minutes', async () => {
+    let now = Date.parse('2026-12-13T10:00:00.000Z');
+    const timed = await startTestApp({ live: true, now: () => new Date(now) });
+    try {
+      const login = await timed.login('researcher');
+      const set = await timed.taskSet(login.cookie, ['py-variables']);
+      const created = await timed.request('POST', '/api/studies', {
+        cookie: login.cookie,
+        body: {
+          title: 'Roles',
+          mode: 'course',
+          consentText: DEFAULT_CONSENT_TEXT,
+          schedule: [{ title: 'Session 1', taskSetId: set, opensAt: null, minGapHours: null }],
+        },
+      });
+      const study = StudyResponse.parse(created.body).study;
+      const [condition] = ConditionListResponse.parse(
+        (
+          await timed.request('GET', `/api/studies/${study.id}/conditions`, {
+            cookie: login.cookie,
+          })
+        ).body,
+      ).conditions;
+      await timed.request('PATCH', `/api/conditions/${condition?.id ?? ''}`, {
+        cookie: login.cookie,
+        body: {
+          groupSize: 2,
+          collaboration: { ...DEFAULT_COLLABORATION, roleSwap: { on: true, everyMin: 1 } },
+        },
+      });
+      await timed.request('PATCH', `/api/studies/${study.id}`, {
+        cookie: login.cookie,
+        body: { status: 'active' },
+      });
+      const join = async () => {
+        const joined = JoinResponse.parse(
+          (
+            await timed.request('POST', '/api/participants', {
+              body: { joinCode: study.joinCode, consentVersion: 1, choices: {} },
+            })
+          ).body,
+        );
+        const start = StartSessionResponse.parse(
+          (
+            await timed.request('POST', '/api/sessions', {
+              token: joined.token,
+              body: { client: browser },
+            })
+          ).body,
+        );
+        const client = await TestLiveClient.connect(timed.wsUrl, {
+          token: joined.token,
+          sessionId: start.session.id,
+        });
+        clients.push(client);
+        return { id: joined.participantId, client };
+      };
+      const a = await join();
+      const b = await join();
+
+      const first = (await b.client.next('prompt')).prompt;
+      expect(first).toMatchObject({ script: 'role_swap' });
+      expect(first.text).toBe('Roles: Violet types (driver), you guide (navigator).');
+      expect((await a.client.next('prompt')).prompt.text).toBe(
+        'Roles: You type (driver), Amber guides (navigator).',
+      );
+      expect((await a.client.next('group')).group.driverId).toBe(a.id);
+
+      // A minute with someone connected: Amber drives.
+      const from = b.client.messages.length;
+      now += 60_000;
+      await b.client.until(
+        () =>
+          b.client.messages
+            .slice(from)
+            .some((m) => m.type === 'prompt' && m.prompt.text.startsWith('Swap roles')),
+        'the swap',
+      );
+      const swap = b.client.messages
+        .slice(from)
+        .find((m) => m.type === 'prompt' && m.prompt.script === 'role_swap');
+      expect(swap?.type === 'prompt' && swap.prompt.text).toBe(
+        'Swap roles: You type (driver), Violet guides (navigator).',
+      );
+      expect(
+        b.client.messages.slice(from).some((m) => m.type === 'members' && m.driverId === b.id),
+      ).toBe(true);
+      const stored = await eventually(
+        () =>
+          timed.database.collections.events
+            .find({ type: 'script.trigger', 'payload.script': 'role_swap' })
+            .toArray(),
+        (events) => events.length >= 4,
+      );
+      expect(stored.map((e) => (e.payload as { driverId?: string }).driverId).sort()).toEqual(
+        [a.id, a.id, b.id, b.id].sort(),
+      );
+      const group = await timed.database.collections.groups.findOne({});
+      expect(group?.driverId).toBe(b.id);
+    } finally {
+      await timed.close();
+    }
   });
 });
 

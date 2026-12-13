@@ -1,8 +1,10 @@
 /**
  * Withdrawal and deletion. A withdrawn participant's data leaves exports and views at once and
  * is deleted by the next sweep; their participant row and consent record stay as a tombstone, so
- * the study keeps a true count of who joined and who withdrew. When a closed study's retention
- * period ends, the sweep deletes all its participant data and keeps its settings and audit log.
+ * the study keeps a true count of who joined and who withdrew. A group's shared code stays while
+ * any member has not withdrawn, as it is also their work; once every member has, the sweep deletes
+ * the group and its shared code. When a closed study's retention period ends, the sweep deletes
+ * all its participant data, groups included, and keeps its settings and audit log.
  */
 import { retentionEnd } from '@tunnelma/shared';
 
@@ -84,17 +86,41 @@ export async function deleteWithdrawnData(c: Collections, now: Date): Promise<nu
       c.events.deleteMany({ participantId: p._id }),
       c.sessions.deleteMany({ participantId: p._id }),
     ]);
+    const groups = await deleteGroupsAllWithdrew(c, p._id);
     await c.participants.updateOne({ _id: p._id }, { $set: { dataDeletedAt: now } });
     await audit(c, {
       actor: null,
       action: 'participant.data_deleted',
       studyId: p.studyId,
       target: { kind: 'participant', id: p._id, label: p.code },
-      details: `withdrawn; ${String(events.deletedCount)} events and ${String(sessions.deletedCount)} sessions deleted`,
+      details:
+        `withdrawn; ${String(events.deletedCount)} events and ${String(sessions.deletedCount)} sessions deleted` +
+        (groups.length > 0
+          ? `; every member of ${groups.join(', ')} has withdrawn, so the group and its shared code were deleted`
+          : ''),
       at: now,
     });
   }
   return withdrawn.length;
+}
+
+/** Deletes a participant's groups, with their shared code, once every member has withdrawn. */
+async function deleteGroupsAllWithdrew(c: Collections, participantId: string): Promise<string[]> {
+  const groups = await c.groups.find({ 'members.participantId': participantId }).toArray();
+  const deleted: string[] = [];
+  for (const group of groups) {
+    const staying = await c.participants.countDocuments({
+      _id: { $in: group.members.map((m) => m.participantId) },
+      withdrawnAt: null,
+    });
+    if (staying > 0) continue;
+    await Promise.all([
+      c.groups.deleteOne({ _id: group._id }),
+      c.groupDocs.deleteOne({ _id: group._id }),
+    ]);
+    deleted.push(group.code);
+  }
+  return deleted;
 }
 
 /** Deletes the participant data of closed studies whose retention period has ended. */
@@ -114,8 +140,16 @@ export async function deleteExpiredStudies(c: Collections, now: Date): Promise<n
       c.participants.deleteMany(scope),
       c.consents.deleteMany(scope),
       c.allocations.deleteMany(scope),
+      c.groups.deleteMany(scope),
+      c.groupDocs.deleteMany(scope),
       c.counters.deleteMany({
-        _id: { $in: [`participants:${study._id}`, `participants:${study._id}:test`] },
+        _id: {
+          $in: [
+            `participants:${study._id}`,
+            `participants:${study._id}:test`,
+            `groups:${study._id}`,
+          ],
+        },
       }),
     ]);
     await c.studies.updateOne({ _id: study._id }, { $set: { dataDeletedAt: now } });

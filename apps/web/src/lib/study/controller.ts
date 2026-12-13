@@ -6,6 +6,7 @@ import type {
   CheckinConfig,
   EventType,
   HintShownPayload,
+  LivePrompt,
   PayloadOf,
   SharedRun,
   Task,
@@ -16,10 +17,12 @@ import { CheckinScheduler } from '../checkins/scheduler';
 import type { CheckinCue } from '../checkins/scheduler';
 import type { EditorChange } from '../editor/changes';
 import { EditBuffer, IdleTracker, toCodeChanges } from '../editor/changes';
+import type { RunAnswer } from '../live/group-live';
 import { round3 } from '../logger/clock';
 import { isSolved, runPayloads, sharedRun } from '../runner/run-events';
 import type { CodeRunner, RunResult } from '../runner/types';
-import type { OpenHint, Work, WorkStore } from './work';
+import type { OpenHint, OpenPrompt, Work, WorkStore } from './work';
+import { SEEN_PROMPTS_KEPT } from './work';
 
 /** The part of the logger the controller uses. */
 export interface EventLog {
@@ -38,8 +41,11 @@ export interface OpenCheckin {
 
 /** In a group session: what the controller asks of the live connection. */
 export interface GroupLink {
-  /** Asks whether a run may start; the shared code's version, or null without a connection. */
-  requestRun(runId: string, taskId: string): Promise<number | null>;
+  /**
+   * Asks whether a run may start (`confirmed`: after "Run now"): the shared code's version, or a
+   * prompt to read first; null without a connection.
+   */
+  requestRun(runId: string, taskId: string, confirmed?: boolean): Promise<RunAnswer | null>;
   /** Shows a run's result to the others. */
   shareRun(run: SharedRun): void;
   /** Moves the whole group to another task; false without a connection. */
@@ -68,6 +74,10 @@ export interface StudyState {
   checkin: OpenCheckin | null;
   /** Hints on screen for the task, oldest first. */
   hints: readonly OpenHint[];
+  /** Group sessions: collaboration prompts on screen, oldest first. */
+  prompts: readonly OpenPrompt[];
+  /** This member's run that waits for "Run now" on an explain-before-run prompt. */
+  waitingRun: { runId: string; taskId: string; triggerId: string } | null;
   finished: boolean;
 }
 
@@ -110,6 +120,8 @@ export class StudyController {
   readonly #listeners = new Set<() => void>();
   /** Hints shown in this page, so one that arrives twice appears once. */
   readonly #seenHints = new Set<string>();
+  /** Prompts shown, oldest first (the latest few are kept across reloads). */
+  readonly #seenPrompts: string[] = [];
   #idle: IdleTracker;
   #state: StudyState;
   #read: (taskId: string) => string | null = () => null;
@@ -136,6 +148,7 @@ export class StudyController {
     );
     const hints = (saved?.hints ?? []).filter((h) => h.taskId === options.tasks[position]?.id);
     for (const hint of saved?.hints ?? []) this.#seenHints.add(hint.hintId);
+    this.#seenPrompts.push(...(saved?.seenPrompts ?? []));
     this.#state = {
       position,
       solved,
@@ -147,6 +160,8 @@ export class StudyController {
       runnerError: null,
       checkin: null,
       hints,
+      prompts: group ? (saved?.prompts ?? []) : [],
+      waitingRun: null,
       finished: false,
     };
     this.#idle = new IdleTracker(options.logger.now());
@@ -311,26 +326,94 @@ export class StudyController {
     if (this.#state.problem) this.#set({ problem: null });
   }
 
-  /** Runs the code and the hidden tests. */
+  /**
+   * Runs the code and the hidden tests. In a group the server is asked first; it may ask the
+   * group to explain before the run, which then waits for "Run now" (or Run again).
+   */
   async run(): Promise<void> {
     const task = this.task;
     if (!task || this.#state.running || this.#state.runner !== 'ready' || this.#state.finished) {
       return;
     }
+    const waiting = this.#state.waitingRun;
+    if (waiting) {
+      await this.runNow(waiting.triggerId);
+      return;
+    }
     this.#flushEdits();
     const runId = newId();
-    let docVersion = this.#buffer(task.id).version;
     const group = this.#o.group;
-    if (group) {
-      // The server records the edits so far and says which version of the shared code runs.
-      this.#set({ running: true, problem: null });
-      const allowed = await group.link.requestRun(runId, task.id);
-      if (allowed === null || !this.#stillOn(task.id)) {
-        this.#set({ running: false, ...(allowed === null && { problem: OFFLINE_PROBLEM }) });
-        return;
-      }
-      docVersion = allowed;
+    if (!group) {
+      await this.#execute(task, runId, this.#buffer(task.id).version);
+      return;
     }
+    // The server records the edits so far and says which version of the shared code runs.
+    this.#set({ running: true, problem: null });
+    const answer = await group.link.requestRun(runId, task.id);
+    if (answer === null || !this.#stillOn(task.id)) {
+      this.#set({ running: false, ...(answer === null && { problem: OFFLINE_PROBLEM }) });
+      return;
+    }
+    if (answer.kind === 'prompt') {
+      this.#set({
+        running: false,
+        waitingRun: { runId, taskId: task.id, triggerId: answer.prompt.triggerId },
+      });
+      this.groupPrompt(answer.prompt);
+      return;
+    }
+    await this.#execute(task, runId, answer.docVersion);
+  }
+
+  /** "Run now" on an explain-before-run prompt: the waiting run goes ahead. */
+  async runNow(triggerId: string): Promise<void> {
+    const waiting = this.#state.waitingRun;
+    const group = this.#o.group;
+    const task = this.task;
+    if (!group || !task || waiting?.triggerId !== triggerId || this.#state.running) return;
+    this.#closePrompt(triggerId, 'acknowledged');
+    this.#set({ waitingRun: null, running: true, problem: null });
+    const answer = await group.link.requestRun(waiting.runId, waiting.taskId, true);
+    if (answer?.kind !== 'allowed' || !this.#stillOn(waiting.taskId)) {
+      this.#set({ running: false, ...(answer === null && { problem: OFFLINE_PROBLEM }) });
+      return;
+    }
+    await this.#execute(task, waiting.runId, answer.docVersion);
+  }
+
+  /** A collaboration prompt for the group: shown once, and logged as shown. */
+  groupPrompt(prompt: LivePrompt): void {
+    if (this.#state.finished || this.#seenPrompts.includes(prompt.triggerId)) return;
+    this.#seenPrompts.push(prompt.triggerId);
+    this.#seenPrompts.splice(0, Math.max(0, this.#seenPrompts.length - SEEN_PROMPTS_KEPT));
+    this.#log('script.shown', {
+      triggerId: prompt.triggerId,
+      script: prompt.script,
+      text: prompt.text,
+      why: prompt.why,
+    });
+    // A new role swap or turn-taking nudge takes the place of the last one still on screen.
+    const prompts = this.#state.prompts.filter((p) => {
+      if (p.script !== prompt.script || p.script === 'explain_before_run') return true;
+      this.#log('script.closed', { triggerId: p.triggerId, reason: 'replaced' });
+      return false;
+    });
+    this.#set({ prompts: [...prompts, { ...prompt, shownAt: this.#o.logger.now() }] });
+    this.#saveWork();
+  }
+
+  /** OK on a prompt. */
+  acknowledgePrompt(triggerId: string): void {
+    this.#closePrompt(triggerId, 'acknowledged');
+  }
+
+  /** Closing a prompt; for this member's waiting run, the run does not happen. */
+  dismissPrompt(triggerId: string): void {
+    this.#closePrompt(triggerId, 'dismissed');
+  }
+
+  async #execute(task: Task, runId: string, docVersion: number): Promise<void> {
+    const group = this.#o.group;
     const code = this.#code(task.id);
     this.#log('code.snapshot', { taskId: task.id, docVersion, reason: 'run', code });
     this.#snapshotVersion.set(task.id, docVersion);
@@ -419,6 +502,7 @@ export class StudyController {
   finish(): 'finished' | 'left' {
     this.#leaveTask();
     this.#closeHints('session_end');
+    this.#closePrompts('session_end');
     if (this.#state.checkin) this.#closeCheckin('dismissed');
     const reason = this.#o.tasks.every((t) => this.#state.solved[t.id]) ? 'finished' : 'left';
     this.#log('session.end', { reason });
@@ -451,6 +535,7 @@ export class StudyController {
   #move(position: number, by?: string): void {
     this.#leaveTask();
     this.#closeHints('task_changed');
+    this.#closePrompts('task_changed');
     this.#set({ position, problem: null });
     this.#saveWork();
     this.#opened(by);
@@ -533,6 +618,33 @@ export class StudyController {
     this.#set({ hints: [] });
   }
 
+  #closePrompt(triggerId: string, reason: 'acknowledged' | 'dismissed'): void {
+    const prompt = this.#state.prompts.find((p) => p.triggerId === triggerId);
+    if (!prompt) return;
+    const waiting = this.#state.waitingRun?.triggerId === triggerId;
+    this.#log('script.closed', {
+      triggerId,
+      reason,
+      // For the member whose run waited: from the prompt to "Run now".
+      ...(waiting &&
+        reason === 'acknowledged' && {
+          waitedMs: round3(Math.max(0, this.#o.logger.now() - prompt.shownAt)),
+        }),
+    });
+    this.#set({
+      prompts: this.#state.prompts.filter((p) => p.triggerId !== triggerId),
+      ...(waiting && { waitingRun: null }),
+    });
+    this.#saveWork();
+  }
+
+  #closePrompts(reason: 'task_changed' | 'session_end'): void {
+    if (this.#state.prompts.length === 0 && !this.#state.waitingRun) return;
+    for (const p of this.#state.prompts)
+      this.#log('script.closed', { triggerId: p.triggerId, reason });
+    this.#set({ prompts: [], waitingRun: null });
+  }
+
   #saveWork(): void {
     const tasks: Work['tasks'] = {};
     for (const task of this.#o.tasks) {
@@ -546,6 +658,8 @@ export class StudyController {
       position: this.#state.position,
       tasks,
       hints: [...this.#state.hints],
+      prompts: [...this.#state.prompts],
+      seenPrompts: [...this.#seenPrompts],
     });
   }
 

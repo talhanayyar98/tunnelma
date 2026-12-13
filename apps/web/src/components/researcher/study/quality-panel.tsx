@@ -14,7 +14,7 @@ import { Alert } from '../../ui/alert';
 import { Icon } from '../../ui/icons';
 import { TableSkeleton } from '../study-list';
 import { Section } from './form-parts';
-import { sessionHref, useStudy } from './study-frame';
+import { groupHref, sessionHref, useStudy } from './study-frame';
 
 /** How often the "active now" panel asks again, while the page is visible. */
 const LIVE_POLL_MS = 10_000;
@@ -27,6 +27,7 @@ export function StudyQuality(): ReactNode {
   const sessions = data?.sessions ?? [];
   const flagged = sessions.filter((s) => s.flags.length > 0);
   const shown = onlyFlagged ? flagged : sessions;
+  const groupWork = sessions.some((s) => s.apartMs !== null);
 
   return (
     <div className="editor-layout">
@@ -72,6 +73,11 @@ export function StudyQuality(): ReactNode {
                     <th className="num">Longest silence</th>
                     <th className="num">Hidden</th>
                     <th className="num">Offline</th>
+                    {groupWork && (
+                      <th className="num" title="Time without a live connection to the group">
+                        Apart from group
+                      </th>
+                    )}
                     <th className="num">Clock offset</th>
                     <th className="num">Upload delay</th>
                     <th className="num">Check-ins</th>
@@ -80,7 +86,7 @@ export function StudyQuality(): ReactNode {
                 </thead>
                 <tbody>
                   {shown.map((s) => (
-                    <QualityRow key={s.sessionId} quality={s} />
+                    <QualityRow key={s.sessionId} quality={s} groupWork={groupWork} />
                   ))}
                 </tbody>
               </table>
@@ -100,7 +106,8 @@ export function StudyQuality(): ReactNode {
           <p className="muted small">
             “Arrived” counts the events the browser numbered; events lost at the very end of a page
             load can’t be seen. Upload delay is the time from an event to the server storing it,
-            median and longest.
+            median and longest. “Apart from group”, in group work, is the time a member’s live
+            connection to the group was closed.
           </p>
         </details>
       </Section>
@@ -112,7 +119,13 @@ function ms(value: number | null): string {
   return value === null ? '–' : duration(value);
 }
 
-function QualityRow({ quality: q }: { quality: SessionQuality }): ReactNode {
+function QualityRow({
+  quality: q,
+  groupWork,
+}: {
+  quality: SessionQuality;
+  groupWork: boolean;
+}): ReactNode {
   const { study } = useStudy();
   return (
     <tr data-flagged={q.flags.length > 0 || undefined}>
@@ -132,6 +145,7 @@ function QualityRow({ quality: q }: { quality: SessionQuality }): ReactNode {
       <td className="num">{ms(q.longestSilenceMs)}</td>
       <td className="num">{q.hiddenMs > 0 ? ms(q.hiddenMs) : '–'}</td>
       <td className="num">{q.offlineMs > 0 ? ms(q.offlineMs) : '–'}</td>
+      {groupWork && <td className="num">{q.apartMs ? ms(q.apartMs) : '–'}</td>}
       <td className="num">
         {q.clockOffsetMs === null
           ? '–'
@@ -196,19 +210,47 @@ function LivePanel({ studyId }: { studyId: string }): ReactNode {
     };
   }, [studyId]);
 
-  const sessions = live?.sessions ?? [];
+  const all = live?.sessions ?? [];
+  const waiting = all.filter((s) => s.groupState === 'waiting');
+  const sessions = all.filter((s) => s.groupState !== 'waiting');
+  const groups = new Set(sessions.flatMap((s) => (s.groupCode ? [s.groupCode] : []))).size;
   return (
     <Section
       icon="activity"
       title="Active now"
       hint={
         live
-          ? `${String(sessions.length)} ${sessions.length === 1 ? 'session' : 'sessions'} running · updated every ${String(LIVE_POLL_MS / 1000)} s`
+          ? [
+              `${String(sessions.length)} ${sessions.length === 1 ? 'session' : 'sessions'} running`,
+              groups > 0 && `${String(groups)} ${groups === 1 ? 'group' : 'groups'}`,
+              waiting.length > 0 && `${String(waiting.length)} waiting for a group`,
+              `updated every ${String(LIVE_POLL_MS / 1000)} s`,
+            ]
+              .filter(Boolean)
+              .join(' · ')
           : 'Sessions running at the moment'
       }
     >
       {problem && <Alert tone="error">{problem}</Alert>}
-      {live && sessions.length === 0 && <p className="muted">Nobody is in a session right now.</p>}
+      {live && all.length === 0 && <p className="muted">Nobody is in a session right now.</p>}
+      {waiting.length > 0 && live && (
+        <div className="live-waiting">
+          <h3>Waiting room</h3>
+          <ul className="live-list">
+            {waiting.map((s) => (
+              <li key={s.sessionId}>
+                <span className="live-dot" data-waiting="true" aria-hidden="true" />
+                <Link href={sessionHref(study, s)}>
+                  {s.participantCode}, session {s.index}
+                </Link>
+                <span className="muted small">
+                  waiting {duration(Math.max(0, live.at - Date.parse(s.startedAt)))} for a group
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {sessions.length > 0 && live && (
         <ul className="live-list">
           {sessions.map((s) => {
@@ -219,6 +261,12 @@ function LivePanel({ studyId }: { studyId: string }): ReactNode {
                 <Link href={sessionHref(study, s)}>
                   {s.participantCode}, session {s.index}
                 </Link>
+                {s.groupCode && (
+                  <Link className="tag" href={groupHref(study, s.groupCode)}>
+                    {s.groupCode}
+                  </Link>
+                )}
+                {s.groupState === 'alone' && <span className="tag">alone</span>}
                 <span className="muted small">
                   started {duration(live.at - Date.parse(s.startedAt))} ago · last heard{' '}
                   {duration(Math.max(0, live.at - Date.parse(s.lastSeenAt)))} ago ·{' '}

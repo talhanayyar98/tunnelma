@@ -1,20 +1,21 @@
 'use client';
 
 import type { EventType, SessionEventsResponse } from '@tunnelma/shared';
+import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { api, errorMessage } from '../../lib/api';
 import { percent, qualityOf } from '../../lib/quality';
 import { clock, duration } from '../timeline/draw';
-import { summarize, timelineOf } from '../timeline/lanes';
-import { Timeline } from '../timeline/timeline';
+import { sessionLanes, summarize, timelineOf } from '../timeline/lanes';
+import { SessionLegend, Timeline } from '../timeline/timeline';
 import { Alert } from '../ui/alert';
 import { Icon } from '../ui/icons';
 import { Loading } from '../ui/spinner';
 import { SessionStatus, sessionLength } from './session-list';
 import { QualityFlags } from './study/quality-panel';
-import { useStudy } from './study/study-frame';
+import { groupHref, useStudy } from './study/study-frame';
 
 /**
  * One session of the study whose pages these are: its timeline and every event. `name` is the
@@ -42,7 +43,7 @@ export function SessionView({ name }: { name: string }): ReactNode {
     };
   }, [study.id, name]);
 
-  const timeline = useMemo(() => (data ? timelineOf(data.events) : null), [data]);
+  const timeline = useMemo(() => (data ? sessionLanes(timelineOf(data.events)) : null), [data]);
   const quality = useMemo(() => (data ? qualityOf(data.session, data.events) : null), [data]);
   if (problem) return <Alert tone="error">{problem}</Alert>;
   if (!data || !timeline || !quality) return <Loading>Loading the session…</Loading>;
@@ -59,6 +60,11 @@ export function SessionView({ name }: { name: string }): ReactNode {
         </h2>
         <SessionStatus session={session} />
         {session.synthetic && <span className="tag">synthetic</span>}
+        {session.groupCode && (
+          <Link className="pill" href={groupHref(study, session.groupCode)}>
+            <Icon name="users" size={14} /> Group {session.groupCode}
+          </Link>
+        )}
       </div>
       <p className="session-meta">
         Started {new Date(session.startedAt).toLocaleString()} · {duration(sessionLength(session))}{' '}
@@ -108,7 +114,7 @@ export function SessionView({ name }: { name: string }): ReactNode {
           <h2>No events yet</h2>
         </div>
       ) : (
-        <Timeline data={timeline} />
+        <Timeline data={timeline} legend={<SessionLegend group={session.groupId !== null} />} />
       )}
       <section className="table-card" aria-labelledby="events-title">
         <div className="events-head">

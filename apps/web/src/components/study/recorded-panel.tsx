@@ -75,6 +75,7 @@ export function RecordedPanel({
       <WithdrawDialog
         open={withdrawing}
         token={token}
+        group={group}
         onCancel={() => {
           setWithdrawing(false);
         }}

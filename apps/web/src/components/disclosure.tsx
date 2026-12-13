@@ -5,7 +5,7 @@ import { Icon } from './ui/icons';
 
 /**
  * What is and isn't recorded. The consent screen and the "What's being recorded" panel share it;
- * `group` adds what group sessions record.
+ * `group` adds what group sessions record and what withdrawing leaves of the group's work.
  */
 export function Disclosure({ group = false }: { group?: boolean }): ReactNode {
   const recorded = group
@@ -36,6 +36,7 @@ export function Disclosure({ group = false }: { group?: boolean }): ReactNode {
           ))}
         </ul>
       </div>
+      {group && <p className="disclosure-note">{GROUP_DISCLOSURE.withdrawal}</p>}
     </div>
   );
 }

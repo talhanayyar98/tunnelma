@@ -50,6 +50,12 @@
   --bad-soft: #fee2e2;
   --info-soft: var(--primary-soft);
 
+  /* Group members' colours (the task view gives them lighter values for its dark theme) */
+  --member-violet: #7c3aed;
+  --member-amber: #d97706;
+  --member-teal: #0d9488;
+  --member-rose: #e11d48;
+
   /* Shape and depth */
   --radius-sm: 10px;
   --radius: 12px;

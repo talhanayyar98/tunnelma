@@ -24,6 +24,8 @@ Event schema version: **1.2.0**. Every study export contains a copy of this file
 | `sessions.csv` | One row per session. |
 | `session_summary.csv` | One row per session with counts from its events: the table for comparing conditions. |
 | `conditions.csv` | One row per condition of the study. |
+| `groups.csv` | One row per group: members of a group condition who worked together. |
+| `group_members.csv` | One row per group member, with what they did and their share of the group’s total. Members who withdrew have no row, and the shares count only the others. |
 | `consents.csv` | One row per consent given, with the exact text version. |
 | `task_versions.csv` | One row per task version the study used: those its sessions got and those its schedule fixed. |
 | `schedule.csv` | One row per task of each scheduled session, with the task version it uses. |
@@ -233,11 +235,11 @@ Each element of `readings`:
 
 ### `support.trigger`
 
-A support rule fired, and what followed. Made by the server, in every condition. File: `events_support_trigger.csv`.
+A support rule fired, and what followed. Made by the server, in every condition; in groups, in each member’s session. File: `events_support_trigger.csv`.
 
 | Column | Type | Unit | Required | Description |
 | --- | --- | --- | --- | --- |
-| `triggerId` | id |  | yes | Id of this trigger; links it to the hint it led to. |
+| `triggerId` | id |  | yes | Id of this trigger; links it to the hint it led to. In group sessions, the same in every member’s session. |
 | `rule` | text |  | yes | failed_runs: several failed runs in a short time. idle_after_error: no editing for a while after a failed run. checkin_answer: a check-in answered with one of the chosen options. Values: `failed_runs`, `idle_after_error`, `checkin_answer`. |
 | `reason` | text |  | yes | Plain-language reason, such as "3 failed runs in 2 min". |
 | `taskId` | text |  | yes | Task on screen when the rule fired. |
@@ -373,7 +375,7 @@ A collaboration prompt closed. File: `events_script_closed.csv`.
 | Column | Type | Unit | Required | Description |
 | --- | --- | --- | --- | --- |
 | `triggerId` | id |  | yes | Trigger (see script.trigger). |
-| `reason` | text |  | yes | acknowledged: the member pressed OK, or "Run now". dismissed: they closed it. task_changed: the group moved to another task. session_end: the session ended. Values: `acknowledged`, `dismissed`, `task_changed`, `session_end`. |
+| `reason` | text |  | yes | acknowledged: the member pressed OK, or "Run now". dismissed: they closed it. replaced: a newer prompt of the same script took its place. task_changed: the group moved to another task. session_end: the session ended. Values: `acknowledged`, `dismissed`, `replaced`, `task_changed`, `session_end`. |
 | `waitedMs` | number | ms | no | explain_before_run, for the member who ran: from the prompt to "Run now". |
 
 ## Tables
@@ -447,6 +449,9 @@ One row per session with counts from its events: the table for comparing conditi
 | `isTest` | boolean |  | yes | True for test participants, who are left out of analyses. |
 | `conditionId` | id |  | yes | Condition (see conditions.csv). |
 | `condition` | text |  | yes | Name of the condition. |
+| `groupId` | id |  | no | Group the session was worked in (see groups.csv); empty if none. |
+| `groupCode` | text |  | no | Short code of the group, numbered per study: G001, G002, … |
+| `startedAlone` | boolean |  | yes | True if a group condition’s participant worked alone after the wait limit. |
 | `session` | integer |  | yes | Scheduled session number. |
 | `attempt` | integer |  | yes | Attempt at that scheduled session. |
 | `status` | text |  | yes | active or ended. Values: `active`, `ended`. |
@@ -455,8 +460,8 @@ One row per session with counts from its events: the table for comparing conditi
 | `endedAt` | datetime |  | no | When it ended (server time); empty if not ended. |
 | `durationMs` | number | ms | no | From start to end, server time; empty if not ended. |
 | `tasks` | integer |  | yes | Tasks in the session. |
-| `tasksSolved` | integer |  | yes | Tasks whose tests all passed at least once. |
-| `runs` | integer |  | yes | Code runs. |
+| `tasksSolved` | integer |  | yes | Tasks whose tests all passed at least once; in a group, by a run of any member. |
+| `runs` | integer |  | yes | Code runs; in a group, those this participant started. |
 | `failedRuns` | integer |  | yes | Runs that ended in an error or a time limit, or whose tests did not all pass (as the support rules count them). |
 | `checkinsShown` | integer |  | yes | Check-ins shown. |
 | `checkinsAnswered` | integer |  | yes | Check-ins answered. |
@@ -465,6 +470,8 @@ One row per session with counts from its events: the table for comparing conditi
 | `hintsShown` | integer |  | yes | Hints the participant saw. |
 | `hintsHelpful` | integer |  | yes | Hints rated helpful. |
 | `hintsNotHelpful` | integer |  | yes | Hints rated not helpful. |
+| `chatMessages` | integer |  | yes | Chat messages the participant sent (group work). |
+| `promptsShown` | integer |  | yes | Collaboration prompts the participant saw (group work). |
 
 ### `conditions.csv`
 
@@ -494,6 +501,53 @@ One row per condition of the study.
 | `collaboration.turnTaking.cooldownSec` | integer | s | yes | Least time between two nudges in a group. |
 | `createdAt` | datetime |  | yes | When the condition was created. |
 | `synthetic` | boolean |  | yes | True for demo data made by the seed script. |
+
+### `groups.csv`
+
+One row per group: members of a group condition who worked together.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `groupId` | id |  | yes | Group id, as in the groupId of events and sessions. |
+| `groupCode` | text |  | yes | Short code of the group, numbered per study: G001, G002, … |
+| `conditionId` | id |  | yes | Condition of every member (see conditions.csv). |
+| `condition` | text |  | yes | Name of the condition. |
+| `session` | integer |  | yes | Scheduled session the group worked on. |
+| `formation` | text |  | yes | random: groups form from the waiting room, first come, first served, anew for every session. manual: teams of participant codes made by the researchers, the same in every session. Values: `random`, `manual`. |
+| `team` | integer |  | no | Team the members came from (manual formation); empty for random formation. |
+| `size` | integer |  | yes | Members, including any who withdrew (they have no row in group_members.csv). |
+| `formedAt` | datetime |  | yes | When the group formed (server time). |
+| `endedAt` | datetime |  | no | When the last member’s session ended; empty while any is active. |
+| `durationMs` | number | ms | no | From forming to ending, server time; empty while active. |
+| `tasksSolved` | integer |  | yes | Tasks a run of the group solved. |
+| `synthetic` | boolean |  | yes | True for demo data made by the seed script. |
+
+### `group_members.csv`
+
+One row per group member, with what they did and their share of the group’s total. Members who withdrew have no row, and the shares count only the others.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `groupId` | id |  | yes | Group (see groups.csv). |
+| `groupCode` | text |  | yes | Short code of the group, numbered per study: G001, G002, … |
+| `participantId` | id |  | yes | Member (see participants.csv). |
+| `participantCode` | text |  | yes | Short pseudonymous code, numbered per study: P001, P002, … for participants, T001, … for test participants. |
+| `sessionId` | id |  | yes | The member’s session (see sessions.csv). |
+| `label` | text |  | yes | Colour name the group saw. Values: `Violet`, `Amber`, `Teal`, `Rose`. |
+| `joinedAt` | datetime |  | yes | When the member joined the group. |
+| `charsTyped` | integer |  | yes | Characters the member typed into the shared code (from code.edit). |
+| `charsDeleted` | integer |  | yes | Characters the member deleted from the shared code. |
+| `runs` | integer |  | yes | Runs the member started. |
+| `failedRuns` | integer |  | yes | Of those, runs that ended in an error or a time limit, or whose tests did not all pass. |
+| `chatMessages` | integer |  | yes | Chat messages the member sent. |
+| `driverMinutes` | number | min | yes | Time as driver, from each role swap to the next; 0 without roles. |
+| `promptsShown` | integer |  | yes | Collaboration prompts the member saw. |
+| `shareTyped` | number |  | no | The member’s share of the group’s typed characters, 0 to 1; empty if the group had none. |
+| `shareDeleted` | number |  | no | The member’s share of the group’s deleted characters, 0 to 1; empty if the group had none. |
+| `shareRuns` | number |  | no | The member’s share of the group’s runs, 0 to 1; empty if the group had none. |
+| `shareFailedRuns` | number |  | no | The member’s share of the group’s failed runs, 0 to 1; empty if the group had none. |
+| `shareChatMessages` | number |  | no | The member’s share of the group’s chat messages, 0 to 1; empty if the group had none. |
+| `shareDriver` | number |  | no | The member’s share of the group’s time with a driver, 0 to 1; empty if the group had none. |
 
 ### `consents.csv`
 

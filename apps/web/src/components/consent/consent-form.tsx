@@ -212,7 +212,7 @@ export function ConsentDecision({
       </section>
       <section className="consent-short" aria-labelledby="in-short">
         <h2 id="in-short">In short</h2>
-        <Disclosure />
+        <Disclosure group={info.groupWork} />
       </section>
       <form
         className="card consent-form"

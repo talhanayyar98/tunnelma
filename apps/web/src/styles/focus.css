@@ -416,6 +416,19 @@ body:has(.theme-focus)::before {
   }
 }
 
+/* The left column: the task brief, and in group sessions with chat the chat below it. */
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  min-width: 0;
+  min-height: 0;
+}
+
+.side > .brief {
+  flex: 1;
+}
+
 /* The task brief: a step lighter than the editor, so the task and the code read as two panels. */
 
 .brief {
@@ -616,6 +629,39 @@ body:has(.theme-focus)::before {
   color: var(--accent-ink);
 }
 
+/* Collaboration prompts: like a hint, in the brand's violet, for the whole group */
+.prompt-card {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid rgb(139 92 246 / 40%);
+  border-radius: 12px;
+  background: rgb(139 92 246 / 12%);
+  animation: hint-in 240ms ease-out;
+}
+
+.prompt-card header {
+  display: flex;
+  gap: 0.45rem;
+  align-items: center;
+  color: #c4b5fd;
+}
+
+.prompt-card header button {
+  margin-left: auto;
+}
+
+.prompt-text {
+  margin: 0;
+  color: #ede9fe;
+  font-weight: 550;
+}
+
+.prompt-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
 @keyframes hint-in {
   from {
     opacity: 0;
@@ -624,7 +670,8 @@ body:has(.theme-focus)::before {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hint-card {
+  .hint-card,
+  .prompt-card {
     animation: none;
   }
 }
@@ -1663,6 +1710,11 @@ body:has(.theme-focus)::before {
     height: 22rem;
   }
 
+  .chat {
+    flex: none;
+    height: 22rem;
+  }
+
   .panel {
     flex: none;
   }
@@ -1783,6 +1835,182 @@ body:has(.theme-focus)::before {
 
 .run-by {
   color: var(--muted);
+}
+
+/* The group chat, under the task brief */
+.chat {
+  position: relative;
+  display: flex;
+  flex: 0 0 clamp(14rem, 38%, 22rem);
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid rgb(148 163 184 / 18%);
+  border-radius: 16px;
+  background: linear-gradient(180deg, #1a2034, #161b2c);
+  box-shadow:
+    var(--shadow),
+    inset 0 1px 0 rgb(255 255 255 / 5%);
+  animation: rise-in 450ms var(--ease-out) both;
+}
+
+.chat-head {
+  display: flex;
+  gap: 0.45rem;
+  align-items: center;
+  min-height: 2.4rem;
+  margin: 0;
+  padding: 0 1rem;
+  border-bottom: 1px solid var(--border);
+  color: #8b95b0;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.chat-lines {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.7rem;
+  min-height: 0;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-color: rgb(148 163 184 / 25%) transparent;
+  scrollbar-width: thin;
+}
+
+.chat-empty {
+  margin: auto 0;
+  color: var(--subtle);
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+.chat-task {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+  margin: 0 0 0.55rem;
+  color: #6b7592;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.chat-task::before,
+.chat-task::after {
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+  content: '';
+}
+
+.chat-who {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+  margin: 0 0 0.2rem;
+  font-size: 0.8rem;
+}
+
+.chat-who strong {
+  color: var(--member, var(--text));
+  font-weight: 700;
+}
+
+.chat-who time {
+  color: #5b6582;
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.chat-text {
+  padding-left: 0.9rem;
+  color: #dbe1ef;
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.chat-text p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.chat-text + .chat-text {
+  margin-top: 0.15rem;
+}
+
+.chat-text[data-state='sending'] p {
+  opacity: 0.6;
+}
+
+.chat-text[data-state='failed'] p {
+  color: #fca5a5;
+}
+
+.chat-state {
+  color: var(--subtle);
+  font-size: 0.75rem;
+}
+
+.chat-unseen {
+  position: absolute;
+  bottom: 6.2rem;
+  left: 50%;
+  gap: 0.3rem;
+  border-radius: var(--radius-full);
+  box-shadow: var(--shadow);
+  transform: translateX(-50%);
+}
+
+.chat-form {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-end;
+  padding: 0.6rem 0.75rem 0.25rem;
+  border-top: 1px solid var(--border);
+  background: rgb(7 10 19 / 22%);
+}
+
+.chat-form textarea {
+  flex: 1;
+  min-height: 2.4rem;
+  max-height: 6rem;
+  resize: none;
+  font-family: var(--font-sans);
+  font-size: 0.9rem;
+  field-sizing: content;
+}
+
+.chat-form button {
+  flex: none;
+  width: 2.4rem;
+  height: 2.4rem;
+}
+
+.chat-foot {
+  margin: 0;
+  padding: 0.1rem 0.9rem 0.55rem;
+  background: rgb(7 10 19 / 22%);
+  color: #5b6582;
+  font-size: 0.72rem;
+}
+
+.chat-count {
+  color: var(--accent-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat {
+    animation: none;
+  }
 }
 
 /* The waiting room */

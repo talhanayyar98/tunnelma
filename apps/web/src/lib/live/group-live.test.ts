@@ -207,7 +207,7 @@ describe('GroupLive', () => {
       confirmed: false,
     });
     socket.message({ type: 'run.allowed', runId: ID_R1, docVersion: 7 });
-    await expect(allowed).resolves.toBe(7);
+    await expect(allowed).resolves.toEqual({ kind: 'allowed', docVersion: 7 });
 
     // Without an answer in time, or without a connection, the run does not start.
     const late = live.requestRun(ID_R2, 'py-a');
@@ -217,6 +217,59 @@ describe('GroupLive', () => {
     socket.drop(1006);
     await expect(dropped).resolves.toBeNull();
     await expect(live.requestRun(ID_R4, 'py-a')).resolves.toBeNull();
+  });
+
+  it('answers a run with the prompt the group got before it, and tells the listeners', async () => {
+    const { live, socket } = setup();
+    const heard: string[] = [];
+    live.listen({ prompt: (p) => heard.push(`${p.script} ${p.triggerId}`) });
+    socket.open();
+    socket.message({ type: 'group', group: GROUP });
+    const answer = live.requestRun(ID_R1, 'py-a');
+    const prompt = {
+      triggerId: ID_R2,
+      script: 'explain_before_run' as const,
+      text: 'Before you run it, tell each other what you expect to happen.',
+      why: 'You pressed Run',
+      runId: ID_R1,
+      by: ID_PA,
+    };
+    socket.message({ type: 'prompt', prompt });
+    await expect(answer).resolves.toEqual({ kind: 'prompt', prompt });
+    expect(heard).toEqual([`explain_before_run ${ID_R2}`]);
+
+    // "Run now" asks again, confirmed.
+    const confirmed = live.requestRun(ID_R1, 'py-a', true);
+    expect(socket.json().at(-1)).toMatchObject({ type: 'run.request', confirmed: true });
+    socket.message({ type: 'run.allowed', runId: ID_R1, docVersion: 3 });
+    await expect(confirmed).resolves.toEqual({ kind: 'allowed', docVersion: 3 });
+
+    // Another member's run prompt reaches the listeners only.
+    socket.message({ type: 'prompt', prompt: { ...prompt, triggerId: ID_R3, by: ID_PB } });
+    expect(heard).toHaveLength(2);
+  });
+
+  it('keeps prompts that came before anyone listened for the first listener', () => {
+    const { live, socket } = setup();
+    socket.open();
+    socket.message({ type: 'group', group: GROUP });
+    const roles = {
+      triggerId: ID_R2,
+      script: 'role_swap' as const,
+      text: 'Roles: You type (driver), Amber guides (navigator).',
+      why: 'Roles are given when the group forms and swap every 5 min',
+      runId: null,
+      by: null,
+    };
+    socket.message({ type: 'prompt', prompt: roles });
+    live.listen({ task: () => undefined });
+    const heard: string[] = [];
+    live.listen({ prompt: (p) => heard.push(p.triggerId) });
+    expect(heard).toEqual([ID_R2]);
+    // Only once.
+    const later: string[] = [];
+    live.listen({ prompt: (p) => later.push(p.triggerId) });
+    expect(later).toEqual([]);
   });
 
   it('passes task moves and runs to its listeners and keeps the group up to date', () => {
@@ -264,6 +317,60 @@ describe('GroupLive', () => {
     expect(live.getState().phase).toEqual({ kind: 'ended', code: LIVE_CLOSE.sessionEnded });
     vi.advanceTimersByTime(60_000);
     expect(FakeSocket.all).toHaveLength(2);
+  });
+
+  it('shows a chat message as pending until the server confirms it', () => {
+    const { live, socket } = setup();
+    socket.open();
+    socket.message({ type: 'group', group: GROUP });
+    expect(live.sendChat('py-a', '   ')).toBe(false);
+    expect(live.sendChat('py-a', 'x'.repeat(501))).toBe(false);
+
+    expect(live.sendChat('py-a', '  shall I type?  ')).toBe(true);
+    const sent = socket.json().at(-1);
+    expect(sent).toMatchObject({ type: 'chat.send', taskId: 'py-a', text: 'shall I type?' });
+    const messageId = sent?.type === 'chat.send' ? sent.messageId : '';
+    expect(live.getState().pending).toMatchObject([{ messageId, failed: false }]);
+
+    socket.message({
+      type: 'chat',
+      lines: [
+        {
+          messageId,
+          participantId: ID_PA,
+          taskId: 'py-a',
+          text: 'shall I type?',
+          at: '2026-12-13T10:00:00.000Z',
+        },
+      ],
+    });
+    expect(live.getState().pending).toEqual([]);
+    expect(live.getState().chat).toHaveLength(1);
+    // A line that arrives again (the history after a reconnection) shows once.
+    socket.message({ type: 'chat', lines: live.getState().chat.slice() });
+    expect(live.getState().chat).toHaveLength(1);
+  });
+
+  it('marks a chat message that is not confirmed in time, and sends it again with its id', () => {
+    const { live, socket } = setup();
+    socket.open();
+    socket.message({ type: 'group', group: GROUP });
+    live.sendChat('py-a', 'hello?');
+    const first = socket.json().at(-1);
+    vi.advanceTimersByTime(10_000);
+    expect(live.getState().pending).toMatchObject([{ failed: true }]);
+
+    const messageId = first?.type === 'chat.send' ? first.messageId : '';
+    expect(live.resendChat(messageId)).toBe(true);
+    expect(socket.json().at(-1)).toEqual(first);
+    expect(live.getState().pending).toMatchObject([{ failed: false }]);
+    live.discardChat(messageId);
+    expect(live.getState().pending).toEqual([]);
+
+    // Without a connection nothing is sent, so the page keeps the text.
+    socket.drop(1006);
+    expect(live.sendChat('py-a', 'still there?')).toBe(false);
+    expect(live.getState().pending).toEqual([]);
   });
 
   it('shares this member’s cursor only when it moves', () => {

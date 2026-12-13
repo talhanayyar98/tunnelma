@@ -30,6 +30,10 @@ export const FLAG_LABEL: Record<QualityFlag, { label: string; text: string }> = 
   },
   no_clock_sync: { label: 'No clock sync', text: 'The browser never synchronised its clock.' },
   consent_withdrawn: { label: 'Consent withdrawn', text: 'The participant withdrew consent.' },
+  started_alone: {
+    label: 'Started alone',
+    text: 'A group condition, but no group formed within the wait limit: the participant worked alone.',
+  },
 };
 
 export function qualityEventOf(e: StoredEvent): QualityEvent {
@@ -42,7 +46,7 @@ export function qualityEventOf(e: StoredEvent): QualityEvent {
     pageLoadId: e.pageLoadId,
     seq: e.seq,
     clockOffsetMs: e.clockOffsetMs,
-    state: e.type === 'page.state' ? e.payload.state : undefined,
+    state: e.type === 'page.state' || e.type === 'group.presence' ? e.payload.state : undefined,
     estimateMs: e.type === 'clock.sync' ? e.payload.estimateMs : undefined,
     outcome: e.type === 'checkin.response' ? e.payload.outcome : undefined,
   };
@@ -62,6 +66,7 @@ export function qualityOf(
       status: session.status,
       rejectedEvents: session.rejectedEvents,
       consentWithdrawn: false,
+      groupState: session.groupState,
     },
     events.map(qualityEventOf),
   );

@@ -49,7 +49,8 @@ function toQualityEvent(doc: QualityDoc): QualityEvent {
     pageLoadId: doc.pageLoadId,
     seq: doc.seq,
     clockOffsetMs: doc.clockOffsetMs,
-    state: doc.type === 'page.state' ? doc.payload?.state : undefined,
+    state:
+      doc.type === 'page.state' || doc.type === 'group.presence' ? doc.payload?.state : undefined,
     estimateMs: doc.type === 'clock.sync' ? doc.payload?.estimateMs : undefined,
     outcome: doc.type === 'checkin.response' ? doc.payload?.outcome : undefined,
   };
@@ -100,13 +101,17 @@ export async function studyQuality(
         status: s.status,
         rejectedEvents: s.rejectedEvents,
         consentWithdrawn: consentWithdrawn.has(s.participantId),
+        groupState: s.groupState,
       },
       eventsOf.get(s._id) ?? [],
     ),
   );
 }
 
-/** Sessions running now, with how many events each sent in the last minute. */
+/**
+ * Sessions running now, with how many events each sent in the last minute, and for group work
+ * whether each is waiting for its group or in one.
+ */
 export async function liveSessions(
   ctx: AppContext,
   study: Pick<StudyDoc, '_id'>,
@@ -117,7 +122,8 @@ export async function liveSessions(
     .sort({ startedAt: 1 })
     .toArray();
   if (sessions.length === 0) return [];
-  const [participants, recent] = await Promise.all([
+  const groupIds = [...new Set(sessions.flatMap((s) => (s.groupId ? [s.groupId] : [])))];
+  const [participants, recent, groups] = await Promise.all([
     ctx.c.participants
       .find(
         { _id: { $in: sessions.map((s) => s.participantId) } },
@@ -136,7 +142,9 @@ export async function liveSessions(
         { $group: { _id: '$sessionId', n: { $sum: 1 } } },
       ])
       .toArray(),
+    ctx.c.groups.find({ _id: { $in: groupIds } }, { projection: { code: 1 } }).toArray(),
   ]);
+  const codeOf = new Map(groups.map((g) => [g._id, g.code]));
   const byId = new Map(participants.map((p) => [p._id, p]));
   const counts = new Map(recent.map((r) => [r._id, r.n]));
   return sessions.flatMap((s) => {
@@ -151,6 +159,8 @@ export async function liveSessions(
         startedAt: s.startedAt.toISOString(),
         lastSeenAt: s.lastSeenAt.toISOString(),
         eventsLastMinute: counts.get(s._id) ?? 0,
+        groupState: s.groupState,
+        groupCode: s.groupId ? (codeOf.get(s.groupId) ?? null) : null,
       },
     ];
   });
