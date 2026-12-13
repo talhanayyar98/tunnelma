@@ -140,17 +140,64 @@ export type GroupState = z.infer<typeof GroupState>;
 export function scriptReason(
   script: ScriptKind,
   config: CollaborationConfig,
-  share?: number,
+  detail: { share?: number; first?: boolean; driverFinished?: boolean } = {},
 ): string {
   switch (script) {
-    case 'role_swap':
-      return `Roles swap every ${String(config.roleSwap.everyMin)} min`;
+    case 'role_swap': {
+      const every = `every ${String(config.roleSwap.everyMin)} min`;
+      if (detail.first) return `Roles are given when the group forms and swap ${every}`;
+      if (detail.driverFinished) return 'The driver finished their session';
+      return `Roles swap ${every}`;
+    }
     case 'explain_before_run':
-      return 'Someone pressed Run';
+      return 'A member pressed Run';
     case 'turn_taking': {
-      const percent = Math.round((share ?? config.turnTaking.share) * 100);
+      const percent = Math.round((detail.share ?? config.turnTaking.share) * 100);
       const minutes = Math.round(config.turnTaking.windowSec / 60);
       return `One member typed ${String(percent)}% of the code in the last ${String(minutes)} min`;
     }
+  }
+}
+
+/** How one member sees the group when a prompt appears. */
+export interface PromptView {
+  /** The member who sees it. */
+  you: string;
+  /** The members still working, in joining order. */
+  members: readonly { participantId: string; label: MemberLabel }[];
+  driverId: string | null;
+  /** role_swap: the roles are given for the first time. */
+  first?: boolean;
+}
+
+/** "Amber", "you and Amber", "Amber, Teal and Rose". */
+function nameList(names: readonly string[]): string {
+  if (names.length <= 1) return names[0] ?? '';
+  return `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}`;
+}
+
+/** The text of a collaboration prompt as one member sees it. */
+export function scriptPromptText(script: ScriptKind, view: PromptView): string {
+  switch (script) {
+    case 'role_swap': {
+      const nameOf = (id: string | null): string =>
+        id === view.you ? 'you' : (view.members.find((m) => m.participantId === id)?.label ?? '');
+      const driver = nameOf(view.driverId);
+      const navigators = view.members
+        .filter((m) => m.participantId !== view.driverId)
+        .map((m) => nameOf(m.participantId))
+        // "you" first: "you and Teal guide".
+        .sort((a, b) => Number(b === 'you') - Number(a === 'you'));
+      const start = view.first ? 'Roles' : 'Swap roles';
+      const types = driver === 'you' ? 'You type' : `${driver} types`;
+      if (navigators.length === 0) return `${start}: ${types} (driver).`;
+      const guide = navigators.length === 1 && navigators[0] !== 'you' ? 'guides' : 'guide';
+      const role = navigators.length === 1 ? 'navigator' : 'navigators';
+      return `${start}: ${types} (driver), ${nameList(navigators)} ${guide} (${role}).`;
+    }
+    case 'explain_before_run':
+      return 'Before you run it, tell each other what you expect to happen.';
+    case 'turn_taking':
+      return 'One of you has done most of the typing for a while. How about switching who types?';
   }
 }
