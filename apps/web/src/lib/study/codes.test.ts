@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { codesCsv } from './codes';
 
 describe('codesCsv', () => {
-  it('lists each code, quoting names that need it', () => {
+  it('lists each code with its team, quoting names that need it', () => {
     const csv = codesCsv(
       [
         {
@@ -12,7 +12,7 @@ describe('codesCsv', () => {
           personalCode: 'K7MP-4QXT',
           conditionId: 'c1',
           isTest: false,
-          team: null,
+          team: 3,
         },
         {
           id: 'b',
@@ -26,9 +26,9 @@ describe('codesCsv', () => {
       (id) => (id === 'c1' ? 'Hints, "short"' : 'assigned at first join'),
     );
     expect(csv).toBe(
-      'participant,personal_code,condition,test\r\n' +
-        'P001,K7MP-4QXT,"Hints, ""short""",no\r\n' +
-        'T001,ABCD-EFGH,assigned at first join,yes\r\n',
+      'participant,personal_code,condition,team,test\r\n' +
+        'P001,K7MP-4QXT,"Hints, ""short""",3,no\r\n' +
+        'T001,ABCD-EFGH,assigned at first join,,yes\r\n',
     );
   });
 });

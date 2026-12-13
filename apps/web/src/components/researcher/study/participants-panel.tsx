@@ -40,6 +40,7 @@ export function StudyParticipants(): ReactNode {
     id === null
       ? 'assigned at first join'
       : (conditions.data?.conditions.find((c) => c.id === id)?.name ?? id);
+  const teams = list.data?.participants.some((p) => p.team !== null) ?? false;
 
   return (
     <div className="editor-layout">
@@ -81,6 +82,7 @@ export function StudyParticipants(): ReactNode {
                 <tr>
                   <th>Participant</th>
                   <th>Condition</th>
+                  {teams && <th className="num">Team</th>}
                   <th>Status</th>
                   <th className="num">Sessions done</th>
                   <th className="num">Consent version</th>
@@ -96,6 +98,7 @@ export function StudyParticipants(): ReactNode {
                       {p.synthetic && <span className="tag">synthetic</span>}
                     </td>
                     <td>{conditionName(p.conditionId)}</td>
+                    {teams && <td className="num">{p.team ?? '–'}</td>}
                     <td className="muted">{statusOf(p)}</td>
                     <td className="num">
                       {p.sessionsDone} of {study.schedule.length}
@@ -235,6 +238,12 @@ function MakeCodes({ onMade }: { onMade: (rows: Made) => void }): ReactNode {
   // Real participants get their condition from the assignment unless it is manual; test codes may
   // pick one, to try a condition.
   const canChoose = manual || isTest;
+  const chosen = canChoose
+    ? conditions.data?.conditions.find((c) => c.id === conditionId)
+    : undefined;
+  // Teams of the condition's group size, when researchers form the groups.
+  const teamSize =
+    study.grouping.method === 'manual' && chosen && chosen.groupSize > 1 ? chosen.groupSize : null;
 
   const make = async (): Promise<void> => {
     setMaking(true);
@@ -242,7 +251,7 @@ function MakeCodes({ onMade }: { onMade: (rows: Made) => void }): ReactNode {
     try {
       const { participants } = await api(`/studies/${study.id}/participants`, {
         method: 'POST',
-        body: { count, isTest, conditionId: canChoose ? conditionId : null },
+        body: { count, isTest, conditionId: canChoose ? conditionId : null, teamSize },
         schema: CreateParticipantsSchema,
       });
       onMade(participants);
@@ -268,11 +277,11 @@ function MakeCodes({ onMade }: { onMade: (rows: Made) => void }): ReactNode {
         <fieldset disabled={making} className="section-body">
           <div className="row">
             <label>
-              How many
+              {teamSize === null ? 'How many' : `How many teams of ${String(teamSize)}`}
               <input
                 type="number"
                 min={1}
-                max={200}
+                max={teamSize === null ? 200 : Math.floor(200 / teamSize)}
                 required
                 value={count}
                 onChange={(e) => {
@@ -311,6 +320,11 @@ function MakeCodes({ onMade }: { onMade: (rows: Made) => void }): ReactNode {
               </select>
             </label>
           </div>
+          {teamSize !== null && (
+            <p className="field-hint">
+              {count * teamSize} codes: each team of {teamSize} works together in every session.
+            </p>
+          )}
           {study.status !== 'active' && (
             <p className="field-hint">
               The codes work once the study is open; you can make them while it is a draft.
@@ -340,6 +354,7 @@ function NewCodes({
   const { study } = useStudy();
   const joinUrl = typeof window === 'undefined' ? '/join' : `${window.location.origin}/join`;
   const csv = codesCsv(rows, conditionName);
+  const teams = rows.some((r) => r.team !== null);
   return (
     <section className="card section new-codes" aria-labelledby="new-codes-title">
       <header className="card-head">
@@ -384,6 +399,7 @@ function NewCodes({
                 <th>Participant</th>
                 <th>Personal code</th>
                 <th>Condition</th>
+                {teams && <th className="num">Team</th>}
               </tr>
             </thead>
             <tbody>
@@ -397,6 +413,7 @@ function NewCodes({
                     <code className="personal-code">{r.personalCode}</code>
                   </td>
                   <td>{conditionName(r.conditionId)}</td>
+                  {teams && <td className="num">{r.team ?? '–'}</td>}
                 </tr>
               ))}
             </tbody>
@@ -412,7 +429,10 @@ function NewCodes({
               Go to <strong>{joinUrl}</strong>, choose “I have a personal code” and enter:
             </p>
             <p className="personal-code">{r.personalCode}</p>
-            <p className="muted">Keep this code: you need it for each session. ({r.code})</p>
+            <p className="muted">
+              Keep this code: you need it for each session. ({r.code}
+              {r.team !== null && `, team ${String(r.team)}`})
+            </p>
           </div>
         ))}
       </div>
