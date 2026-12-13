@@ -1,5 +1,97 @@
 # Progress
 
+## Phase 3: Collaboration
+
+Status: built on branch `phase-3` on 2026-12-12 and 2026-12-13, awaiting review. Plan approved on 2026-12-12 ([plans/phase-3.md](plans/phase-3.md)). Decisions in [ADR 0013](adr/0013-live-connection.md) (live connection) and [ADR 0014](adr/0014-groups-and-attribution.md) (groups and attribution), and in the [biometrics note](ethics/biometrics.md), which has two new questions for the data protection officer.
+
+### Done
+
+- **Shared schemas:** groups, how groups form, collaboration settings per condition, live messages, the group export rows, and event schema 1.2.0 with `group.formed`, `group.presence`, `chat.message`, `script.trigger`, `script.shown`, `script.closed` and `task.open.by`. Migration `2026-12-004-groups` gives existing studies, conditions and participants the solo defaults.
+- **Live connection** ([ADR 0013](adr/0013-live-connection.md)):
+  - One WebSocket per browser in a group session, at `/api/live`, through the web server's rewrite like every other call. Forwarding was tested under `next dev` and with the standalone build, so no reverse proxy is needed.
+  - Login with the first message, never in the URL.
+  - Binary frames carry Yjs sync and cursors; text frames carry JSON messages checked with Zod.
+  - A heartbeat, and reconnection with backoff.
+  - One room per group in the API. Each group's document is saved to `groupDocs`, so a restart loses only the connections.
+- **Groups** ([ADR 0014](adr/0014-groups-and-attribution.md)):
+  - Every member keeps their own session, and the sessions share a `groupId`.
+  - Groups form first come, first served from a waiting room per condition and scheduled session, or from teams of codes the researcher makes. After the wait limit (5 minutes by default) a student can start alone.
+  - Members appear as Violet, Amber, Teal and Rose. A group ends when every member's session has ended.
+- **Attribution:**
+  - The server records `code.edit` from the shared document, one member and at most one second per event, with a `docVersion` per task. The events rebuild the shared code exactly, which a test with random concurrent edits checks.
+  - Browsers in a group send no `code.edit`, and the API refuses it from them.
+  - Runs, chat messages and check-ins belong to the member who made them; `task.open` names who moved the group.
+  - Triggers about the whole group go into every working member's session under one `triggerId`.
+- **Student side:**
+  - **Waiting room:** how many members are there and how long the student has waited (by the server's clock), "Start on my own" after the wait limit, and "Keep waiting".
+  - **Shared editor:** each member's cursor and selection in their colour, and undo of one's own typing only (a small Monaco binding with `Y.UndoManager`).
+  - **Shared task and runs:** the task on screen is the group's, with a notice when a member moves it. Runs show for everyone as "Run by Amber", and a passing run solves the task for the whole group.
+  - **Finishing:** each member finishes on their own, and the others are told.
+  - **Chat** beside the task brief: up to 500 characters, by colour name, with a line where the group changed task. A message shows as sending until the server confirms it and can be sent again after 10 s. A reload shows the history.
+  - **Collaboration prompts** in the hint card's style, with "Why am I seeing this?". They are logged as `script.shown` and `script.closed`, and survive a reload. While a run waits for explain-before-run, the Run button reads "Run now".
+  - **"What's being recorded"** lists what group work adds.
+  - **Withdrawal:** in studies with group conditions, the consent screen says what withdrawing leaves of the group's work (plan decision 4), as do "What's being recorded" and the withdraw dialog during group work.
+- **Collaboration scripts**, run by the server in each group's room:
+  - **`role_swap`:** roles are given when the group forms, rotate in joining order after the condition's minutes with someone connected, and pass on when the driver finishes.
+  - **`explain_before_run`:** shown, the run waits for "Run now", and the wait is logged. It has a cooldown.
+  - **`turn_taking`:** fires when one member typed more than a set share of the group's characters in the window. It reads amounts only.
+  - Every trigger is logged with its outcome (`delivered`, `logged_only` or `cooldown`) in every group condition. The rules module is pure and is shared with the seed.
+- **Support in groups:** the support rules read every member's events on the group's clock, from when the group formed. The limits apply to the group, a delivered hint goes to every member, and each member's own browser logs `hint.shown`, the rating and the closing. The support poll is unchanged.
+- **Researcher side:**
+  - **Conditions tab:** group size (1 for solo, or 2–4) and, for groups, chat, roles with their swap time, and explain-before-run and turn-taking with their numbers, each shown to students or logged only. Once a condition has groups, a Groups section sets how groups form and the wait limit.
+  - **Participants tab:** with teams, codes come in teams of the group size, and the list, CSV and printed slips show each code's team.
+  - **Groups tab:** one row per group with its scheduled session, condition, members, formation, length, status and tasks solved.
+  - **Group page** (`/researcher/studies/<study>/groups/G001`):
+    - a member summary with each member's counts and their share of typing, deletions, runs, failed runs, messages and minutes as driver;
+    - a timeline on the group's clock with shared lanes for tasks, chat, prompts and support, and a lane per member for typing, runs and time apart. A member who answered check-ins or rated hints also gets a self-reports lane.
+    - the chat transcript and every member's events. Viewing a group is audited.
+  - **Session page:** a member's session links to its group and gains a Group lane: forming, chat, prompts, and time apart from the group.
+  - **Data quality:** each member's time apart from the group, and a `started_alone` flag. Active now lists the waiting room and links running sessions to their groups.
+- **Data lifecycle:** a withdrawn member's own events are deleted, and the group keeps them listed as withdrawn. The shared code stays until every member has withdrawn; then the sweep deletes the group and its document. When a study's retention period ends, its groups are deleted too.
+- **Export additions:**
+  - `groups.csv`: one row per group.
+  - `group_members.csv`: one row per member who has not withdrawn, with their counts and shares of the group's total.
+  - `session_summary.csv` gains the group, chat messages, prompts shown and whether the session started alone.
+  - `participants.csv` gains the team, and there is one CSV per new event type. All are in the data dictionary.
+- **Seed:** a second demo, "Demo: pair programming" (join code `TEAM22`, course mode, one session of 3 tasks, random formation):
+  - Conditions "Pairs" (chat on, scripts logged only) and "Pairs with scripts" (roles every 5 minutes, explain-before-run and turn-taking shown), in balanced blocks.
+  - 19 synthetic participants: 9 pairs, and one participant who worked alone after waiting 5 minutes. In one pair a member leaves after the first run of task 2.
+  - Members take turns typing, run their code through the task harness and chat with canned lines. Their edits go through the server's edit recorder and the prompts come from the real script rules.
+  - The Phase 2 demo is unchanged.
+- **Tests:**
+  - 611 unit and integration tests (Vitest: shared 178, tasks 29, web 192, API 212). They cover the edit recorder (with a rebuild test of random concurrent edits), the script rules, the waiting room, support over a group's events, the Monaco binding, live login and rooms with real sockets, the group pages, the export rows and the seeded pairs.
+  - 8 Playwright tests. Two are new:
+    - Two students wait for each other, type into one document, undo only their own typing, see each other's run solve the task, move tasks together, and one carries on after the other finishes.
+    - The "done when" flow:
+      1. A researcher sets up a pair condition with roles every minute, explain-before-run and turn-taking shown.
+      2. Two students pair up. They type and chat both ways, get the roles, turn-taking and explain-before-run prompts, solve the task with "Run now" and swap roles.
+      3. The researcher opens the group page and downloads the export. Every `code.edit`, `code.run` and `chat.message` names the right participant, and every script has `script.trigger` rows in both sessions. The headers of `groups.csv` and `group_members.csv` match the data dictionary.
+
+### Changes from the plan
+
+- How groups form and the wait limit are set in the Conditions tab, next to the assignment, not in the Setup tab: they matter only once a condition has groups.
+- "Start on my own" is a message on the live connection, not `POST /sessions/:id/alone`. The `waiting` message carries the server's time, so the wait shows correctly when the student's clock is off.
+- The researcher API is `GET /studies/:id/groups`, `GET /studies/:id/groups/:code` and `GET /groups/:id`, each returning the group with its summary and events together, instead of `GET /groups/:id` and `GET /groups/:id/events`.
+- `script.closed` has a fifth reason, `replaced`: a newer prompt of the same script took its place.
+- Members joining or leaving the live connection show as "apart" time on each member's lane, not as markers in a shared lane.
+- Active now reads the waiting room from the sessions' `groupState`, so it does not depend on the API process that holds the sockets.
+- Decision 4 asked for one sentence in the consent template. Instead Tunnelma shows that sentence itself, on the consent screen of any study with group conditions and before a group member withdraws, so it does not depend on the researcher's text. `GET /join/:code` gains `groupWork` for this.
+- Once every member has withdrawn, the sweep deletes the group itself, not only its shared document: nothing in it belongs to anyone who stayed.
+- In the pair demo, check-ins are off and support is "none", so it shows collaboration on its own. The Phase 2 demo covers check-ins and hints.
+- The live connection keeps the last few prompts that arrive before the task view listens and hands them over when it does (found by the end-to-end test: the first role assignment came as the group formed and was lost).
+
+### Not done
+
+- Nothing planned for Phase 3 is left open. As the plan says, these are out of scope: groups formed by students with a group code, read-only navigators, hints over the WebSocket, watching a group's editor live, `llm` hints for groups (Phase 4), and several API processes (Phase 5).
+
+### Known issues
+
+- Edits made offline are shared when the connection comes back, but a reload while still offline loses them: the shared document is not stored in the browser.
+- The role-swap clock (minutes with someone connected) lives in the room, so an API restart starts it again. Cooldowns and the turn-taking window are rebuilt from the stored events.
+- A prompt reaches a member who reconnects within a minute of it; after that it is only in the data.
+- Chat is free text. Participants may type names or other personal details; the student panel asks them not to, and there is no automatic filtering.
+- Rooms live in one API process ([ADR 0013](adr/0013-live-connection.md)).
+
 ## Phase 2: Studies over time
 
 Status: built on branch `phase-2` on 2026-12-12 and merged into `main` (PRs #4 and #5). Plan approved on 2026-12-11 ([plans/phase-2.md](plans/phase-2.md)). Decisions in [ADR 0008](adr/0008-returning-participants.md) (returning participants), [ADR 0009](adr/0009-support-engine.md) (support engine), [ADR 0010](adr/0010-tasks-in-the-database.md) (tasks in the database) and [ADR 0012](adr/0012-readable-links.md) (readable links), and the [biometrics note](ethics/biometrics.md), marked "to be confirmed with the university's data protection officer".
@@ -227,6 +319,6 @@ Status: built on branch `step-0-scaffold` on 2026-12-11. CI passes on GitHub (bo
 
 - Docker images are about 360–400 MB, mostly the Node base image.
 - `API_INTERNAL_URL` is fixed when the web app is built; changing it needs a rebuild.
-- Forwarding WebSocket connections through the web server is untested (relevant from Phase 3, see ADR 0002).
+- Forwarding WebSocket connections through the web server is untested (relevant from Phase 3, see ADR 0002). Settled in Phase 3: it works ([ADR 0013](adr/0013-live-connection.md)).
 - TypeScript is pinned to 6.0 until typescript-eslint supports a newer version.
 - A VS Code extension writes telemetry scripts into `.github/modernize/`. They are kept out of git, lint, format checks and the Docker build context.
