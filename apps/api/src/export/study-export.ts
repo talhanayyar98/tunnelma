@@ -21,6 +21,8 @@ import { versionsByKey } from '../services/tasks';
 import { csvLine } from './csv';
 import type { ExportScope } from './rows';
 import {
+  groupMemberRows,
+  groupRows,
   questionnaireItemRows,
   questionnaireResponseRows,
   scheduleRows,
@@ -46,19 +48,21 @@ export async function writeStudyExport(
 ): Promise<void> {
   const now = ctx.now();
   const studyId = study._id;
-  const [conditions, participants, consents, questionnaires] = await Promise.all([
+  const [conditions, participants, consents, questionnaires, groups] = await Promise.all([
     ctx.c.conditions.find({ studyId }).sort({ createdAt: 1 }).toArray(),
     ctx.c.participants.find({ studyId }).sort({ createdAt: 1 }).toArray(),
     ctx.c.consents.find({ studyId }).sort({ givenAt: 1 }).toArray(),
     ctx.c.questionnaires.find({ studyId }).sort({ order: 1 }).toArray(),
+    ctx.c.groups.find({ studyId }).sort({ formedAt: 1 }).toArray(),
   ]);
   const withdrawn = participants.filter((p) => p.withdrawnAt !== null).map((p) => p._id);
   const scope: ExportScope = { studyId, participantId: { $nin: withdrawn } };
   const sessions = await ctx.c.sessions.find(scope).sort({ startedAt: 1 }).toArray();
-  const [taskVersions, summary, responses] = await Promise.all([
+  const [taskVersions, summary, responses, members] = await Promise.all([
     taskVersionsOf(ctx, study, sessions),
-    sessionSummaryRows(ctx, scope, sessions, participants, conditions),
+    sessionSummaryRows(ctx, scope, sessions, participants, conditions, groups),
     questionnaireResponseRows(ctx, scope, sessions, questionnaires),
+    groupMemberRows(ctx, scope, groups, participants, now),
   ]);
   const zip = new ZipStream(out);
 
@@ -70,7 +74,7 @@ export async function writeStudyExport(
     `Exported at: ${now.toISOString()}`,
     `Exported by: ${researcher.name}`,
     `Event schema version: ${SCHEMA_VERSION}`,
-    `Participants: ${String(participants.length)} (${String(withdrawn.length)} withdrew; their sessions and events are not included), sessions: ${String(sessions.length)}`,
+    `Participants: ${String(participants.length)} (${String(withdrawn.length)} withdrew; their sessions and events are not included), sessions: ${String(sessions.length)}, groups: ${String(groups.length)}`,
     '',
     'DATA_DICTIONARY.md describes every file and column.',
     'Participants appear only under pseudonymous ids and codes.',
@@ -85,6 +89,8 @@ export async function writeStudyExport(
     'sessions.csv': sessions.map(toSession),
     'session_summary.csv': summary,
     'conditions.csv': conditions.map(toCondition),
+    'groups.csv': groupRows(groups, conditions),
+    'group_members.csv': members,
     'consents.csv': consents.map(toConsent),
     'task_versions.csv': taskVersions.map(taskVersionRow),
     'schedule.csv': scheduleRows(study),

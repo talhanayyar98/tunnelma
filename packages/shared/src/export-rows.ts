@@ -2,6 +2,7 @@
 import { z } from 'zod';
 
 import { ParticipantCode, SessionEndReason, SessionStatus } from './entities';
+import { GroupCode, GroupFormation, MemberLabel } from './groups';
 import { Id, IsoDateTime, Slug } from './ids';
 import { QuestionnaireWhen } from './questionnaires/items';
 import { TaskId, TaskVersion } from './tasks';
@@ -16,6 +17,13 @@ export const SessionSummaryRow = z.object({
   isTest: z.boolean().describe('True for test participants, who are left out of analyses.'),
   conditionId: Id.describe('Condition (see conditions.csv).'),
   condition: z.string().describe('Name of the condition.'),
+  groupId: Id.nullable().describe(
+    'Group the session was worked in (see groups.csv); empty if none.',
+  ),
+  groupCode: GroupCode.nullable(),
+  startedAlone: z
+    .boolean()
+    .describe('True if a group condition’s participant worked alone after the wait limit.'),
   session: z.number().int().min(1).describe('Scheduled session number.'),
   attempt: z.number().int().min(1).describe('Attempt at that scheduled session.'),
   status: SessionStatus.describe('active or ended.'),
@@ -28,8 +36,10 @@ export const SessionSummaryRow = z.object({
     .nullable()
     .meta({ description: 'From start to end, server time; empty if not ended.', unit: 'ms' }),
   tasks: count('Tasks in the session.'),
-  tasksSolved: count('Tasks whose tests all passed at least once.'),
-  runs: count('Code runs.'),
+  tasksSolved: count(
+    'Tasks whose tests all passed at least once; in a group, by a run of any member.',
+  ),
+  runs: count('Code runs; in a group, those this participant started.'),
   failedRuns: count(
     'Runs that ended in an error or a time limit, or whose tests did not all pass (as the support rules count them).',
   ),
@@ -40,8 +50,80 @@ export const SessionSummaryRow = z.object({
   hintsShown: count('Hints the participant saw.'),
   hintsHelpful: count('Hints rated helpful.'),
   hintsNotHelpful: count('Hints rated not helpful.'),
+  chatMessages: count('Chat messages the participant sent (group work).'),
+  promptsShown: count('Collaboration prompts the participant saw (group work).'),
 });
 export type SessionSummaryRow = z.infer<typeof SessionSummaryRow>;
+
+/** One row per group. */
+export const GroupRow = z.object({
+  groupId: Id.describe('Group id, as in the groupId of events and sessions.'),
+  groupCode: GroupCode,
+  conditionId: Id.describe('Condition of every member (see conditions.csv).'),
+  condition: z.string().describe('Name of the condition.'),
+  session: z.number().int().min(1).describe('Scheduled session the group worked on.'),
+  formation: GroupFormation,
+  team: z
+    .number()
+    .int()
+    .min(1)
+    .nullable()
+    .describe('Team the members came from (manual formation); empty for random formation.'),
+  size: z
+    .number()
+    .int()
+    .min(1)
+    .describe('Members, including any who withdrew (they have no row in group_members.csv).'),
+  formedAt: IsoDateTime.describe('When the group formed (server time).'),
+  endedAt: IsoDateTime.nullable().describe(
+    'When the last member’s session ended; empty while any is active.',
+  ),
+  durationMs: z.number().min(0).nullable().meta({
+    description: 'From forming to ending, server time; empty while active.',
+    unit: 'ms',
+  }),
+  tasksSolved: count('Tasks a run of the group solved.'),
+  synthetic: z.boolean().describe('True for demo data made by the seed script.'),
+});
+export type GroupRow = z.infer<typeof GroupRow>;
+
+const share = (what: string) =>
+  z
+    .number()
+    .min(0)
+    .max(1)
+    .nullable()
+    .describe(`The member’s share of the group’s ${what}, 0 to 1; empty if the group had none.`);
+
+/** One row per group member, with what they did and their share of the group's total. */
+export const GroupMemberRow = z.object({
+  groupId: Id.describe('Group (see groups.csv).'),
+  groupCode: GroupCode,
+  participantId: Id.describe('Member (see participants.csv).'),
+  participantCode: ParticipantCode,
+  sessionId: Id.describe('The member’s session (see sessions.csv).'),
+  label: MemberLabel,
+  joinedAt: IsoDateTime.describe('When the member joined the group.'),
+  charsTyped: count('Characters the member typed into the shared code (from code.edit).'),
+  charsDeleted: count('Characters the member deleted from the shared code.'),
+  runs: count('Runs the member started.'),
+  failedRuns: count(
+    'Of those, runs that ended in an error or a time limit, or whose tests did not all pass.',
+  ),
+  chatMessages: count('Chat messages the member sent.'),
+  driverMinutes: z.number().min(0).meta({
+    description: 'Time as driver, from each role swap to the next; 0 without roles.',
+    unit: 'min',
+  }),
+  promptsShown: count('Collaboration prompts the member saw.'),
+  shareTyped: share('typed characters'),
+  shareDeleted: share('deleted characters'),
+  shareRuns: share('runs'),
+  shareFailedRuns: share('failed runs'),
+  shareChatMessages: share('chat messages'),
+  shareDriver: share('time with a driver'),
+});
+export type GroupMemberRow = z.infer<typeof GroupMemberRow>;
 
 /** One row per task of each scheduled session. */
 export const ScheduleRow = z.object({

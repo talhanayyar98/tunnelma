@@ -12,6 +12,7 @@ import {
   StudyResponse,
 } from '@tunnelma/shared';
 import { SAMPLE_PAYLOADS } from '@tunnelma/shared/testing';
+import { strFromU8, unzipSync } from 'fflate';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { memberEvent } from '../live/events';
@@ -202,5 +203,70 @@ describe('groups for researchers', () => {
     );
     expect(body.summary.map((s) => s.participantId)).toEqual([a.session.participantId]);
     expect(body.summary[0]?.shares.typed).toBe(1);
+  });
+
+  it('exports the groups and each kept member’s share of the work', async () => {
+    const { study, group, a, b } = await pairStudy();
+    const table = async (name: string) => {
+      const res = await fetch(`${app.base}/api/studies/${study.id}/export`, {
+        headers: { cookie },
+      });
+      const file = unzipSync(new Uint8Array(await res.arrayBuffer()))[name];
+      if (!file) throw new Error(`Missing ${name}`);
+      const [header = '', ...lines] = strFromU8(file).trim().split('\n');
+      const names = header.split(',');
+      return lines.map((line) => {
+        const cells = line.split(',');
+        return Object.fromEntries(names.map((n, i) => [n, cells[i]]));
+      });
+    };
+
+    expect(await table('groups.csv')).toEqual([
+      expect.objectContaining({
+        groupId: group._id,
+        groupCode: 'G001',
+        condition: 'No support',
+        session: '1',
+        formation: 'random',
+        team: '',
+        size: '2',
+        endedAt: '',
+      }),
+    ]);
+    expect(await table('group_members.csv')).toEqual([
+      expect.objectContaining({
+        participantId: a.session.participantId,
+        label: 'Violet',
+        charsTyped: '6',
+        shareTyped: '0.857',
+        chatMessages: '0',
+        shareChatMessages: '0',
+        shareDriver: '',
+      }),
+      expect.objectContaining({
+        participantId: b.session.participantId,
+        label: 'Amber',
+        charsTyped: '1',
+        chatMessages: '1',
+        shareChatMessages: '1',
+      }),
+    ]);
+    expect(
+      (await table('session_summary.csv')).map((r) => [
+        r.groupCode,
+        r.startedAlone,
+        r.chatMessages,
+      ]),
+    ).toEqual([
+      ['G001', 'false', '0'],
+      ['G001', 'false', '1'],
+    ]);
+
+    // A member who withdraws has no row, and the shares count only the others.
+    await app.request('POST', '/api/participants/me/withdraw', { token: b.token });
+    expect(await table('group_members.csv')).toEqual([
+      expect.objectContaining({ participantId: a.session.participantId, shareTyped: '1' }),
+    ]);
+    expect((await table('groups.csv'))[0]?.size).toBe('2');
   });
 });
