@@ -61,6 +61,31 @@ export function NumberField(props: {
   );
 }
 
+/** An on/off switch with its label. */
+export function Switch({
+  label,
+  on,
+  onToggle,
+}: {
+  label: string;
+  on: boolean;
+  onToggle: (on: boolean) => void;
+}): ReactNode {
+  return (
+    <label className="switch-row">
+      <input
+        type="checkbox"
+        className="switch"
+        checked={on}
+        onChange={(e) => {
+          onToggle(e.target.checked);
+        }}
+      />
+      <span>{label}</span>
+    </label>
+  );
+}
+
 /** The bar under a form: whether it has unsaved changes, undo, and save. */
 export function SaveBar({
   dirty,
