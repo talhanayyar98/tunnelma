@@ -47,6 +47,3 @@ catalog:
   lib0: 0.2.120
   ws: 8.23.2
   '@types/ws': 8.18.2
-
-minimumReleaseAgeExclude:
-  - lib0@0.2.121
