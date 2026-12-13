@@ -59,6 +59,9 @@ const SCRIPT_NAME: Record<ScriptKind, string> = {
   turn_taking: 'turn-taking',
 };
 
+/** Marker kinds of hint ratings. */
+const RATING = new Set(['helpful', 'not_helpful']);
+
 const HIDDEN = new Set(['hidden', 'pagehide', 'freeze']);
 const SHOWN = new Set(['visible', 'pageshow', 'resume']);
 
@@ -396,6 +399,27 @@ export function groupLanes(group: GroupListItem, events: readonly StoredEvent[])
       member: member.label,
       what: (m) => `${member.label} ran the code (${m.label})`,
     });
+    // Check-ins and hint ratings are each member's own. Questionnaires belong to the session
+    // page: most are answered before the group forms or after it ends.
+    const reports = [
+      ...own.checkins.filter((m) => m.kind !== 'questionnaire'),
+      ...own.support.filter((m) => RATING.has(m.kind)),
+    ].sort((a, b) => a.t - b.t);
+    if (reports.length > 0) {
+      lanes.push({
+        id: `member-${member.participantId}-reports`,
+        label: `${member.label} self-reports`,
+        count: reports.length,
+        markers: reports,
+        member: member.label,
+        what: (m) =>
+          RATING.has(m.kind)
+            ? `${member.label} rated a hint ${m.label}`
+            : m.kind === 'shown'
+              ? `${member.label} was asked to check in (${m.label})`
+              : `${member.label}’s check-in ${m.kind}: ${m.label}`,
+      });
+    }
   }
   return { durationMs, lanes, shade: [] };
 }

@@ -271,12 +271,13 @@ export function SessionLegend({ group }: { group: boolean }): ReactNode {
 export function GroupLegend(): ReactNode {
   return (
     <>
-      Each member’s lane shows their typing and the runs they started. Shaded:{' '}
-      <i data-kind="hidden" /> tab hidden or page closed <i data-kind="offline" /> offline{' '}
-      <i data-kind="apart" /> not connected to the group. Runs: <i data-kind="passed" /> all tests
-      passed <i data-kind="failed" /> tests failed <i data-kind="error" /> error or time limit.
-      Prompts and support: <i data-kind="delivered" /> shown <i data-kind="trigger" /> logged only
-      or held back by a limit.
+      Each member’s lane shows their typing and the runs they started; a member who answered
+      check-ins or rated hints has a self-reports lane under it. Shaded: <i data-kind="hidden" />{' '}
+      tab hidden or page closed <i data-kind="offline" /> offline <i data-kind="apart" /> not
+      connected to the group. Runs: <i data-kind="passed" /> all tests passed{' '}
+      <i data-kind="failed" /> tests failed <i data-kind="error" /> error or time limit. Prompts and
+      support: <i data-kind="delivered" /> shown <i data-kind="trigger" /> logged only or held back
+      by a limit.
     </>
   );
 }

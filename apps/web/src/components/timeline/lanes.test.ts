@@ -239,6 +239,44 @@ describe('groupLanes', () => {
     expect([...(lane(`member-${A}`)?.edits ?? [])]).toEqual([2_000]);
     expect([...(lane(`member-${B}`)?.edits ?? [])]).toEqual([3_000]);
     expect(lane(`member-${A}`)?.member).toBe('Violet');
+    // Neither member reported anything, so neither has a self-reports lane.
+    expect(data.lanes.map((l) => l.id)).toEqual([
+      'tasks',
+      'chat',
+      'scripts',
+      `member-${A}`,
+      `member-${B}`,
+    ]);
+  });
+
+  it('adds a lane of check-ins and hint ratings under the member who gave them', () => {
+    const data = groupLanes(group, [
+      by(
+        B,
+        at(5_000, 'checkin.response', {
+          checkinId: RUN,
+          outcome: 'answered',
+          itemId: 'stuck',
+          rtMs: 900,
+        }),
+      ),
+      by(B, at(8_000, 'hint.rated', { hintId: RUN, rating: 'helpful' })),
+    ]);
+    expect(data.lanes.map((l) => l.id).slice(-3)).toEqual([
+      `member-${A}`,
+      `member-${B}`,
+      `member-${B}-reports`,
+    ]);
+    const reports = data.lanes.at(-1);
+    expect(reports?.label).toBe('Amber self-reports');
+    expect(reports?.markers?.map((m) => [m.t, m.kind])).toEqual([
+      [5_000, 'answered'],
+      [8_000, 'helpful'],
+    ]);
+    expect(reports?.markers?.map((m) => reports.what?.(m))).toEqual([
+      'Amber’s check-in answered: stuck',
+      'Amber rated a hint helpful',
+    ]);
   });
 
   it('has no lane for a member who withdrew', () => {
