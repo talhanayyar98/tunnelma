@@ -25,12 +25,15 @@ The EU AI Act prohibits AI systems that infer emotions from biometric data in ed
 | Part | What it reads | Mode |
 | --- | --- | --- |
 | Check-in triggers (browser) | Timer, failed runs, idle time after a failed run | Both |
-| Support rules (API, `apps/api/src/services/support/rules.ts`) | Which task is on screen, runs and their test results, whether code was edited (not when each key was pressed), check-in answers | Both |
+| Support rules (API, `apps/api/src/services/support/rules.ts`) | Which task is on screen, runs and their test results, whether code was edited (not when each key was pressed), check-in answers. In a group, the same over every member's events. | Both |
+| Collaboration scripts (API, `apps/api/src/services/scripts/rules.ts`) | Role swap: minutes with a member connected. Explain before run: a member pressing Run. Turn-taking: how many characters each member typed in the last few minutes, as shares of the group's total. Never when each key was pressed, typing speed or the mouse. | Both |
 | Data quality (`packages/shared/src/quality.ts`) | Page visibility, network state, clock offsets, event numbering, upload delays. It describes the recording, not the participant. | Both |
 | Webcam and mouse features | Not built yet (Phase 4) | `lab` only |
 | State estimation | Not built yet (Phase 4). The course-mode model will take task-level features only, and a test will fail if it receives keystroke-timing or mouse features. | Both, with different inputs |
 
 `code.edit` events group the edits of each second of typing. They are kept for research (to replay the code), and the support rules read only whether editing happened, to measure coarse pauses.
+
+In group sessions the server records `code.edit` from the shared document, still one event per member and second. The turn-taking script reads only an amount: each member's share of the characters typed since its last trigger, over a window of minutes. That is who did most of the typing, not how they typed, so the collaboration scripts are allowed in `course` mode. Chat messages are stored as written for research; no rule reads them.
 
 ## Questions for the data protection officer
 
@@ -38,3 +41,5 @@ The EU AI Act prohibits AI systems that infer emotions from biometric data in ed
 2. Is "no editing for N seconds after a failed run" a coarse pause, and not typing rhythm, if N is at least 60 seconds? Tunnelma's default is 90 seconds.
 3. Does a lab study at the university count as research before market release, and what does the ethics review need to see for lab-mode webcam and mouse capture?
 4. Which retention period should studies default to? Tunnelma deletes a closed study's participant data after the period the researcher sets, and a withdrawn participant's data within 10 minutes.
+5. Is each member's share of the characters typed over several minutes (the turn-taking script) an amount of work and not keystroke dynamics?
+6. When a group member withdraws, their own events are deleted, but the code the group wrote together stays in the other members' data, as it is also their work. Is that acceptable when students in group studies are told so on the consent screen and before they withdraw?
