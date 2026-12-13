@@ -3,7 +3,7 @@
  * browser so a reload or a closed tab does not lose it. The server has the same information as
  * events; this copy only restores the page.
  */
-import { HintShownPayload } from '@tunnelma/shared';
+import { HintShownPayload, LivePrompt } from '@tunnelma/shared';
 import { z } from 'zod';
 
 import { readJson, removeKey, writeJson } from '../storage';
@@ -14,6 +14,13 @@ export const OpenHint = HintShownPayload.extend({
 });
 export type OpenHint = z.infer<typeof OpenHint>;
 
+/** A collaboration prompt on screen, and when it appeared (session time, ms). */
+export const OpenPrompt = LivePrompt.extend({ shownAt: z.number().min(0) });
+export type OpenPrompt = z.infer<typeof OpenPrompt>;
+
+/** Prompts remembered as seen, so one that arrives again after a reload is not shown twice. */
+export const SEEN_PROMPTS_KEPT = 50;
+
 export const Work = z.object({
   position: z.number().int().min(0),
   tasks: z.record(
@@ -22,6 +29,9 @@ export const Work = z.object({
   ),
   /** Hints on screen, so a reload keeps them. */
   hints: z.array(OpenHint).default([]),
+  /** Group sessions: collaboration prompts on screen, and the latest ones already seen. */
+  prompts: z.array(OpenPrompt).default([]),
+  seenPrompts: z.array(z.string()).default([]),
 });
 export type Work = z.infer<typeof Work>;
 

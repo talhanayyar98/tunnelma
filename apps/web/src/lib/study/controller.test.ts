@@ -1,7 +1,15 @@
-import type { EventType, HintShownPayload, PayloadOf, SharedRun, Task } from '@tunnelma/shared';
+import type {
+  EventType,
+  HintShownPayload,
+  LivePrompt,
+  PayloadOf,
+  SharedRun,
+  Task,
+} from '@tunnelma/shared';
 import { DEFAULT_CHECKIN_CONFIG, newId } from '@tunnelma/shared';
 import { describe, expect, it } from 'vitest';
 
+import type { RunAnswer } from '../live/group-live';
 import type { CodeRunner, RunResult } from '../runner/types';
 import type { EventLog, GroupLink, GroupStart } from './controller';
 import { StudyController } from './controller';
@@ -336,15 +344,21 @@ describe('hints', () => {
   });
 });
 
-/** A group's live connection as the controller sees it. */
-function groupLink(versions: (number | null)[] = []) {
+/**
+ * A group's live connection as the controller sees it. `answers`: the server's answers to run
+ * requests in turn; a number allows the run at that version.
+ */
+function groupLink(answers: (number | RunAnswer | null)[] = []) {
   const sent: string[] = [];
   const shared: SharedRun[] = [];
   let online = true;
   const link: GroupLink = {
-    requestRun: (runId, taskId) => {
-      sent.push(`run.request ${taskId}`);
-      return Promise.resolve(versions.shift() ?? null);
+    requestRun: (runId, taskId, confirmed = false) => {
+      sent.push(`run.request ${taskId}${confirmed ? ' confirmed' : ''}`);
+      const answer = answers.shift() ?? null;
+      return Promise.resolve(
+        typeof answer === 'number' ? { kind: 'allowed', docVersion: answer } : answer,
+      );
     },
     shareRun: (run) => {
       shared.push(run);
@@ -467,5 +481,141 @@ describe('StudyController in a group', () => {
     expect(controller.getState()).toMatchObject({ position: 1, solved: { 'py-a': true } });
     expect(last('task.open')).toMatchObject({ taskId: 'py-b' });
     expect(last('task.open')).not.toHaveProperty('by');
+  });
+});
+
+describe('collaboration prompts', () => {
+  const ME = newId();
+  const prompt = (patch: Partial<LivePrompt> = {}): LivePrompt => ({
+    triggerId: newId(),
+    script: 'role_swap',
+    text: 'Swap roles: Amber types (driver), you guide (navigator).',
+    why: 'Roles swap every 5 min',
+    runId: null,
+    by: null,
+    ...patch,
+  });
+
+  it('shows a prompt once, logs it, and closes it with OK or ×', () => {
+    const { link } = groupLink();
+    const { controller, events, clock } = setup({ group: { link, position: 0, solved: [] } });
+    const swap = prompt();
+    controller.groupPrompt(swap);
+    controller.groupPrompt(swap);
+    expect(controller.getState().prompts).toHaveLength(1);
+    expect(events.filter((e) => e.type === 'script.shown')).toEqual([
+      {
+        type: 'script.shown',
+        payload: { triggerId: swap.triggerId, script: 'role_swap', text: swap.text, why: swap.why },
+      },
+    ]);
+    clock.t = 4_000;
+    controller.acknowledgePrompt(swap.triggerId);
+    const nudge = prompt({ script: 'turn_taking', text: 'Switch?', why: 'One member typed' });
+    controller.groupPrompt(nudge);
+    controller.dismissPrompt(nudge.triggerId);
+    expect(events.filter((e) => e.type === 'script.closed').map((e) => e.payload)).toEqual([
+      { triggerId: swap.triggerId, reason: 'acknowledged' },
+      { triggerId: nudge.triggerId, reason: 'dismissed' },
+    ]);
+    expect(controller.getState().prompts).toEqual([]);
+  });
+
+  it('replaces an older prompt of the same script, and closes all when the task changes', () => {
+    const { link } = groupLink();
+    const { controller, last } = setup({ group: { link, position: 0, solved: [] } });
+    const first = prompt();
+    const second = prompt();
+    controller.groupPrompt(first);
+    controller.groupPrompt(second);
+    expect(last('script.closed')).toEqual({ triggerId: first.triggerId, reason: 'replaced' });
+    expect(controller.getState().prompts.map((p) => p.triggerId)).toEqual([second.triggerId]);
+    controller.groupMoved(1);
+    expect(last('script.closed')).toEqual({ triggerId: second.triggerId, reason: 'task_changed' });
+    expect(controller.getState().prompts).toEqual([]);
+  });
+
+  it('keeps a run waiting for "Run now", then runs it and logs how long the group talked', async () => {
+    const explain = (runId: string) =>
+      prompt({
+        script: 'explain_before_run',
+        text: 'Before you run it, tell each other what you expect to happen.',
+        why: 'You pressed Run',
+        runId,
+        by: ME,
+      });
+    // The prompt names the controller's own run; the confirmed request is allowed at version 8.
+    const g = groupLink([8]);
+    const asked: { prompt: LivePrompt | null } = { prompt: null };
+    const link: GroupLink = {
+      ...g.link,
+      requestRun: (runId, taskId, confirmed) => {
+        if (confirmed) return g.link.requestRun(runId, taskId, true);
+        const waiting = explain(runId);
+        asked.prompt = waiting;
+        return Promise.resolve({ kind: 'prompt', prompt: waiting });
+      },
+    };
+    const { controller, ran, clock, last, types } = setup({
+      group: { link, position: 0, solved: [] },
+    });
+    await ready(controller);
+    await controller.run();
+    expect(ran).toEqual([]);
+    const state = controller.getState();
+    expect(state.running).toBe(false);
+    expect(state.waitingRun?.triggerId).toBe(asked.prompt?.triggerId);
+    expect(state.prompts).toHaveLength(1);
+
+    // Run (or "Run now") goes ahead with the same run.
+    clock.t = 12_500;
+    await controller.run();
+    expect(g.sent).toEqual(['run.request py-a confirmed']);
+    expect(ran).toHaveLength(1);
+    expect(last('script.closed')).toEqual({
+      triggerId: asked.prompt?.triggerId,
+      reason: 'acknowledged',
+      waitedMs: 12_500,
+    });
+    expect(last('code.run')).toMatchObject({ docVersion: 8 });
+    expect(types().slice(-4)).toEqual([
+      'script.closed',
+      'code.snapshot',
+      'code.run',
+      'test.result',
+    ]);
+    expect(controller.getState()).toMatchObject({ waitingRun: null, prompts: [] });
+  });
+
+  it('drops the waiting run when its prompt is closed', async () => {
+    const asked: { prompt: LivePrompt | null } = { prompt: null };
+    const { link } = groupLink();
+    link.requestRun = (runId) => {
+      const waiting = prompt({ script: 'explain_before_run', runId, by: ME });
+      asked.prompt = waiting;
+      return Promise.resolve({ kind: 'prompt', prompt: waiting });
+    };
+    const { controller, ran } = setup({ group: { link, position: 0, solved: [] } });
+    await ready(controller);
+    await controller.run();
+    controller.dismissPrompt(asked.prompt?.triggerId ?? '');
+    expect(controller.getState().waitingRun).toBeNull();
+    expect(ran).toEqual([]);
+  });
+
+  it('keeps prompts on screen across a reload, and does not show a seen one again', () => {
+    const store = memoryStore();
+    const { link } = groupLink();
+    const first = setup({ store, group: { link, position: 0, solved: [] } });
+    const shown = prompt();
+    const closed = prompt({ script: 'turn_taking' });
+    first.controller.groupPrompt(shown);
+    first.controller.groupPrompt(closed);
+    first.controller.acknowledgePrompt(closed.triggerId);
+
+    const again = setup({ store, group: { link, position: 0, solved: [] } });
+    expect(again.controller.getState().prompts.map((p) => p.triggerId)).toEqual([shown.triggerId]);
+    again.controller.groupPrompt(closed);
+    expect(again.types()).toEqual([]);
   });
 });

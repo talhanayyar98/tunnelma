@@ -373,7 +373,7 @@ A collaboration prompt closed. File: `events_script_closed.csv`.
 | Column | Type | Unit | Required | Description |
 | --- | --- | --- | --- | --- |
 | `triggerId` | id |  | yes | Trigger (see script.trigger). |
-| `reason` | text |  | yes | acknowledged: the member pressed OK, or "Run now". dismissed: they closed it. task_changed: the group moved to another task. session_end: the session ended. Values: `acknowledged`, `dismissed`, `task_changed`, `session_end`. |
+| `reason` | text |  | yes | acknowledged: the member pressed OK, or "Run now". dismissed: they closed it. replaced: a newer prompt of the same script took its place. task_changed: the group moved to another task. session_end: the session ended. Values: `acknowledged`, `dismissed`, `replaced`, `task_changed`, `session_end`. |
 | `waitedMs` | number | ms | no | explain_before_run, for the member who ran: from the prompt to "Run now". |
 
 ## Tables
