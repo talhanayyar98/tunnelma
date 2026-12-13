@@ -17,5 +17,6 @@ One short record per major decision: the context, what was decided and what foll
 | [0011](0011-violet-brand-and-google-sans.md) | A violet brand gradient and Google Sans | Accepted |
 | [0012](0012-readable-links.md) | Readable links for studies, task sets and sessions | Accepted |
 | [0013](0013-live-connection.md) | A live connection for group sessions | Accepted |
+| [0014](0014-groups-and-attribution.md) | Groups, and whose work each event records | Accepted |
 
 Template: copy an existing record, keep the headings (Context, Decision, Consequences) and give it the next number.
