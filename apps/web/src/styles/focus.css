@@ -629,6 +629,39 @@ body:has(.theme-focus)::before {
   color: var(--accent-ink);
 }
 
+/* Collaboration prompts: like a hint, in the brand's violet, for the whole group */
+.prompt-card {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid rgb(139 92 246 / 40%);
+  border-radius: 12px;
+  background: rgb(139 92 246 / 12%);
+  animation: hint-in 240ms ease-out;
+}
+
+.prompt-card header {
+  display: flex;
+  gap: 0.45rem;
+  align-items: center;
+  color: #c4b5fd;
+}
+
+.prompt-card header button {
+  margin-left: auto;
+}
+
+.prompt-text {
+  margin: 0;
+  color: #ede9fe;
+  font-weight: 550;
+}
+
+.prompt-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
 @keyframes hint-in {
   from {
     opacity: 0;
@@ -637,7 +670,8 @@ body:has(.theme-focus)::before {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hint-card {
+  .hint-card,
+  .prompt-card {
     animation: none;
   }
 }

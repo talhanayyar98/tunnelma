@@ -23,6 +23,7 @@ import { useToast } from '../ui/toast';
 import { ChatPanel } from './chat-panel';
 import { CursorStore, IdeStatus } from './ide-status';
 import { Members } from './members';
+import { PromptCard } from './prompt-card';
 import { RecordedPanel } from './recorded-panel';
 import { RunOutput } from './run-output';
 import { TaskBrief } from './task-brief';
@@ -138,6 +139,9 @@ export function Workspace({ session, onFinish, onWithdrawn, live, group }: Props
       },
       run: (by, run, solved) => {
         controller.groupRan(by, run, solved);
+      },
+      prompt: (prompt) => {
+        controller.groupPrompt(prompt);
       },
     });
   }, [live, controller, toast]);
@@ -288,8 +292,24 @@ export function Workspace({ session, onFinish, onWithdrawn, live, group }: Props
                   )
                 }
                 notes={
-                  state.hints.length > 0 && (
+                  (state.hints.length > 0 || state.prompts.length > 0) && (
                     <div className="hints">
+                      {state.prompts.map((prompt) => (
+                        <PromptCard
+                          key={prompt.triggerId}
+                          prompt={prompt}
+                          waiting={state.waitingRun?.triggerId === prompt.triggerId}
+                          onRunNow={() => {
+                            void controller.runNow(prompt.triggerId);
+                          }}
+                          onAcknowledge={() => {
+                            controller.acknowledgePrompt(prompt.triggerId);
+                          }}
+                          onDismiss={() => {
+                            controller.dismissPrompt(prompt.triggerId);
+                          }}
+                        />
+                      ))}
                       {state.hints.map((hint) => (
                         <HintCard
                           key={hint.hintId}
@@ -359,7 +379,7 @@ export function Workspace({ session, onFinish, onWithdrawn, live, group }: Props
                 }}
               >
                 {state.running ? <Spinner /> : <Icon name="play" size={14} />}
-                {state.running ? 'Running…' : 'Run'}
+                {state.running ? 'Running…' : state.waitingRun ? 'Run now' : 'Run'}
               </button>
             </div>
           </div>
