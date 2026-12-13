@@ -16,6 +16,7 @@ const session: QualitySession = {
   status: 'ended',
   rejectedEvents: 0,
   consentWithdrawn: false,
+  groupState: null,
 };
 
 /** An event from the browser, stored `delay` ms after it happened. */
@@ -90,6 +91,27 @@ describe('sessionQuality', () => {
     const events = [ev(0, 'code.edit', LOAD_A, 1), ev(S, 'code.edit', LOAD_A, 3)];
     expect(sessionQuality({ ...session, status: 'active' }, events).flags).toEqual([]);
     expect(sessionQuality(session, events).flags).toEqual(['events_lost', 'no_clock_sync']);
+  });
+
+  it('adds up the time a group member was not connected to the group', () => {
+    const presence = (t: number, state: string, seq: number): QualityEvent =>
+      ev(t, 'group.presence', LOAD_A, seq, { source: 'server', state });
+    const events = [
+      presence(0, 'online', 1),
+      presence(60 * S, 'offline', 2),
+      presence(90 * S, 'online', 3),
+      presence(200 * S, 'offline', 4),
+      ev(230 * S, 'clock.sync', LOAD_A, 5, { estimateMs: 3 }),
+    ];
+    const grouped = sessionQuality({ ...session, groupState: 'grouped' }, events);
+    expect(grouped.apartMs).toBe(60 * S);
+    expect(sessionQuality(session, events).apartMs).toBeNull();
+  });
+
+  it('flags a group session that started alone', () => {
+    const alone = sessionQuality({ ...session, groupState: 'alone' }, []);
+    expect(alone.flags).toEqual(['started_alone']);
+    expect(alone.apartMs).toBeNull();
   });
 
   it('handles a session without events', () => {

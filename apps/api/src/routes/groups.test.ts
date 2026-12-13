@@ -5,6 +5,8 @@ import {
   DEFAULT_CONSENT_TEXT,
   GroupListResponse,
   JoinResponse,
+  LiveResponse,
+  QualityResponse,
   SessionListResponse,
   StartSessionResponse,
   StudyResponse,
@@ -153,6 +155,40 @@ describe('groups for researchers', () => {
       ['G001', 1],
       ['G001', 1],
     ]);
+  });
+
+  it('shows who is waiting for a group and who is in one, and their time apart', async () => {
+    const { study, a } = await pairStudy();
+    const joined = JoinResponse.parse(
+      (
+        await app.request('POST', '/api/participants', {
+          body: { joinCode: study.joinCode, consentVersion: 1, choices: {} },
+        })
+      ).body,
+    );
+    await app.request('POST', '/api/sessions', { token: joined.token, body: { client } });
+    const live = LiveResponse.parse(
+      (await app.request('GET', `/api/studies/${study.id}/live`, { cookie })).body,
+    ).live;
+    expect(live.map((s) => [s.participantCode, s.groupState, s.groupCode])).toEqual([
+      ['P001', 'grouped', 'G001'],
+      ['P002', 'grouped', 'G001'],
+      ['P003', 'waiting', null],
+    ]);
+
+    const t0 = new Date(a.session.startedAt.getTime() + 1_000);
+    const later = (s: number) => new Date(t0.getTime() + s * 1_000);
+    await app.database.collections.events.insertMany([
+      memberEvent(a.session, null, 'group.presence', { state: 'online' }, t0),
+      memberEvent(a.session, null, 'group.presence', { state: 'offline' }, later(10)),
+      memberEvent(a.session, null, 'group.presence', { state: 'online' }, later(25)),
+    ]);
+    const quality = QualityResponse.parse(
+      (await app.request('GET', `/api/studies/${study.id}/quality`, { cookie })).body,
+    ).sessions;
+    const byCode = new Map(quality.map((q) => [q.participantCode, q]));
+    expect(byCode.get('P001')?.apartMs).toBe(15_000);
+    expect(byCode.get('P003')?.apartMs).toBeNull();
   });
 
   it('marks a member who withdrew and leaves their events out', async () => {

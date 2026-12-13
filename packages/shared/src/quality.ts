@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { GroupState } from './groups';
 import { Id, IsoDateTime } from './ids';
 
 /** Thresholds beyond which a session is flagged in the data-quality view. */
@@ -22,6 +23,7 @@ export const QualityFlag = z.enum([
   'late_uploads',
   'no_clock_sync',
   'consent_withdrawn',
+  'started_alone',
 ]);
 export type QualityFlag = z.infer<typeof QualityFlag>;
 
@@ -47,6 +49,9 @@ export const SessionQuality = z.object({
   longestSilenceMs: ms.describe('Longest time without events while visible and online.'),
   hiddenMs: ms,
   offlineMs: ms,
+  apartMs: ms
+    .nullable()
+    .describe('Group work: time without a live connection to the group; empty for solo sessions.'),
   clockOffsetMs: z.number().nullable().describe('Median clock offset; empty without clock sync.'),
   clockSpreadMs: ms.nullable(),
   uploadDelayMedianMs: ms.nullable(),
@@ -67,6 +72,9 @@ export const LiveSession = z.object({
   startedAt: IsoDateTime,
   lastSeenAt: IsoDateTime,
   eventsLastMinute: z.number().int().min(0),
+  groupState: GroupState.nullable(),
+  /** The group's code once the session is in a group. */
+  groupCode: z.string().nullable(),
 });
 export type LiveSession = z.infer<typeof LiveSession>;
 
@@ -92,7 +100,7 @@ export interface QualityEvent {
   pageLoadId?: string | undefined;
   seq?: number | undefined;
   clockOffsetMs?: number | undefined;
-  /** page.state: the state. */
+  /** page.state and group.presence: the state. */
   state?: string | undefined;
   /** clock.sync: the round's offset estimate. */
   estimateMs?: number | undefined;
@@ -108,6 +116,8 @@ export interface QualitySession {
   status: 'active' | 'ended';
   rejectedEvents: number;
   consentWithdrawn: boolean;
+  /** Group conditions only: whether the session was worked in a group, or alone. */
+  groupState: GroupState | null;
 }
 
 /** States that end a hidden period, and those that start one. */
@@ -143,6 +153,8 @@ export function sessionQuality(
   const delays: number[] = [];
   let checkinsShown = 0;
   let checkinsAnswered = 0;
+  let apartMs = 0;
+  let apartSince: number | null = null;
 
   let prev: QualityEvent | undefined;
   for (const e of events) {
@@ -185,6 +197,12 @@ export function sessionQuality(
         offlineMs += e.clientMono - offlineSince;
         offlineSince = null;
       }
+    } else if (e.type === 'group.presence') {
+      if (e.state === 'offline') apartSince ??= e.clientMono;
+      else if (e.state === 'online' && apartSince !== null) {
+        apartMs += e.clientMono - apartSince;
+        apartSince = null;
+      }
     } else if (e.type === 'clock.sync' && e.estimateMs !== undefined) {
       estimates.push(e.estimateMs);
     } else if (e.type === 'checkin.shown') {
@@ -197,6 +215,7 @@ export function sessionQuality(
   const end = events.at(-1)?.clientMono ?? 0;
   if (hiddenSince !== null) hiddenMs += end - hiddenSince;
   if (offlineSince !== null) offlineMs += end - offlineSince;
+  if (apartSince !== null) apartMs += end - apartSince;
 
   const expected = lastSeq.size > 0 ? [...lastSeq.values()].reduce((a, b) => a + b, 0) : null;
   const coverage = expected ? Math.min(1, numbered / expected) : null;
@@ -219,6 +238,7 @@ export function sessionQuality(
   }
   if (ended && events.length > 0 && estimates.length === 0) flags.push('no_clock_sync');
   if (session.consentWithdrawn) flags.push('consent_withdrawn');
+  if (session.groupState === 'alone') flags.push('started_alone');
 
   return {
     sessionId: session.sessionId,
@@ -234,6 +254,7 @@ export function sessionQuality(
     longestSilenceMs,
     hiddenMs,
     offlineMs,
+    apartMs: session.groupState === 'grouped' ? apartMs : null,
     clockOffsetMs: clockOffsetMs === null ? null : Math.round(clockOffsetMs),
     clockSpreadMs: clockSpreadMs === null ? null : Math.round(clockSpreadMs),
     uploadDelayMedianMs: median(delays),
