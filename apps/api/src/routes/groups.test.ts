@@ -17,6 +17,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { memberEvent } from '../live/events';
 import { formGroup } from '../services/groups';
+import { sweepData } from '../services/withdrawal';
 import type { TestApp } from '../test/app';
 import { startTestApp } from '../test/app';
 
@@ -203,6 +204,46 @@ describe('groups for researchers', () => {
     );
     expect(body.summary.map((s) => s.participantId)).toEqual([a.session.participantId]);
     expect(body.summary[0]?.shares.typed).toBe(1);
+  });
+
+  it('keeps the shared code until every member has withdrawn, then deletes the group', async () => {
+    const { study, group, a, b } = await pairStudy();
+    const c = app.database.collections;
+    const kept = async () => [
+      await c.groups.countDocuments({ _id: group._id }),
+      await c.groupDocs.countDocuments({ _id: group._id }),
+    ];
+
+    await app.request('POST', '/api/participants/me/withdraw', { token: b.token });
+    await sweepData(c, new Date());
+    expect(await kept()).toEqual([1, 1]);
+
+    await app.request('POST', '/api/participants/me/withdraw', { token: a.token });
+    await sweepData(c, new Date());
+    expect(await kept()).toEqual([0, 0]);
+    const list = GroupListResponse.parse(
+      (await app.request('GET', `/api/studies/${study.id}/groups`, { cookie })).body,
+    );
+    expect(list.groups).toEqual([]);
+    const entries = AuditResponse.parse(
+      (await app.request('GET', `/api/audit?studyId=${study.id}`, { cookie })).body,
+    ).entries.filter((e) => e.action === 'participant.data_deleted');
+    expect(entries.map((e) => e.details)).toContainEqual(
+      expect.stringContaining('every member of G001 has withdrawn'),
+    );
+  });
+
+  it('deletes the groups with the study’s data when its retention period ends', async () => {
+    const { study, group } = await pairStudy();
+    await app.request('PATCH', `/api/studies/${study.id}`, {
+      cookie,
+      body: { status: 'closed', retentionDays: 1 },
+    });
+    const c = app.database.collections;
+    await sweepData(c, new Date(Date.now() + 2 * 24 * 3_600_000));
+    expect(await c.groups.countDocuments({ studyId: study.id })).toBe(0);
+    expect(await c.groupDocs.countDocuments({ _id: group._id })).toBe(0);
+    expect(await c.counters.countDocuments({ _id: `groups:${study.id}` })).toBe(0);
   });
 
   it('exports the groups and each kept member’s share of the work', async () => {
