@@ -14,12 +14,21 @@ import {
   Researcher,
   Session,
   SessionClient,
+  SessionEndReason,
+  SessionStatus,
   Study,
   StudyMode,
   StudyStatus,
 } from './entities';
 import type { StoredEvent } from './events';
-import { CollaborationConfig, GROUP_SIZE_MAX, Grouping } from './groups';
+import {
+  CollaborationConfig,
+  Group,
+  GroupCode,
+  GROUP_SIZE_MAX,
+  Grouping,
+  MemberLabel,
+} from './groups';
 import { HintShownPayload } from './events';
 import { Id, IsoDateTime, Slug } from './ids';
 import { BATCH_MAX_EVENTS } from './limits';
@@ -383,7 +392,10 @@ export const TimeResponse = z.object({
 
 export const SessionListItem = Session.extend({
   participantCode: ParticipantCode,
+  /** The group's code, such as G001, for sessions worked in a group. */
+  groupCode: GroupCode.nullable(),
   events: z.number().int().min(0),
+  /** In a group: the tasks the group solved, whoever ran the code. */
   tasksSolved: z.number().int().min(0),
   checkinsAnswered: z.number().int().min(0),
   lastEventAt: IsoDateTime.nullable(),
@@ -395,5 +407,72 @@ export const SessionListResponse = z.object({ sessions: z.array(SessionListItem)
 /** Events are typed by the shared schema; the API does not re-validate them on the way out. */
 export interface SessionEventsResponse {
   session: SessionListItem;
+  events: StoredEvent[];
+}
+
+// Groups (researchers)
+
+/** A member of a group as researchers see it. */
+export const GroupMemberItem = z.object({
+  participantId: Id,
+  participantCode: ParticipantCode,
+  sessionId: Id,
+  /** Scheduled session and attempt, for the session's link. */
+  index: z.number().int().min(1),
+  attempt: z.number().int().min(1),
+  label: MemberLabel,
+  joinedAt: IsoDateTime,
+  /** When the member's session started: its events' clientMono counts from here. */
+  startedAt: IsoDateTime,
+  /** The member withdrew: their events are left out. */
+  withdrawn: z.boolean(),
+  sessionStatus: SessionStatus,
+  endReason: SessionEndReason.nullable(),
+});
+export type GroupMemberItem = z.infer<typeof GroupMemberItem>;
+
+export const GroupListItem = Group.omit({ members: true }).extend({
+  conditionName: z.string(),
+  members: z.array(GroupMemberItem),
+  /** Tasks of the scheduled session, and how many the group solved. */
+  tasks: z.number().int().min(0),
+  tasksSolved: z.number().int().min(0),
+  status: z.enum(['active', 'ended']),
+});
+export type GroupListItem = z.infer<typeof GroupListItem>;
+
+export const GroupListResponse = z.object({ groups: z.array(GroupListItem) });
+export type GroupListResponse = z.infer<typeof GroupListResponse>;
+
+const share = z.number().min(0).max(1).nullable();
+
+/** What one member did in the group, and their share of the group's total. */
+export const MemberSummary = z.object({
+  participantId: Id,
+  charsTyped: z.number().int().min(0),
+  charsDeleted: z.number().int().min(0),
+  runs: z.number().int().min(0),
+  failedRuns: z.number().int().min(0),
+  chatMessages: z.number().int().min(0),
+  driverMinutes: z.number().min(0),
+  promptsShown: z.number().int().min(0),
+  /** Shares of the group's totals; empty where the group's total is 0. */
+  shares: z.object({
+    typed: share,
+    deleted: share,
+    runs: share,
+    failedRuns: share,
+    chatMessages: share,
+    driver: share,
+  }),
+});
+export type MemberSummary = z.infer<typeof MemberSummary>;
+
+/** Answer of `GET /studies/:id/groups/:code`: the group, its members' summary and events. */
+export interface GroupEventsResponse {
+  group: GroupListItem;
+  /** Members whose data is kept, in joining order. */
+  summary: MemberSummary[];
+  /** Every kept member's events, in server time order. */
   events: StoredEvent[];
 }

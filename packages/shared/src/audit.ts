@@ -23,6 +23,7 @@ export const AuditAction = z.enum([
   'participant.withdraw',
   'participant.data_deleted',
   'session.view',
+  'group.view',
   'task.create',
   'task.update',
   'task.tested',
@@ -44,6 +45,7 @@ export const AuditTargetKind = z.enum([
   'questionnaire',
   'participant',
   'session',
+  'group',
   'task',
   'task_set',
 ]);
