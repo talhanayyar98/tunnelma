@@ -249,6 +249,29 @@ describe('GroupLive', () => {
     expect(heard).toHaveLength(2);
   });
 
+  it('keeps prompts that came before anyone listened for the first listener', () => {
+    const { live, socket } = setup();
+    socket.open();
+    socket.message({ type: 'group', group: GROUP });
+    const roles = {
+      triggerId: ID_R2,
+      script: 'role_swap' as const,
+      text: 'Roles: You type (driver), Amber guides (navigator).',
+      why: 'Roles are given when the group forms and swap every 5 min',
+      runId: null,
+      by: null,
+    };
+    socket.message({ type: 'prompt', prompt: roles });
+    live.listen({ task: () => undefined });
+    const heard: string[] = [];
+    live.listen({ prompt: (p) => heard.push(p.triggerId) });
+    expect(heard).toEqual([ID_R2]);
+    // Only once.
+    const later: string[] = [];
+    live.listen({ prompt: (p) => later.push(p.triggerId) });
+    expect(later).toEqual([]);
+  });
+
   it('passes task moves and runs to its listeners and keeps the group up to date', () => {
     const { live, socket } = setup();
     const heard: string[] = [];

@@ -84,6 +84,9 @@ export interface LiveState {
  * The server's answer to a run request: the run may start at this version of the shared code,
  * or the group is asked to explain first and the run waits for "Run now".
  */
+/** Prompts kept for the first listener, at most. */
+const UNHEARD_KEPT = 20;
+
 export type RunAnswer =
   { kind: 'allowed'; docVersion: number } | { kind: 'prompt'; prompt: LivePrompt };
 
@@ -127,6 +130,11 @@ export class GroupLive {
   readonly #socket: LiveSocket;
   readonly #listeners = new Set<() => void>();
   readonly #groupListeners = new Set<GroupListener>();
+  /**
+   * Prompts that came before anyone listened for them, such as the roles given as the group forms,
+   * which arrive before the task view is on screen.
+   */
+  #unheard: LivePrompt[] = [];
   readonly #cursorListeners = new Set<() => void>();
   readonly #runs = new Map<
     string,
@@ -224,6 +232,11 @@ export class GroupLive {
 
   listen(listener: GroupListener): () => void {
     this.#groupListeners.add(listener);
+    if (listener.prompt) {
+      const unheard = this.#unheard;
+      this.#unheard = [];
+      for (const prompt of unheard) listener.prompt(prompt);
+    }
     return () => this.#groupListeners.delete(listener);
   }
 
@@ -460,7 +473,9 @@ export class GroupLive {
         if (prompt.runId !== null && prompt.by === this.participantId) {
           this.#settleRun(prompt.runId, { kind: 'prompt', prompt });
         }
-        for (const l of this.#groupListeners) l.prompt?.(prompt);
+        const heard = [...this.#groupListeners].filter((l) => l.prompt);
+        if (heard.length === 0) this.#unheard = [...this.#unheard, prompt].slice(-UNHEARD_KEPT);
+        for (const l of heard) l.prompt?.(prompt);
         return;
       }
     }
