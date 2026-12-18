@@ -113,6 +113,7 @@ export async function startSession(
     checkins: study.checkins,
     groupSize: condition.groupSize,
     questionnaires,
+    generatedHints: condition.support.type === 'llm' ? (study.llm?.provider ?? null) : null,
   };
 }
 

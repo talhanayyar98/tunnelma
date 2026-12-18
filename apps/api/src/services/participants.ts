@@ -54,10 +54,10 @@ export async function findActiveStudyByCode(ctx: AppContext, code: string): Prom
 export async function joinInfo(ctx: AppContext, study: StudyDoc): Promise<JoinInfo> {
   const consent = study.consentVersions.at(-1);
   if (!consent) throw new Error(`Study ${study._id} has no consent text.`);
-  const groupConditions = await ctx.c.conditions.countDocuments(
-    { studyId: study._id, groupSize: { $gt: 1 } },
-    { limit: 1 },
-  );
+  const [groupConditions, llmConditions] = await Promise.all([
+    ctx.c.conditions.countDocuments({ studyId: study._id, groupSize: { $gt: 1 } }, { limit: 1 }),
+    ctx.c.conditions.countDocuments({ studyId: study._id, 'support.type': 'llm' }, { limit: 1 }),
+  ]);
   return {
     studyId: study._id,
     studySlug: study.slug,
@@ -67,6 +67,7 @@ export async function joinInfo(ctx: AppContext, study: StudyDoc): Promise<JoinIn
     signals: offeredSignals(study),
     sessions: study.schedule.length,
     groupWork: groupConditions > 0,
+    generatedHints: llmConditions > 0 ? (study.llm?.provider ?? null) : null,
   };
 }
 

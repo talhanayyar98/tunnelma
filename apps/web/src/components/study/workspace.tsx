@@ -239,6 +239,7 @@ export function Workspace({ session, onFinish, onWithdrawn, live, group }: Props
             participantCode={start.participantCode}
             token={session.participant.token}
             group={Boolean(live)}
+            generatedHints={start.generatedHints}
             onWithdrawn={async () => {
               poller.stop();
               controller.stop();

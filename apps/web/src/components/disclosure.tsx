@@ -1,16 +1,26 @@
-import { CORE_DISCLOSURE, GROUP_DISCLOSURE } from '@tunnelma/shared';
+import type { LlmProviderId } from '@tunnelma/shared';
+import { CORE_DISCLOSURE, generatedHintsDisclosure, GROUP_DISCLOSURE } from '@tunnelma/shared';
 import type { ReactNode } from 'react';
 
 import { Icon } from './ui/icons';
 
 /**
  * What is and isn't recorded. The consent screen and the "What's being recorded" panel share it;
- * `group` adds what group sessions record and what withdrawing leaves of the group's work.
+ * `group` adds what group sessions record and what withdrawing leaves of the group's work;
+ * `generatedHints` adds what is sent to the provider that writes hints.
  */
-export function Disclosure({ group = false }: { group?: boolean }): ReactNode {
-  const recorded = group
-    ? [...CORE_DISCLOSURE.recorded, ...GROUP_DISCLOSURE.recorded]
-    : CORE_DISCLOSURE.recorded;
+export function Disclosure({
+  group = false,
+  generatedHints = null,
+}: {
+  group?: boolean;
+  generatedHints?: LlmProviderId | null;
+}): ReactNode {
+  const recorded = [
+    ...CORE_DISCLOSURE.recorded,
+    ...(group ? GROUP_DISCLOSURE.recorded : []),
+    ...(generatedHints ? [generatedHintsDisclosure(generatedHints)] : []),
+  ];
   const notRecorded = group
     ? [...CORE_DISCLOSURE.notRecorded, ...GROUP_DISCLOSURE.notRecorded]
     : CORE_DISCLOSURE.notRecorded;

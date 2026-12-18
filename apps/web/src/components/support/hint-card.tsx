@@ -39,6 +39,11 @@ export function HintCard({
       <p className="hint-why">
         <Icon name="info" size={14} /> Why am I seeing this? {hint.why}.
       </p>
+      {hint.kind === 'llm' && (
+        <p className="hint-source" data-testid="hint-source">
+          <Icon name="cpu" size={14} /> Written by AI
+        </p>
+      )}
       <div className="hint-rating" role="group" aria-label="Was this hint helpful?">
         <span>Was this helpful?</span>
         <button

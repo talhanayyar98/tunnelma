@@ -1,5 +1,6 @@
 'use client';
 
+import type { LlmProviderId } from '@tunnelma/shared';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
@@ -16,12 +17,15 @@ export function RecordedPanel({
   participantCode,
   token,
   group = false,
+  generatedHints = null,
   onWithdrawn,
 }: {
   participantCode: string;
   token: string;
   /** A group session: the list adds what groups record. */
   group?: boolean;
+  /** The condition gives generated hints: the provider that writes them. */
+  generatedHints?: LlmProviderId | null;
   onWithdrawn: () => Promise<void>;
 }): ReactNode {
   const [open, setOpen] = useState(false);
@@ -57,7 +61,7 @@ export function RecordedPanel({
         <p>
           You take part as <strong>{participantCode}</strong>. Nothing here is linked to your name.
         </p>
-        <Disclosure group={group} />
+        <Disclosure group={group} generatedHints={generatedHints} />
         <p className="withdraw-line">
           You can stop at any time.{' '}
           <button

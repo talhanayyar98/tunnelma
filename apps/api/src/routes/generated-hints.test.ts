@@ -11,6 +11,10 @@ import {
   DEFAULT_LLM_SETTINGS,
   DEFAULT_SUPPORT,
   JoinResponse,
+  LlmPromptsResponse,
+  LlmProvidersResponse,
+  LlmTryResponse,
+  LlmUsageResponse,
   newId,
   StartSessionResponse,
   StudyResponse,
@@ -18,15 +22,17 @@ import {
 } from '@tunnelma/shared';
 import type { SampleIds } from '@tunnelma/shared/testing';
 import { SAMPLE_PAYLOADS, sampleEvent } from '@tunnelma/shared/testing';
+import { strFromU8, unzipSync } from 'fflate';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { formGroup } from '../services/groups';
-import { FAKE_HINT_EN } from '../services/llm/fake';
+import { FAKE_HINT_EN, FAKE_MODEL } from '../services/llm/fake';
 import { systemSha256 } from '../services/llm/prompts';
 import { triggerIds } from '../services/support/engine';
 import { deleteWithdrawnData, withdraw } from '../services/withdrawal';
 import type { TestApp } from '../test/app';
 import { startTestApp } from '../test/app';
+import { parseCsv } from '../test/csv';
 
 let app: TestApp;
 let cookie: string;
@@ -422,5 +428,155 @@ describe('generated hints in a group', () => {
     expect(await b.calls()).toHaveLength(1);
     const kept = await app.database.collections.generatedHints.findOne({ scopeId: group._id });
     expect(kept?.members.map((m) => m.participantId)).toEqual([b.ids.participantId]);
+  });
+});
+
+describe('generated hints for researchers', () => {
+  it('list the providers set up on this server and the prompt versions', async () => {
+    const providers = await app.request('GET', '/api/llm/providers', { cookie });
+    expect(LlmProvidersResponse.parse(providers.body)).toEqual({
+      providers: [{ id: 'fake', defaultModel: FAKE_MODEL }],
+    });
+    const prompts = LlmPromptsResponse.parse(
+      (await app.request('GET', '/api/llm/prompts', { cookie })).body,
+    ).prompts;
+    expect(prompts.map((p) => [p.version, p.sha256.solo])).toEqual([
+      ['hint-v1', systemSha256('hint-v1', 'solo')],
+    ]);
+  });
+
+  it('try a hint with the study’s settings, audited and counted as a trial', async () => {
+    const study = await openStudy();
+    const body = {
+      taskId: 'py-variables',
+      code: CODE,
+      latest: {
+        kind: 'error',
+        errorType: 'NameError',
+        message: "name 'x' is not defined",
+        line: 3,
+      },
+      audience: 'solo',
+      rule: 'failed_runs',
+    };
+    const { cookie: viewer } = await app.login('viewer');
+    const refused = await app.request('POST', `/api/studies/${study.id}/llm/try`, {
+      cookie: viewer,
+      body,
+    });
+    expect(refused.status).toBe(403);
+
+    const res = await app.request('POST', `/api/studies/${study.id}/llm/try`, { cookie, body });
+    expect(res.status).toBe(200);
+    const tried = LlmTryResponse.parse(res.body);
+    expect(tried).toMatchObject({ provider: 'fake', hint: FAKE_HINT_EN, fallback: null });
+    expect(tried.calls).toHaveLength(1);
+    expect(tried.calls[0]?.prompt).toContain("NameError on line 3: name 'x' is not defined");
+
+    const rejected = LlmTryResponse.parse(
+      (
+        await app.request('POST', `/api/studies/${study.id}/llm/try`, {
+          cookie,
+          body: { ...body, code: `${CODE}# fake:solution\n` },
+        })
+      ).body,
+    );
+    expect(rejected).toMatchObject({ hint: null, fallback: 'rejected' });
+    expect(rejected.calls.map((c) => c.check)).toEqual(['code_block', 'code_block']);
+
+    const usage = LlmUsageResponse.parse(
+      (await app.request('GET', `/api/studies/${study.id}/llm/usage`, { cookie: viewer })).body,
+    );
+    expect(usage.days).toMatchObject([{ trials: 2, calls: 3, failedCalls: 2, hints: 0 }]);
+    expect(usage.used).toBeGreaterThan(0);
+    const entries = await app.database.collections.audit
+      .find({ studyId: study.id, action: 'study.llm_try' })
+      .toArray();
+    expect(entries).toHaveLength(2);
+    // Trials are not participant data.
+    expect(await app.database.collections.events.countDocuments({ studyId: study.id })).toBe(0);
+  });
+
+  it('cannot try a hint before the study has a model', async () => {
+    const created = await app.request('POST', '/api/studies', {
+      cookie,
+      body: { title: 'No model', mode: 'course', consentText: DEFAULT_CONSENT_TEXT },
+    });
+    const study = StudyResponse.parse(created.body).study;
+    const res = await app.request('POST', `/api/studies/${study.id}/llm/try`, {
+      cookie,
+      body: {
+        taskId: 'py-variables',
+        code: '',
+        latest: null,
+        audience: 'solo',
+        rule: 'failed_runs',
+      },
+    });
+    expect(res.status).toBe(409);
+    expect(res.body).toMatchObject({ error: { code: 'llm_not_set' } });
+  });
+
+  it('tell participants who gets their code', async () => {
+    const study = await openStudy();
+    const info = await app.request('GET', `/api/join/${study.joinCode}`);
+    expect(info.body).toMatchObject({ generatedHints: 'fake' });
+    const p = await join(study);
+    const resumed = await app.request('POST', '/api/sessions', {
+      token: p.joined.token,
+      body: { client },
+    });
+    expect(StartSessionResponse.parse(resumed.body).generatedHints).toBe('fake');
+  });
+});
+
+describe('generated hints in the export', () => {
+  it('give one row per hint with the request, reply, model and prompt version', async () => {
+    const study = await openStudy();
+    const p = await join(study);
+    await p.send(failing(p.ids, CODE));
+    const [hint] = await p.hintsAt(100 * S);
+    if (!hint) throw new Error('no hint');
+    await p.send([
+      { ...sampleEvent('hint.shown', p.ids, 101 * S), payload: hint },
+      {
+        ...sampleEvent('hint.rated', p.ids, 105 * S),
+        payload: { hintId: hint.hintId, rating: 'helpful' },
+      },
+      {
+        ...sampleEvent('hint.closed', p.ids, 106 * S),
+        payload: { hintId: hint.hintId, reason: 'dismissed' },
+      },
+    ]);
+
+    const res = await fetch(`${app.base}/api/studies/${study.id}/export`, { headers: { cookie } });
+    const files = unzipSync(new Uint8Array(await res.arrayBuffer()));
+    const text = (name: string) => strFromU8(files[name] ?? new Uint8Array());
+    expect(text('prompts/hint-v1.md')).toContain(systemSha256('hint-v1', 'solo'));
+    const rows = parseCsv(text('hints.csv'));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      hintId: hint.hintId,
+      sessionId: p.ids.sessionId,
+      rule: 'failed_runs',
+      kind: 'llm',
+      text: FAKE_HINT_EN,
+      fallback: '',
+      provider: 'fake',
+      model: DEFAULT_LLM_SETTINGS.model,
+      modelVersion: FAKE_MODEL,
+      promptVersion: 'hint-v1',
+      attempts: '1',
+      reply: FAKE_HINT_EN,
+      check: 'passed',
+      rating: 'helpful',
+      closed: 'dismissed',
+      shownMs: String(101 * S),
+    });
+    const prompt = rows[0]?.prompt ?? '';
+    expect(prompt).toContain('print(hours_per_day)');
+    for (const id of [p.ids.participantId, p.ids.sessionId, study.id, SOLUTION_LINE]) {
+      expect(prompt).not.toContain(id);
+    }
   });
 });

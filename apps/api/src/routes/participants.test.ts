@@ -145,6 +145,7 @@ describe('joining', () => {
       signals: [],
       sessions: 1,
       groupWork: false,
+      generatedHints: null,
     });
   });
 
