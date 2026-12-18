@@ -19,13 +19,13 @@ export const StateEstimatePayload = z.object({
       .max(100)
       .optional()
       .describe(
-        'Version of the model file, as the ML service reports it; empty when the service did not answer.',
+        'Version of the model file, as the ML service reports it; empty when the service was not asked or did not answer.',
       ),
     synthetic: z
       .boolean()
       .optional()
       .describe(
-        'True if the model was trained on synthetic data: it says nothing about real students. Empty when the service did not answer.',
+        'True if the model was trained on synthetic data: it says nothing about real students. Empty when the service was not asked or did not answer.',
       ),
   }),
   state: EstimateState,
@@ -37,7 +37,9 @@ export const StateEstimatePayload = z.object({
     .describe('Estimated probability that the participant is struggling; empty if unknown.'),
   features: z
     .record(z.string(), z.number())
-    .describe('The feature values sent to the model, by name (JSON); see services/ml.'),
+    .describe(
+      'The feature values sent to the model, or that would have been sent, by name (JSON); see services/ml.',
+    ),
   latencyMs: z
     .number()
     .min(0)
@@ -46,6 +48,8 @@ export const StateEstimatePayload = z.object({
     .string()
     .max(500)
     .optional()
-    .describe('Why there is no estimate, such as the service not answering; empty otherwise.'),
+    .describe(
+      'Why there is no estimate: the service not answering or refusing the request, or no_signals when a lab model had no webcam or no mouse window in the last minute. Empty otherwise.',
+    ),
 });
 export type StateEstimatePayload = z.infer<typeof StateEstimatePayload>;

@@ -36,7 +36,7 @@ export type EstimationSettings = z.infer<typeof EstimationSettings>;
 export const EstimateState = z
   .enum(['struggling', 'not_struggling', 'unknown'])
   .describe(
-    'struggling: the model expects a frustrated or confused check-in answer. not_struggling: any other. unknown: no estimate, because the ML service did not answer or refused the request (see the error).',
+    'struggling: the model expects a frustrated or confused check-in answer. not_struggling: any other. unknown: no estimate, because the ML service did not answer or refused the request, or a lab model had no webcam or no mouse window in the last minute (see the error).',
   );
 export type EstimateState = z.infer<typeof EstimateState>;
 
