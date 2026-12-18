@@ -19,9 +19,11 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm dictionary:check && pnpm test",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm dictionary:check && pnpm ml:features:check && pnpm test",
     "dictionary": "pnpm --filter @tunnelma/shared dictionary",
     "dictionary:check": "pnpm --filter @tunnelma/shared dictionary:check",
+    "ml:features": "pnpm --filter @tunnelma/shared ml:features",
+    "ml:features:check": "pnpm --filter @tunnelma/shared ml:features:check",
     "seed": "pnpm --filter @tunnelma/api seed"
   },
   "devDependencies": {

@@ -51,6 +51,8 @@ jobs:
       - run: pnpm typecheck
       - name: Data dictionary is up to date
         run: pnpm dictionary:check
+      - name: ML service's feature allowlist is up to date
+        run: pnpm ml:features:check
       - run: pnpm test
       - run: pnpm build
       - name: Install Chromium for Playwright
