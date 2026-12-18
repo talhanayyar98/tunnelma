@@ -7,6 +7,7 @@ import { createDatabase } from './db';
 import { prepareDatabase } from './db/migrations';
 import { endFinishedGroups } from './services/groups';
 import { llmProviders } from './services/llm';
+import { httpMlService } from './services/ml/client';
 import { endInactiveSessions } from './services/sessions';
 import { SWEEP_INTERVAL_MS, sweepData } from './services/withdrawal';
 
@@ -19,7 +20,8 @@ let ready = false;
 // The live connection of group sessions (ADR 0013), on the same port as the HTTP API.
 const live = new LiveHub({ c: database.collections, ready: () => ready });
 const llm = llmProviders(config);
-const app = createApp({ database, config, ready: () => ready, live, llm });
+const ml = httpMlService({ baseUrl: config.ML_URL });
+const app = createApp({ database, config, ready: () => ready, live, llm, ml });
 
 /**
  * Migrations and indexes run before the API serves data. MongoDB may still be starting, so this
@@ -88,6 +90,18 @@ const server = app.listen(config.PORT, config.HOST, (error) => {
       : '[api] no language model configured: generated hints are not available',
   );
   if (llm.fake) console.warn('[api] LLM_FAKE is on: generated hints are canned test replies');
+  ml.models().then(
+    (models) => {
+      console.log(
+        `[api] ML service at ${config.ML_URL}: ${models.map((m) => m.id).join(', ') || 'no models'}`,
+      );
+    },
+    () => {
+      console.log(
+        `[api] no ML service at ${config.ML_URL}: studies with state estimation get "unknown" estimates`,
+      );
+    },
+  );
 });
 
 server.on('upgrade', live.handleUpgrade);

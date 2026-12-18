@@ -10,6 +10,8 @@ import { errorHandler, notFound } from './errors';
 import type { LiveNotifier } from './live/hub';
 import { HttpError } from './http';
 import type { LlmProviders } from './services/llm/provider';
+import type { MlService } from './services/ml/client';
+import { noMlService } from './services/ml/client';
 import { rejectCrossSite } from './middleware/auth';
 import { authRoutes } from './routes/auth';
 import { groupRoutes } from './routes/groups';
@@ -32,6 +34,8 @@ export interface AppDependencies {
   live?: LiveNotifier;
   /** Language models for generated hints; none by default. */
   llm?: LlmProviders;
+  /** The ML service for state estimates; by default none, so estimates are `unknown`. */
+  ml?: MlService;
   /** Tracks work that goes on after a response; tests wait for it. */
   background?: Background;
 }
@@ -48,6 +52,7 @@ export function createApp(deps: AppDependencies): Express {
       participantWithdrawn: () => undefined,
     },
     llm: deps.llm ?? {},
+    ml: deps.ml ?? noMlService,
     background: deps.background ?? new Background(),
   };
 
