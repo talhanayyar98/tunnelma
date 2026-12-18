@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { Id } from '../ids';
 import { QuestionnaireAnswer, QuestionnaireWhen } from '../questionnaires/items';
+import { HintFallback } from '../llm';
 import { SupportRuleKind, TriggerOutcome } from '../support';
 import { TaskId } from '../tasks';
 
@@ -22,11 +23,22 @@ export const HintShownPayload = z.object({
   triggerId: Id.describe('Trigger that led to it (see support.trigger).'),
   taskId: TaskId,
   kind: z
-    .enum(['task', 'template'])
-    .describe("task: one of the task's scripted hints. template: a general hint of the condition."),
-  hintIndex: z.number().int().min(1).describe('Position of the hint in its list, from 1.'),
+    .enum(['task', 'template', 'llm', 'generic'])
+    .describe(
+      "task: one of the task's scripted hints. template: a general hint of the condition. llm: written by a language model (see events_llm_call.csv). generic: the fixed neutral hint, when a generated hint failed and no scripted hint was left.",
+    ),
+  hintIndex: z
+    .number()
+    .int()
+    .min(1)
+    .describe(
+      'Position of the hint in its list, from 1. For generated and generic hints: the number of the hint on the task.',
+    ),
   text: z.string().max(2_000).describe('Hint text as shown.'),
   why: z.string().max(300).describe('The "Why am I seeing this?" line as shown.'),
+  fallback: HintFallback.optional().describe(
+    'Why a generated hint was replaced by this one (llm conditions only); empty otherwise.',
+  ),
 });
 export type HintShownPayload = z.infer<typeof HintShownPayload>;
 

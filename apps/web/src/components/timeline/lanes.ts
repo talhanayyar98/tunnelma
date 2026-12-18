@@ -477,5 +477,13 @@ export function summarize(e: StoredEvent): string {
       return e.payload.text;
     case 'script.closed':
       return e.payload.reason.replace('_', ' ');
+    case 'llm.call':
+      return `attempt ${String(e.payload.attempt)}, ${e.payload.model}: ${e.payload.error ?? e.payload.check ?? 'no reply'} in ${String(Math.round(e.payload.latencyMs))} ms`;
+    case 'state.estimate':
+      return `${e.payload.model.id}: ${e.payload.state.replace('_', ' ')}${e.payload.probability === undefined ? '' : ` (${e.payload.probability.toFixed(2)})`}`;
+    case 'signal.face':
+      return `face in ${String(Math.round(e.payload.faceShare * 100))}% of ${String(e.payload.frames)} frames`;
+    case 'signal.mouse':
+      return `${String(Math.round(e.payload.travelPx))} px, ${String(e.payload.clicks)} clicks`;
   }
 }

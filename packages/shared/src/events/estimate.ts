@@ -1,0 +1,46 @@
+import { z } from 'zod';
+
+import { Id } from '../ids';
+import { EstimateState, ModelId } from '../ml';
+import { TaskId } from '../tasks';
+
+/**
+ * Made by the server: an estimate of the participant's state, at most once a minute while the
+ * tasks are on screen, in studies that turn estimation on. Never shown to the participant.
+ */
+export const StateEstimatePayload = z.object({
+  estimateId: Id.describe('Id of this estimate.'),
+  taskId: TaskId.describe('Task on screen.'),
+  model: z.object({
+    id: ModelId,
+    version: z
+      .string()
+      .max(100)
+      .describe('Version of the model file, as the ML service reports it.'),
+    synthetic: z
+      .boolean()
+      .describe(
+        'True if the model was trained on synthetic data: it says nothing about real students.',
+      ),
+  }),
+  state: EstimateState,
+  probability: z
+    .number()
+    .min(0)
+    .max(1)
+    .optional()
+    .describe('Estimated probability that the participant is struggling; empty if unknown.'),
+  features: z
+    .record(z.string(), z.number())
+    .describe('The feature values sent to the model, by name (JSON); see services/ml.'),
+  latencyMs: z
+    .number()
+    .min(0)
+    .meta({ description: 'Time the ML service took to answer.', unit: 'ms' }),
+  error: z
+    .string()
+    .max(500)
+    .optional()
+    .describe('Why there is no estimate, such as the service not answering; empty otherwise.'),
+});
+export type StateEstimatePayload = z.infer<typeof StateEstimatePayload>;

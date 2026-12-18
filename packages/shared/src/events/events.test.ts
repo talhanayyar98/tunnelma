@@ -9,9 +9,15 @@ describe('ClientEvent', () => {
     expect(result.error).toBeUndefined();
   });
 
-  it('has the 25 types of schema 1.2.0', () => {
-    expect(EVENT_TYPES).toHaveLength(25);
-    expect(new Set(EVENT_TYPES).size).toBe(25);
+  it('has the 29 types of schema 1.3.0', () => {
+    expect(EVENT_TYPES).toHaveLength(29);
+    expect(new Set(EVENT_TYPES).size).toBe(29);
+  });
+
+  it('rejects image data in a face window', () => {
+    const face = sampleEvent('signal.face');
+    const bad = { ...face, payload: { ...face.payload, blendshapes: { frame: 'data:image/png' } } };
+    expect(ClientEvent.safeParse(bad).success).toBe(false);
   });
 
   it('rejects an unknown type', () => {
@@ -62,7 +68,8 @@ describe('ClientEvent', () => {
 describe('event type helpers', () => {
   it('knows the event types', () => {
     expect(isEventType('code.run')).toBe(true);
-    expect(isEventType('signal.face')).toBe(false);
+    expect(isEventType('signal.face')).toBe(true);
+    expect(isEventType('signal.video')).toBe(false);
   });
 
   it('treats signal.* as biometric', () => {
