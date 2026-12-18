@@ -19,6 +19,8 @@ export default defineConfig([
     '**/playwright-report/**',
     '**/test-results/**',
     '**/next-env.d.ts',
+    // The ML service's Python environment (services/ml).
+    '**/.venv/**',
     // Pyodide's runtime, copied from node_modules by apps/web/scripts/copy-assets.mjs.
     'apps/web/public/pyodide/**',
   ]),
