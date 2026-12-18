@@ -11,6 +11,8 @@ sudo docker compose -f deploy/compose.yml exec api node dist/create-researcher.c
   --email you@uni.fi --name "Your name" --role admin
 ```
 
+`create-researcher` prints a one-time password; Tunnelma asks you to choose your own when you first log in. Everyone after that gets an account from an admin on the dashboard's Accounts page.
+
 | File | What it is |
 | --- | --- |
 | `compose.yml` | The services: the proxy, the web app, the API, the ML service and MongoDB, each on the networks it needs |
