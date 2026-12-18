@@ -35,7 +35,7 @@ export const SignalFacePayload = z.object({
   ),
   blinks: z.number().int().min(0).describe('Blinks: eyes closing after being open.'),
   irisH: optionalNumber(
-    'Mean horizontal iris position along the eye, from the outer (0) to the inner corner (1), both eyes. Empty without a face.',
+    "Mean horizontal iris position along the eye, in eye widths, from the subject's right (0) to their left (1), averaged over both eyes; about 0.5 looking straight ahead. Empty without a face.",
   ),
   irisV: optionalNumber(
     'Mean vertical iris position, in eye widths from the corner-to-corner line, positive towards the lower lid. Empty without a face.',

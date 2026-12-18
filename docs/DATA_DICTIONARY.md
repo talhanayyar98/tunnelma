@@ -434,7 +434,7 @@ Webcam features of one 5-second window, computed in the browser (lab mode, with 
 | `faceShare` | number |  | yes | Share of the analysed frames in which a face was found. |
 | `eyeOpenness` | number |  | no | Mean eye openness: lid distance over eye width, both eyes (about 0.25–0.35 open, near 0 closed). Empty without a face. |
 | `blinks` | integer |  | yes | Blinks: eyes closing after being open. |
-| `irisH` | number |  | no | Mean horizontal iris position along the eye, from the outer (0) to the inner corner (1), both eyes. Empty without a face. |
+| `irisH` | number |  | no | Mean horizontal iris position along the eye, in eye widths, from the subject's right (0) to their left (1), averaged over both eyes; about 0.5 looking straight ahead. Empty without a face. |
 | `irisV` | number |  | no | Mean vertical iris position, in eye widths from the corner-to-corner line, positive towards the lower lid. Empty without a face. |
 | `gazeSpread` | number |  | no | Spread of the iris positions: standard deviation across frames, horizontal plus vertical. Empty without a face. |
 | `headYaw` | number | degrees | no | Mean head rotation about the vertical axis. |
