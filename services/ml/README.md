@@ -2,11 +2,11 @@
 
 The ML service estimates whether a participant is struggling, from features the API computes. It is optional: without it, estimates are `unknown` and the rest of Tunnelma works as before.
 
-- **No state, no database.** The API sends named feature values and gets an estimate back. Training will read a study export, never the database, so withdrawn participants never end up in training data.
+- **No state, no database.** The API sends named feature values and gets an estimate back. Training reads a study export, never the database, so withdrawn participants never end up in training data.
 - **Course models never read biometric signals.** The features a course model may read are an allowlist in [`packages/shared/src/ml.ts`](../../packages/shared/src/ml.ts): runs, errors, test results, pauses in whole minutes, hints and check-in answers. `app/features.json` is a generated copy (`pnpm ml:features`); `pnpm check` and CI fail when it is out of date. The service refuses to start with a course model that reads anything else, and refuses any request that sends a course model a keystroke, mouse or face feature.
 - **Only the API can reach it.** In Docker it publishes no port and shares an internal network with the API alone, with no route out.
 
-No model ships yet, so the service starts with none.
+It ships one model, `course-v1`, trained on synthetic data (see its [model card](models/course-v1/MODEL_CARD.md)).
 
 ## Running it
 
@@ -53,7 +53,20 @@ Errors use the API's shape, `{ "error": { "code", "message", "details"? } }`.
 
 ## Models
 
-One folder per model in `models/`, with `model.json` and `MODEL_CARD.md`. The format, and how an estimate is computed from it, is in [models/README.md](models/README.md). Any model that fails a check stops the service at startup.
+One folder per model in `models/`, with `model.json`, `MODEL_CARD.md` and the training report. The format, and how an estimate is computed from it, is in [models/README.md](models/README.md). Any model that fails a check stops the service at startup.
+
+## Training
+
+```sh
+pnpm ml:dataset export.zip --out dataset.csv        # one row per answered check-in
+pnpm ml:train dataset.csv --model course-v2 --mode course --data "what the data is"
+```
+
+`pnpm ml:dataset` turns a study export into a table: for each answered check-in, the course features of the moment it appeared (from events before it only) and the answer as the label (`struggling` for frustrated or confused). `pnpm ml:train` checks the table (a course model gets no keystroke, mouse or face column), cross-validates logistic regression in five folds split by participant against two baselines (always the most common label, and the last check-in answer), fits the model on every row and writes `models/<id>/`: `model.json`, `report.html` with the folds, confusion matrix and coefficients, and a first `MODEL_CARD.md` whose limitations you write by hand. Pass `--synthetic` for made-up data and `--force` to replace a model; a card that exists is never overwritten. The same table and seed give the same model.
+
+scikit-learn is in the `train` dependency group: it is installed for development and CI but not in the Docker image, which only computes estimates.
+
+`course-v1` was trained on `pnpm seed --training-data`, a closed synthetic study of 96 participants. Its table is in `training/data/course-v1.csv`, and a test rebuilds the model from it.
 
 ## Dependencies
 

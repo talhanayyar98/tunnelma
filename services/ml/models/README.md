@@ -2,10 +2,11 @@
 
 One folder per model, named after the model's id. A model id starts with the mode it is for: `course-` models read task-level events only and may be used in any study; `lab-` models may also read webcam and mouse windows and are refused in course studies.
 
-Each folder holds two files:
+Each folder holds three files:
 
 - `model.json`: the model, as training writes it.
 - `MODEL_CARD.md`: what the model is for and not for, its data, features, label, validation and limitations. The service refuses a model without one.
+- `report.html`: the training report, with each cross-validation fold, the baselines, the confusion matrix and the coefficients. The service does not read it.
 
 The service loads every folder when it starts and refuses to start if any model fails a check, so it never gives estimates from a broken model.
 
