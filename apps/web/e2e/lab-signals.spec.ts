@@ -1,9 +1,10 @@
 /**
- * Phase 4, lab signals (plan §7, test 3), with Chromium's fake camera: a researcher turns on
- * webcam and mouse features in a lab study. A student who agrees goes through the camera check;
- * while they work, `signal.face` and `signal.mouse` windows arrive. The privacy scan: every
- * request goes to Tunnelma's own origin, and no request body or browser storage holds image data.
- * A student who declines gets no camera check and no signal code at all.
+ * Phase 4, lab signals (plan §7, test 3), with Chromium's fake camera and the ML service the test
+ * run starts: a researcher turns on webcam and mouse features in a lab study that estimates states
+ * with lab-v1. A student who agrees goes through the camera check; while they work,
+ * `signal.face` and `signal.mouse` windows arrive and lab-v1 estimates appear on the session page.
+ * The privacy scan: every request goes to Tunnelma's own origin, and no request body or browser
+ * storage holds image data. A student who declines gets no camera check and no signal code at all.
  *
  * The fake camera shows a test pattern, not a face, so this checks the pipeline, not the face
  * features (plan risk 6).
@@ -140,7 +141,14 @@ test('a lab study records webcam and mouse windows, and no image leaves the brow
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(page.getByText('Schedule saved')).toBeVisible();
 
+  // lab-v1 needs both signals, which the study does not record yet.
   await page.goto(studyUrl);
+  const estimation = page.getByRole('region', { name: 'State estimation' });
+  await estimation.getByRole('combobox', { name: 'Model' }).selectOption('lab-v1');
+  await expect(estimation.getByText(/every estimate would be “unknown”/)).toBeVisible();
+  await estimation.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByText('State estimation saved')).toBeVisible();
+
   const signals = page.getByRole('region', { name: 'Lab signals' });
   await signals.getByLabel('Webcam features').check();
   await expect(signals.getByLabel('Also facial-expression scores')).not.toBeChecked();
@@ -155,6 +163,8 @@ test('a lab study records webcam and mouse windows, and no image leaves the brow
   await page.getByRole('button', { name: 'Open and save' }).click();
   await expect(page.getByText('Study saved')).toBeVisible();
   await expect(signals.getByLabel('Webcam features')).toBeDisabled();
+  await expect(estimation.getByText(/every estimate would be “unknown”/)).toHaveCount(0);
+  await expect(estimation.getByText(/Lab models also read the last minute/)).toBeVisible();
   const joinCode = (await page.locator('.join-code').innerText()).trim();
 
   // ----- A student who agrees to both: the camera check, then the tasks -----
@@ -183,6 +193,8 @@ test('a lab study records webcam and mouse windows, and no image leaves the brow
 
   const run = student.getByRole('button', { name: 'Run', exact: true });
   await expect(run).toBeEnabled({ timeout: 90_000 });
+  const chip = await student.locator('.participant-chip').innerText();
+  const participantCode = /[PT]\d+/.exec(chip)?.[0] ?? 'no code';
   const editor = student.getByTestId('code-editor');
   const box = await editor.boundingBox();
   if (!box) throw new Error('the editor has no box');
@@ -203,6 +215,30 @@ test('a lab study records webcam and mouse windows, and no image leaves the brow
   expect(stored).toContain('tunnelma:participant');
   expect(IMAGE_TEXT.test(stored)).toBe(false);
   expect(stored).not.toContain('binary:');
+
+  // ----- The researcher sees lab-v1 estimates and the signal coverage while the student works -----
+  await page.goto(studyUrl);
+  await page.getByRole('link', { name: 'Sessions', exact: true }).click();
+  await page.getByRole('link', { name: participantCode, exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/sessions/${participantCode}-1$`));
+  const sessionUrl = page.url();
+  // The first estimate is made at the start of the session's second minute. An estimate is
+  // "unknown" if the minute before it had no webcam or no mouse window yet (a slow start).
+  const known = page
+    .locator('.event-list tbody tr')
+    .filter({ hasText: /lab-v1: (not )?struggling \(0\.\d\d\)/ });
+  await expect(async () => {
+    await page.goto(sessionUrl);
+    // The option exists only once an estimate does; a short wait lets toPass try again.
+    await page
+      .getByRole('combobox', { name: 'Show' })
+      .selectOption('state.estimate', { timeout: 2_000 });
+    await expect(known.first()).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 180_000, intervals: [5_000] });
+  const quality = page.getByRole('region', { name: 'Data quality' });
+  await expect(quality.getByText('Webcam windows')).toBeVisible();
+  await expect(quality.getByText('Mouse windows')).toBeVisible();
+  await expect(student.getByText(/struggling|lab-v1|state estimate/i)).toHaveCount(0);
 
   await typeAtEnd(student, '\nminutes_per_day = hours_per_day * minutes_per_hour');
   await student.keyboard.press('Control+Enter');
@@ -262,6 +298,27 @@ test('a lab study records webcam and mouse windows, and no image leaves the brow
   expect(mice.some((row) => Number(row.travelPx) > 0 && Number(row['areas.editor']) > 0)).toBe(
     true,
   );
+  // Estimates with the signal features for the student who agreed; "unknown" for the other.
+  const agreed = faces[0]?.participantId;
+  const estimates = records(text('events_state_estimate.csv'));
+  const theirs = estimates.filter((e) => e.participantId === agreed);
+  expect(theirs.length).toBeGreaterThanOrEqual(1);
+  for (const e of theirs) {
+    expect(e).toMatchObject({ 'model.id': 'lab-v1', 'model.synthetic': 'true' });
+    if (e.state === 'unknown') expect(e.error).toMatch(/^no_signals/);
+  }
+  const answered = theirs.filter((e) => e.state !== 'unknown');
+  expect(answered.length).toBeGreaterThanOrEqual(1);
+  for (const e of answered) {
+    expect(['struggling', 'not_struggling']).toContain(e.state);
+    expect(Object.keys(JSON.parse(e.features ?? '{}') as object)).toEqual(
+      expect.arrayContaining(['failedRuns5m', 'faceShare', 'blinksPerMin', 'mouseTravel']),
+    );
+  }
+  for (const e of estimates.filter((row) => row.participantId !== agreed)) {
+    expect(e).toMatchObject({ state: 'unknown', 'model.id': 'lab-v1' });
+    expect(e.error).toMatch(/^no_signals/);
+  }
 
   expect([...researchProblems, ...studentProblems]).toEqual([]);
 });
