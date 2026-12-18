@@ -1,5 +1,33 @@
 # Progress
 
+## Phase 4: Adaptive support and optional ML
+
+Status: in progress on branch `phase-4`. Plan approved on 2026-12-18 ([plans/phase-4.md](plans/phase-4.md)). Steps 1–3 of the plan's order of work are done: this is review point A, where generated hints work end to end. The ADRs, the ethics note and the README follow in step 7.
+
+### Done so far
+
+- **Shared schemas:** event schema 1.3.0 with `llm.call`, `state.estimate`, `signal.face` and `signal.mouse`; the study's generated-hint, estimation and signal settings; the `estimated_state` rule; and `hints.csv`. Migration `2026-12-005-llm-and-estimation`.
+- **Providers:** Gemini, any OpenAI-compatible server, and a fake model for tests (`LLM_FAKE=true`), set up from the API's environment only (`.env.example`). Docker compose passes the keys through when they are set.
+- **Prompt `hint-v1`:** a solo and a group system prompt, pinned by SHA-256 in a test. The request holds only the task, the code, the latest error or failed tests, a neutral reason and the earlier hints on the task. A test checks that ids, check-in answers and the reference solution never reach it.
+- **Output check:** rejects empty or long replies, more than three sentences, code blocks, long inline code, Python-looking lines and lines or 6-token runs of the reference solution that the student's code does not already have. A corpus over every bundled task tests it.
+- **Generation:** one hint per trigger, written in the background and given through the support poll. One retry within the study's time limit, after a quick transient failure or a reply that failed the check. Each request is an `llm.call` event in every member's session.
+- **Fallback:** the task's next scripted hint, then the condition's general hints, then the prompt version's fixed neutral hint. `hint.shown.fallback` records why: `timeout`, `rejected`, `error`, `budget`, `paused`, `not_configured` or `interrupted`.
+- **Student side:** generated hints say "Written by AI". The consent screen and "What's being recorded" say that the task, the code and the last error go to the provider and that nothing identifying is sent.
+- **Researcher side:**
+  - "Generated hints" is a support type in the Conditions tab.
+  - The Setup tab has the model's settings (fixed once the study opens, except for the pause) and the prompt text, plus a paragraph to copy into the consent text.
+  - "Try a hint" shows the request as sent, the replies, the check and the hint. Trials are audited and counted, but are not participant data.
+  - A usage card shows requests, fallbacks and tokens per day against the budget.
+  - In a session's events, each model request opens to show the request and reply.
+- **Export:** `hints.csv` has one row per hint given, with the last request, the reply, the model and the prompt version; `prompts/<version>.md` has the prompt texts.
+- **Tests:** unit and API tests for all of the above; end-to-end test 1 (`llm-hints.spec.ts`).
+
+### Changes from the plan so far
+
+- The providers call the HTTP APIs with `fetch` instead of `@google/genai`, so one stub server tests both and no SDK is added.
+- Usage counts are kept per study and day in a new `llmUsage` collection. It holds counts only, so withdrawal leaves it alone.
+- A hint asked for by a check-in or estimate trigger reads the code from the latest snapshot, which can be up to 30 s old.
+
 ## Phase 3: Collaboration
 
 Status: built on branch `phase-3` on 2026-12-12 and 2026-12-13 and merged into `main` (PRs #6 and #7). Plan approved on 2026-12-12 ([plans/phase-3.md](plans/phase-3.md)). Decisions in [ADR 0013](adr/0013-live-connection.md) (live connection) and [ADR 0014](adr/0014-groups-and-attribution.md) (groups and attribution), and in the [biometrics note](ethics/biometrics.md), which has two new questions for the data protection officer.
