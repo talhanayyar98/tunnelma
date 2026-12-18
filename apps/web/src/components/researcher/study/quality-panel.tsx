@@ -1,6 +1,6 @@
 'use client';
 
-import type { LiveSession, SessionQuality } from '@tunnelma/shared';
+import type { LiveSession, SessionQuality, SignalCoverage } from '@tunnelma/shared';
 import { LiveResponse, QualityFlag, QualityResponse } from '@tunnelma/shared';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -28,6 +28,7 @@ export function StudyQuality(): ReactNode {
   const flagged = sessions.filter((s) => s.flags.length > 0);
   const shown = onlyFlagged ? flagged : sessions;
   const groupWork = sessions.some((s) => s.apartMs !== null);
+  const lab = sessions.some((s) => s.signals.face !== null || s.signals.mouse !== null);
 
   return (
     <div className="editor-layout">
@@ -81,12 +82,25 @@ export function StudyQuality(): ReactNode {
                     <th className="num">Clock offset</th>
                     <th className="num">Upload delay</th>
                     <th className="num">Check-ins</th>
+                    {lab && (
+                      <>
+                        <th
+                          className="num"
+                          title="Time covered by webcam windows; frames with a face"
+                        >
+                          Webcam
+                        </th>
+                        <th className="num" title="Time covered by mouse windows">
+                          Mouse
+                        </th>
+                      </>
+                    )}
                     <th>Flags</th>
                   </tr>
                 </thead>
                 <tbody>
                   {shown.map((s) => (
-                    <QualityRow key={s.sessionId} quality={s} groupWork={groupWork} />
+                    <QualityRow key={s.sessionId} quality={s} groupWork={groupWork} lab={lab} />
                   ))}
                 </tbody>
               </table>
@@ -107,7 +121,9 @@ export function StudyQuality(): ReactNode {
             “Arrived” counts the events the browser numbered; events lost at the very end of a page
             load can’t be seen. Upload delay is the time from an event to the server storing it,
             median and longest. “Apart from group”, in group work, is the time a member’s live
-            connection to the group was closed.
+            connection to the group was closed. In lab studies, “Webcam” and “Mouse” are the share
+            of the time with the tasks on screen that the signal’s windows cover, and for the webcam
+            the share of frames with a face; a dash means the participant did not agree to it.
           </p>
         </details>
       </Section>
@@ -119,12 +135,20 @@ function ms(value: number | null): string {
   return value === null ? '–' : duration(value);
 }
 
+function signalCell(c: SignalCoverage | null): string {
+  if (c === null) return '–';
+  const face = c.faceShare === null ? '' : `, face ${percent(c.faceShare)}`;
+  return `${percent(c.coverage)}${face}`;
+}
+
 function QualityRow({
   quality: q,
   groupWork,
+  lab,
 }: {
   quality: SessionQuality;
   groupWork: boolean;
+  lab: boolean;
 }): ReactNode {
   const { study } = useStudy();
   return (
@@ -159,6 +183,12 @@ function QualityRow({
       <td className="num">
         {q.checkinsAnswered} of {q.checkinsShown}
       </td>
+      {lab && (
+        <>
+          <td className="num">{signalCell(q.signals.face)}</td>
+          <td className="num">{signalCell(q.signals.mouse)}</td>
+        </>
+      )}
       <td>
         <QualityFlags flags={q.flags} />
       </td>
