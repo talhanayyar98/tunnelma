@@ -57,6 +57,14 @@ jobs:
       - run: pnpm build
       - name: Install Chromium for Playwright
         run: pnpm --filter @tunnelma/web exec playwright install --with-deps chromium
+      # The end-to-end tests start the ML service, with the shipped models.
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          working-directory: services/ml
+          enable-cache: true
+      - name: Install the ML service
+        working-directory: services/ml
+        run: uv sync --locked --no-default-groups
       - name: End-to-end tests (production builds)
         run: pnpm test:e2e
       - uses: actions/upload-artifact@v7

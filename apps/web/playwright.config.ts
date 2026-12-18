@@ -1,11 +1,13 @@
+import path from 'node:path';
+
 import { defineConfig, devices } from '@playwright/test';
 
 import { E2E } from './e2e/env';
 
 // The tests start their own servers on the e2e database and never reuse running ones, which
-// would be on the dev database: stop `pnpm dev` first. Locally the dev servers are started; in CI
-// the production builds, so `pnpm build` must run first. Both need MongoDB on 127.0.0.1:27018:
-// `docker compose up -d mongo`.
+// would be on the dev database: stop `pnpm dev` and `pnpm ml:dev` first. Locally the dev servers
+// are started; in CI the production builds, so `pnpm build` must run first. Both need MongoDB on
+// 127.0.0.1:27018 (`docker compose up -d mongo`) and uv for the ML service.
 const isCI = Boolean(process.env.CI);
 const mode = isCI ? 'start' : 'dev';
 const env = { NEXT_TELEMETRY_DISABLED: '1' };
@@ -25,6 +27,13 @@ export default defineConfig({
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: [
+    {
+      // The ML service with the shipped models, without the training tools.
+      command: 'uv run --no-default-groups uvicorn --factory app.main:create_app --port 4100',
+      cwd: path.resolve(import.meta.dirname, '../../services/ml'),
+      url: 'http://127.0.0.1:4100/health',
+      reuseExistingServer: false,
+    },
     {
       command: `pnpm --filter @tunnelma/api ${mode}`,
       url: 'http://127.0.0.1:4000/api/health',
