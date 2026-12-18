@@ -316,6 +316,11 @@ export const StartSessionResponse = z.object({
   questionnaires: z.array(QuestionnaireForm),
   /** The participant's condition gives generated hints: the provider that writes them. */
   generatedHints: LlmProviderId.nullable(),
+  /**
+   * The signals this session records: those a lab study enables and the participant agreed to.
+   * All false in course mode.
+   */
+  signals: Signals,
 });
 export type StartSessionResponse = z.infer<typeof StartSessionResponse>;
 
