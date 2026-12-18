@@ -33,7 +33,8 @@ export function renderDataDictionary(): string {
   for (const table of EXPORT_TABLES) out.push(`| \`${table.file}\` | ${table.description} |`);
   out.push(
     '| `tasks/<id>@<version>.yaml` | The exact content of each task version in `task_versions.csv`, in the task file format, without the reference solution. |',
-    '| `study.json` | The study settings: mode, consent texts, check-in settings and task list. |',
+    '| `study.json` | The study settings: mode, consent texts, check-in settings, generated-hint settings and task list. |',
+    '| `prompts/<version>.md` | The system prompts of the hint prompt version the study used, with their SHA-256 (studies with generated hints). |',
     '| `DATA_DICTIONARY.md` | This file. |',
     '| `README.txt` | When and by whom the export was made, and the schema version. |',
     '',

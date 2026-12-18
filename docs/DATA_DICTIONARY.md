@@ -26,6 +26,7 @@ Event schema version: **1.3.0**. Every study export contains a copy of this file
 | `conditions.csv` | One row per condition of the study. |
 | `groups.csv` | One row per group: members of a group condition who worked together. |
 | `group_members.csv` | One row per group member, with what they did and their share of the group’s total. Members who withdrew have no row, and the shares count only the others. |
+| `hints.csv` | One row per hint given, with what the participant saw and, for generated hints, the last request to the model and its reply. |
 | `consents.csv` | One row per consent given, with the exact text version. |
 | `task_versions.csv` | One row per task version the study used: those its sessions got and those its schedule fixed. |
 | `schedule.csv` | One row per task of each scheduled session, with the task version it uses. |
@@ -33,7 +34,8 @@ Event schema version: **1.3.0**. Every study export contains a copy of this file
 | `questionnaire_answers.csv` | One row per answer (long format); skipped items have no row. |
 | `questionnaire_scores.csv` | One row per questionnaire response and subscale: the subscale mean. |
 | `tasks/<id>@<version>.yaml` | The exact content of each task version in `task_versions.csv`, in the task file format, without the reference solution. |
-| `study.json` | The study settings: mode, consent texts, check-in settings and task list. |
+| `study.json` | The study settings: mode, consent texts, check-in settings, generated-hint settings and task list. |
+| `prompts/<version>.md` | The system prompts of the hint prompt version the study used, with their SHA-256 (studies with generated hints). |
 | `DATA_DICTIONARY.md` | This file. |
 | `README.txt` | When and by whom the export was made, and the schema version. |
 
@@ -630,6 +632,45 @@ One row per group member, with what they did and their share of the group’s to
 | `shareFailedRuns` | number |  | no | The member’s share of the group’s failed runs, 0 to 1; empty if the group had none. |
 | `shareChatMessages` | number |  | no | The member’s share of the group’s chat messages, 0 to 1; empty if the group had none. |
 | `shareDriver` | number |  | no | The member’s share of the group’s time with a driver, 0 to 1; empty if the group had none. |
+
+### `hints.csv`
+
+One row per hint given, with what the participant saw and, for generated hints, the last request to the model and its reply.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `hintId` | id |  | yes | The hint (see events_hint_shown.csv). |
+| `triggerId` | id |  | yes | Trigger that gave it (see events_support_trigger.csv). |
+| `sessionId` | id |  | yes | Session (see sessions.csv). |
+| `participantId` | id |  | yes | Participant (see participants.csv). |
+| `participantCode` | text |  | yes | Short pseudonymous code, numbered per study: P001, P002, … for participants, T001, … for test participants. |
+| `conditionId` | id |  | yes | Condition (see conditions.csv). |
+| `condition` | text |  | yes | Name of the condition. |
+| `groupId` | id |  | no | Group (see groups.csv); empty for solo work. |
+| `groupCode` | text |  | no | Short code of the group, numbered per study: G001, G002, … |
+| `rule` | text |  | yes | failed_runs: several failed runs in a short time. idle_after_error: no editing for a while after a failed run. checkin_answer: a check-in answered with one of the chosen options. estimated_state: the study’s model estimated, several times in a row, that the participant is struggling. Values: `failed_runs`, `idle_after_error`, `checkin_answer`, `estimated_state`. |
+| `reason` | text |  | yes | Why the rule fired, as logged with the trigger. |
+| `taskId` | text |  | yes | Task id, such as py-loops. |
+| `triggeredMs` | number | ms | no | Session time of the trigger (clientMono). |
+| `shownMs` | number | ms | no | Session time the hint appeared; empty if it never did. |
+| `kind` | text |  | no | task: one of the task's scripted hints. template: a general hint of the condition. llm: written by a language model (see events_llm_call.csv). generic: the fixed neutral hint, when a generated hint failed and no scripted hint was left. Values: `task`, `template`, `llm`, `generic`. |
+| `hintIndex` | integer |  | no | As in events_hint_shown.csv. |
+| `text` | text |  | no | Hint text as shown; empty if it never appeared. |
+| `why` | text |  | no | The "Why am I seeing this?" line as shown. |
+| `fallback` | text |  | no | Why a generated hint was replaced by a scripted one. timeout: no reply in time. rejected: the replies failed the output check. error: the provider failed. budget: the study’s token budget was used up. paused: researchers paused generated hints. not_configured: the provider is not set up on the server. interrupted: the server restarted while the hint was being written. Values: `timeout`, `rejected`, `error`, `budget`, `paused`, `not_configured`, `interrupted`. |
+| `provider` | text |  | no | gemini: Google’s Gemini API. openai_compatible: a local or hosted model with an OpenAI-style chat API. fake: canned replies, for tests only. Values: `gemini`, `openai_compatible`, `fake`. |
+| `model` | text |  | no | Generated hints: the model asked. |
+| `modelVersion` | text |  | no | Generated hints: the model version the provider reported. |
+| `promptVersion` | text |  | no | Version of the system prompt, kept in the repository. Values: `hint-v1`. |
+| `attempts` | integer |  | yes | Requests made to the model for this hint (see events_llm_call.csv); 0 when none was made. |
+| `prompt` | text |  | no | The last request to the model, exactly as sent. |
+| `reply` | text |  | no | The model’s last reply, before the output check. |
+| `check` | text |  | no | Result of the output check. passed: shown to students. empty: no text. too_long: over 400 characters. too_many_sentences: over 3 sentences. code_block: a fenced code block. inline_code: inline code over one line or 40 characters. code_lines: more than one line that looks like Python. solution_overlap: repeats the reference solution. Values: `passed`, `empty`, `too_long`, `too_many_sentences`, `code_block`, `inline_code`, `code_lines`, `solution_overlap`. |
+| `latencyMs` | number | ms | no | Time the model took, all attempts together. |
+| `inputTokens` | integer |  | no | Tokens sent, all attempts together. |
+| `outputTokens` | integer |  | no | Tokens received, all attempts together. |
+| `rating` | text |  | no | The participant’s rating. Values: `helpful`, `not_helpful`. |
+| `closed` | text |  | no | dismissed: the participant closed it. task_changed: they moved to another task. session_end: the session ended. Values: `dismissed`, `task_changed`, `session_end`. |
 
 ### `consents.csv`
 

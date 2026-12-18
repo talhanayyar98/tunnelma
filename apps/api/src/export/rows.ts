@@ -2,6 +2,8 @@ import type {
   EventType,
   GroupMemberRow,
   GroupRow,
+  HintRow,
+  PayloadOf,
   QuestionnaireAnswerRow,
   QuestionnaireItem,
   QuestionnaireItemRow,
@@ -399,4 +401,174 @@ export async function questionnaireResponseRows(
     }
   }
   return { answers, scores };
+}
+
+const HINT_TYPES: EventType[] = [
+  'support.trigger',
+  'hint.shown',
+  'hint.rated',
+  'hint.closed',
+  'llm.call',
+];
+
+/** Rows of one session's hints, built as its events are read. */
+class SessionHints {
+  private readonly rows = new Map<string, HintRow>();
+  private readonly calls = new Map<string, PayloadOf<'llm.call'>[]>();
+
+  constructor(private readonly base: Pick<HintRow, SessionColumns>) {}
+
+  add(event: StoredEvent): void {
+    switch (event.type) {
+      case 'support.trigger': {
+        const { hintId, triggerId, rule, reason, taskId, outcome } = event.payload;
+        if (outcome !== 'delivered' || !hintId) break;
+        this.rows.set(hintId, {
+          ...this.base,
+          hintId,
+          triggerId,
+          rule,
+          reason,
+          taskId,
+          triggeredMs: event.clientMono,
+          ...EMPTY_HINT,
+        });
+        break;
+      }
+      case 'hint.shown': {
+        const row = this.rows.get(event.payload.hintId);
+        if (row?.shownMs !== null) break;
+        const { kind, hintIndex, text, why, fallback } = event.payload;
+        Object.assign(row, {
+          shownMs: event.clientMono,
+          kind,
+          hintIndex,
+          text,
+          why,
+          fallback: fallback ?? null,
+        });
+        break;
+      }
+      case 'hint.rated': {
+        const row = this.rows.get(event.payload.hintId);
+        if (row) row.rating = event.payload.rating;
+        break;
+      }
+      case 'hint.closed': {
+        const row = this.rows.get(event.payload.hintId);
+        if (row) row.closed ??= event.payload.reason;
+        break;
+      }
+      case 'llm.call': {
+        const calls = this.calls.get(event.payload.hintId) ?? [];
+        calls.push(event.payload);
+        this.calls.set(event.payload.hintId, calls);
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  done(): HintRow[] {
+    return [...this.rows.values()].map((row) => {
+      const calls = (this.calls.get(row.hintId) ?? []).sort((a, b) => a.attempt - b.attempt);
+      const last = calls.at(-1);
+      if (!last) return row;
+      const sum = (key: 'latencyMs' | 'inputTokens' | 'outputTokens'): number | null =>
+        calls.some((c) => c[key] !== undefined)
+          ? calls.reduce((total, c) => total + (c[key] ?? 0), 0)
+          : null;
+      return {
+        ...row,
+        provider: last.provider,
+        model: last.model,
+        modelVersion: last.modelVersion ?? null,
+        promptVersion: last.promptVersion,
+        attempts: calls.length,
+        prompt: last.prompt,
+        reply: last.reply ?? null,
+        check: last.check ?? null,
+        latencyMs: sum('latencyMs'),
+        inputTokens: sum('inputTokens'),
+        outputTokens: sum('outputTokens'),
+      };
+    });
+  }
+}
+
+type SessionColumns =
+  | 'sessionId'
+  | 'participantId'
+  | 'participantCode'
+  | 'conditionId'
+  | 'condition'
+  | 'groupId'
+  | 'groupCode';
+
+const EMPTY_HINT = {
+  shownMs: null,
+  kind: null,
+  hintIndex: null,
+  text: null,
+  why: null,
+  fallback: null,
+  provider: null,
+  model: null,
+  modelVersion: null,
+  promptVersion: null,
+  attempts: 0,
+  prompt: null,
+  reply: null,
+  check: null,
+  latencyMs: null,
+  inputTokens: null,
+  outputTokens: null,
+  rating: null,
+  closed: null,
+} satisfies Partial<HintRow>;
+
+/**
+ * One row per hint given, in session order and then trigger order. Events are read with a cursor
+ * in session order, so only one session's hints are held at a time.
+ */
+export async function hintRows(
+  ctx: AppContext,
+  scope: ExportScope,
+  sessions: readonly SessionDoc[],
+  participants: readonly ParticipantDoc[],
+  conditions: readonly ConditionDoc[],
+  groups: readonly GroupDoc[],
+): Promise<HintRow[]> {
+  const sessionById = new Map(sessions.map((s) => [s._id, s]));
+  const codeOf = new Map(participants.map((p) => [p._id, p.code]));
+  const conditionName = new Map(conditions.map((c) => [c._id, c.name]));
+  const groupCode = new Map(groups.map((g) => [g._id, g.code]));
+  const baseOf = (s: SessionDoc): Pick<HintRow, SessionColumns> => ({
+    sessionId: s._id,
+    participantId: s.participantId,
+    participantCode: codeOf.get(s.participantId) ?? '',
+    conditionId: s.conditionId,
+    condition: conditionName.get(s.conditionId) ?? '',
+    groupId: s.groupId,
+    groupCode: s.groupId ? (groupCode.get(s.groupId) ?? null) : null,
+  });
+
+  const rows: HintRow[] = [];
+  let current: SessionHints | null = null;
+  let sessionId = '';
+  const cursor = ctx.c.events
+    .find({ ...scope, type: { $in: HINT_TYPES } })
+    .sort({ sessionId: 1, clientMono: 1 });
+  for await (const doc of cursor) {
+    if (doc.sessionId !== sessionId) {
+      if (current) rows.push(...current.done());
+      sessionId = doc.sessionId;
+      const session = sessionById.get(sessionId);
+      current = session ? new SessionHints(baseOf(session)) : null;
+    }
+    current?.add(toEvent(doc));
+  }
+  if (current) rows.push(...current.done());
+  return rows;
 }
