@@ -23,6 +23,8 @@ export default defineConfig([
     '**/.venv/**',
     // Pyodide's runtime, copied from node_modules by apps/web/scripts/copy-assets.mjs.
     'apps/web/public/pyodide/**',
+    // The face worker bundle and MediaPipe's runtime, built by apps/web/scripts/face-assets.mjs.
+    'apps/web/public/face/**',
   ]),
   js.configs.recommended,
   {
