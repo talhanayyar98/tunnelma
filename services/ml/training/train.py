@@ -62,6 +62,12 @@ LOG1P_FEATURES = frozenset(
         "editMinutes5m",
         "hiddenMinutes5m",
         "hintsOnTask",
+        # Lab signals: rates and amounts, not shares.
+        "blinksPerMin",
+        "headMovement",
+        "mouseTravel",
+        "mouseSpeed",
+        "mouseClicks",
     }
 )
 

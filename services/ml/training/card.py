@@ -35,6 +35,7 @@ def render_card(dataset: Dataset, settings: Settings, cv: CrossValidation, fitte
     features = "\n".join(
         f"- `{name}`{' (log1p)' if name in fitted.log1p else ''}" for name in fitted.features
     )
+    lab = " --lab" if settings.mode == "lab" else ""
     sections = [
         f"# Model card: {settings.model_id}",
         *(
@@ -77,7 +78,7 @@ def render_card(dataset: Dataset, settings: Settings, cv: CrossValidation, fitte
         "Give a retrained model a new id, so earlier `state.estimate` events stay traceable to "
         "the weights they came from.",
         "```sh\n"
-        "pnpm ml:dataset export.zip --out dataset.csv\n"
+        f"pnpm ml:dataset export.zip{lab} --out dataset.csv\n"
         f'pnpm ml:train dataset.csv --model {settings.model_id} --mode {settings.mode} --data "…"\n'
         "```",
     ]
