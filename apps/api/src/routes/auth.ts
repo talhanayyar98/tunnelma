@@ -7,16 +7,14 @@ import { toResearcher } from '../db/mappers';
 import { parse, HttpError } from '../http';
 import { LOGIN_COOKIE, readCookie, requireResearcher, researcherOf } from '../middleware/auth';
 import { hashPassword, verifyPassword } from '../services/passwords';
-import { FailureLimiter } from '../services/rate-limit';
+import { LIMITS } from '../limits';
+import { FailureLimiter, tooMany } from '../services/rate-limit';
 import { hashToken, newToken } from '../services/tokens';
-
-/** 10 failed attempts per email and address within 15 minutes block further tries for a while. */
-const MAX_FAILURES = 10;
-const FAILURE_WINDOW_MS = 15 * 60_000;
 
 export function authRoutes(ctx: AppContext): Router {
   const router = Router();
-  const limiter = new FailureLimiter(MAX_FAILURES, FAILURE_WINDOW_MS);
+  // Failures per address and email: one person's typos never lock out another.
+  const limiter = new FailureLimiter(LIMITS.login);
   // Checked when the email is unknown, so both cases take about as long.
   const dummyHash = hashPassword('not-a-real-password');
 
@@ -25,9 +23,9 @@ export function authRoutes(ctx: AppContext): Router {
     const email = body.email.trim().toLowerCase();
     const key = `${req.ip ?? ''}|${email}`;
     const now = ctx.now();
-    if (limiter.isBlocked(key, now.getTime())) {
-      throw new HttpError(429, 'too_many_attempts', 'Too many failed attempts. Try again later.');
-    }
+    const wait = limiter.blockedFor(key, now.getTime());
+    if (wait > 0)
+      tooMany(res, wait, 'too_many_attempts', 'Too many failed attempts. Try again later.');
     const researcher = await ctx.c.researchers.findOne({ email });
     const ok = await verifyPassword(body.password, researcher?.passwordHash ?? (await dummyHash));
     if (!researcher || !ok || researcher.disabledAt) {

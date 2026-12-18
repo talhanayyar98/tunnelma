@@ -15,9 +15,11 @@ import type { SessionDoc } from '../db';
 import { toEvent } from '../db/mappers';
 import { exportFileName, writeStudyExport } from '../export/study-export';
 import { HttpError, param, parse } from '../http';
+import { LIMITS } from '../limits';
 import { requireResearcher, researcherOf } from '../middleware/auth';
 import { audit, auditEntries } from '../services/audit';
 import { liveSessions, studyQuality } from '../services/quality';
+import { limitRequests } from '../services/rate-limit';
 import { sessionsWithStats } from '../services/session-stats';
 import { findStudy } from '../services/studies';
 
@@ -40,6 +42,8 @@ export function researchRoutes(ctx: AppContext): Router {
   const router = Router();
   const viewer = requireResearcher(ctx.c, 'viewer', ctx.now);
   const researcher = requireResearcher(ctx.c, 'researcher', ctx.now);
+  // An export reads every event of a study.
+  const exports = limitRequests(LIMITS.exports, (res) => researcherOf(res)._id, ctx.now);
 
   router.get('/studies/:id/sessions', viewer, async (req, res) => {
     const study = await findStudy(ctx, param(req.params, 'id'));
@@ -130,7 +134,7 @@ export function researchRoutes(ctx: AppContext): Router {
   });
 
   // Viewers can look at data but not take it away.
-  router.get('/studies/:id/export', researcher, async (req, res) => {
+  router.get('/studies/:id/export', researcher, exports, async (req, res) => {
     const study = await findStudy(ctx, param(req.params, 'id'));
     const by = researcherOf(res);
     await audit(ctx.c, {

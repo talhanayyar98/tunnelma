@@ -9,11 +9,13 @@ import { Router } from 'express';
 
 import type { AppContext } from '../context';
 import { HttpError, param, parse } from '../http';
+import { LIMITS } from '../limits';
 import { requireResearcher, researcherOf } from '../middleware/auth';
 import { audit } from '../services/audit';
 import { ALL_PROMPT_VERSIONS, promptOf, systemSha256 } from '../services/llm/prompts';
 import { recordUsage, tokensUsed } from '../services/llm/usage';
 import { writeHint } from '../services/llm/write';
+import { limitRequests } from '../services/rate-limit';
 import { findStudy } from '../services/studies';
 import { findTask, latestVersionOf } from '../services/tasks';
 
@@ -25,6 +27,8 @@ export function llmRoutes(ctx: AppContext): Router {
   const router = Router();
   const viewer = requireResearcher(ctx.c, 'viewer', ctx.now);
   const researcher = requireResearcher(ctx.c, 'researcher', ctx.now);
+  // Each try is a call to the language model, which costs money.
+  const tries = limitRequests(LIMITS.llmTry, (res) => researcherOf(res)._id, ctx.now);
 
   router.get('/llm/providers', viewer, (_req, res) => {
     const body: LlmProvidersResponse = {
@@ -55,7 +59,7 @@ export function llmRoutes(ctx: AppContext): Router {
    * One hint from sample input, with the study's settings, as a participant would get it. Trials
    * count toward the usage and the budget and are audited, but are not participant data.
    */
-  router.post('/studies/:id/llm/try', researcher, async (req, res) => {
+  router.post('/studies/:id/llm/try', researcher, tries, async (req, res) => {
     const input = parse(LlmTryRequest, req.body);
     const study = await findStudy(ctx, param(req.params, 'id'));
     const settings = study.llm;

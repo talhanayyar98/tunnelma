@@ -19,6 +19,7 @@ import {
 import { sampleEvent } from '@tunnelma/shared/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { LIMITS } from '../limits';
 import type { TestApp } from '../test/app';
 import { startTestApp } from '../test/app';
 
@@ -299,7 +300,7 @@ describe('coming back', () => {
       expect([unknown.status, code(unknown.body)]).toEqual([404, 'unknown_code']);
       expect((await login('nope')).status).toBe(400);
       let last = unknown;
-      for (let i = 0; i < 30; i += 1) last = await login('BBBB-BBBB');
+      for (let i = 0; i < LIMITS.codes.max; i += 1) last = await login('BBBB-BBBB');
       expect([last.status, code(last.body)]).toEqual([429, 'too_many_attempts']);
     } finally {
       await other.close();
