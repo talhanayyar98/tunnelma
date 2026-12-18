@@ -147,7 +147,7 @@ export function StateEstimation(): ReactNode {
           </details>
         )}
         {problem && <Alert tone="error">{problem}</Alert>}
-        {canEdit && !opened && (
+        {canEdit && !opened && (draft !== '' || current !== '') && (
           <SaveBar
             dirty={dirty}
             saving={saving}
