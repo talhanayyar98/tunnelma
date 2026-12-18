@@ -3,13 +3,19 @@
  * the moment the check-in appeared (only events before it) and the answer as the label. Dismissed
  * and expired check-ins are left out. Withdrawn participants are not in exports, so they never end
  * up in training data.
+ *
+ * For a lab model (`lab`), each row also has the signal features of the minute before the
+ * check-in appeared (lab-features.ts); check-ins without webcam and mouse windows in that minute
+ * are left out. A course table never reads signal events.
  */
-import type { CourseFeature, PayloadOf } from '@tunnelma/shared';
-import { COURSE_FEATURES, ClientEvent, STRUGGLING_ANSWERS } from '@tunnelma/shared';
+import type { PayloadOf } from '@tunnelma/shared';
+import { COURSE_FEATURES, ClientEvent, LAB_FEATURES, STRUGGLING_ANSWERS } from '@tunnelma/shared';
 
 import { csvLine } from '../../export/csv';
 import type { FeatureEvent, MemberEvents } from './features';
-import { FEATURE_EVENT_TYPES, courseFeatures, featureRow, withGroupWork } from './features';
+import { FEATURE_EVENT_TYPES, courseFeatures, withGroupWork } from './features';
+import type { SignalEvent } from './lab-features';
+import { SIGNAL_EVENT_TYPES, labSignalFeatures } from './lab-features';
 
 /** The columns of sessions.csv the dataset uses. */
 export interface DatasetSession {
@@ -34,7 +40,8 @@ export interface DatasetRow {
   atMs: number;
   answer: string;
   label: Label;
-  features: Record<CourseFeature, number>;
+  /** The course features, and for a lab table the signal features. */
+  features: Record<string, number>;
 }
 
 /** Columns before the features; training treats every other column as a feature. */
@@ -55,21 +62,32 @@ interface Shown {
   clientMono: number;
   payload: PayloadOf<'checkin.shown'>;
 }
-type DatasetEvent = FeatureEvent | Shown;
+type DatasetEvent = FeatureEvent | Shown | SignalEvent;
 
-const READ: readonly string[] = [...FEATURE_EVENT_TYPES, 'checkin.shown'];
+/** The table's kind: course features only, or with the signal features for a lab model. */
+export interface DatasetOptions {
+  lab?: boolean;
+}
 
 /**
  * Reads events.jsonl: the events the dataset uses, checked against the event schema, by session.
- * Other event types are skipped unread.
+ * Other event types, and signal events unless for a lab table, are skipped unread.
  */
-export function readEvents(jsonl: string): Map<string, DatasetEvent[]> {
+export function readEvents(
+  jsonl: string,
+  options: DatasetOptions = {},
+): Map<string, DatasetEvent[]> {
+  const read: readonly string[] = [
+    ...FEATURE_EVENT_TYPES,
+    'checkin.shown',
+    ...(options.lab ? SIGNAL_EVENT_TYPES : []),
+  ];
   const bySession = new Map<string, DatasetEvent[]>();
   for (const [index, line] of jsonl.split('\n').entries()) {
     if (!line.trim()) continue;
     const raw: unknown = JSON.parse(line);
     const type = typeof raw === 'object' && raw !== null && 'type' in raw ? raw.type : undefined;
-    if (typeof type !== 'string' || !READ.includes(type)) continue;
+    if (typeof type !== 'string' || !read.includes(type)) continue;
     const parsed = ClientEvent.safeParse(raw);
     if (!parsed.success)
       throw new Error(`events.jsonl line ${String(index + 1)} is not a valid event.`);
@@ -84,6 +102,7 @@ export function readEvents(jsonl: string): Map<string, DatasetEvent[]> {
 export function datasetRows(
   sessions: readonly DatasetSession[],
   events: ReadonlyMap<string, readonly DatasetEvent[]>,
+  options: DatasetOptions = {},
 ): DatasetRow[] {
   const rows: DatasetRow[] = [];
   for (const session of sessions) {
@@ -107,6 +126,9 @@ export function datasetRows(
       if (at === undefined || itemId === undefined) continue;
       const result = courseFeatures(view, at);
       if (!result) continue;
+      // The signals are the member's own, like their check-ins.
+      const signals = options.lab ? labSignalFeatures(own, at) : null;
+      if (options.lab && !signals) continue;
       rows.push({
         participantId: session.participantId,
         sessionId: session.id,
@@ -117,16 +139,17 @@ export function datasetRows(
         atMs: at,
         answer: itemId,
         label: STRUGGLING_ANSWERS.includes(itemId) ? 'struggling' : 'not_struggling',
-        features: result.features,
+        features: { ...result.features, ...signals },
       });
     }
   }
   return rows;
 }
 
-/** The rows as CSV, features in the order of COURSE_FEATURES. */
-export function datasetCsv(rows: readonly DatasetRow[]): string {
-  const lines = [csvLine([...DATASET_META_COLUMNS, ...COURSE_FEATURES])];
+/** The rows as CSV, features in the order of COURSE_FEATURES (LAB_FEATURES for a lab table). */
+export function datasetCsv(rows: readonly DatasetRow[], options: DatasetOptions = {}): string {
+  const names: readonly string[] = options.lab ? LAB_FEATURES : COURSE_FEATURES;
+  const lines = [csvLine([...DATASET_META_COLUMNS, ...names])];
   for (const row of rows) {
     lines.push(
       csvLine([
@@ -139,7 +162,7 @@ export function datasetCsv(rows: readonly DatasetRow[]): string {
         row.atMs,
         row.answer,
         row.label,
-        ...featureRow(row.features),
+        ...names.map((name) => row.features[name] ?? null),
       ]),
     );
   }

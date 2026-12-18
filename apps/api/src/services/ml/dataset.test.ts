@@ -1,5 +1,5 @@
 import type { EventType, PayloadOf } from '@tunnelma/shared';
-import { COURSE_FEATURES, newId } from '@tunnelma/shared';
+import { COURSE_FEATURES, LAB_FEATURES, newId } from '@tunnelma/shared';
 import type { SampleIds } from '@tunnelma/shared/testing';
 import { sampleEvent } from '@tunnelma/shared/testing';
 import { describe, expect, it } from 'vitest';
@@ -138,5 +138,33 @@ describe('the training dataset', () => {
     expect(row).toMatchObject({ groupId: '', answer: 'bored', label: 'not_struggling' });
     // The row's own answer came after the moment its features describe.
     expect(row?.checkinBored).toBe('0');
+  });
+
+  it('adds the minute of signals before each check-in for a lab table, and only then', () => {
+    const s = session();
+    const signals = (at: number) => [
+      line(s, 'signal.face', at, { windowStartMono: at - 5_000, blinks: 3 }),
+      line(s, 'signal.mouse', at, { windowStartMono: at - 5_000, clicks: 2 }),
+    ];
+    const jsonl = [
+      line(s, 'task.open', 0, { taskId: 'py-loops' }),
+      ...signals(MIN - 10_000),
+      ...checkin(s, MIN, 'answered', 'confused'),
+      // No windows in the minute before this one: left out of a lab table.
+      ...checkin(s, 3 * MIN, 'answered', 'engaged'),
+    ].join('\n');
+
+    const course = datasetRows([s], readEvents(jsonl));
+    expect(course).toHaveLength(2);
+    expect(Object.keys(course[0]?.features ?? {})).toEqual([...COURSE_FEATURES]);
+
+    const lab = { lab: true };
+    const rows = datasetRows([s], readEvents(jsonl, lab), lab);
+    expect(rows.map((r) => r.answer)).toEqual(['confused']);
+    // One window of 5 s each: 3 blinks and 2 clicks, per minute.
+    expect(rows[0]?.features).toMatchObject({ blinksPerMin: 36, mouseClicks: 24 });
+    const [row] = parseCsv(datasetCsv(rows, lab));
+    expect(Object.keys(row ?? {})).toEqual([...DATASET_META_COLUMNS, ...LAB_FEATURES]);
+    expect(row?.blinksPerMin).toBe('36');
   });
 });
