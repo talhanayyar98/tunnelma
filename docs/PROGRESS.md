@@ -2,7 +2,7 @@
 
 ## Phase 3: Collaboration
 
-Status: built on branch `phase-3` on 2026-12-12 and 2026-12-13, awaiting review. Plan approved on 2026-12-12 ([plans/phase-3.md](plans/phase-3.md)). Decisions in [ADR 0013](adr/0013-live-connection.md) (live connection) and [ADR 0014](adr/0014-groups-and-attribution.md) (groups and attribution), and in the [biometrics note](ethics/biometrics.md), which has two new questions for the data protection officer.
+Status: built on branch `phase-3` on 2026-12-12 and 2026-12-13 and merged into `main` (PRs #6 and #7). Plan approved on 2026-12-12 ([plans/phase-3.md](plans/phase-3.md)). Decisions in [ADR 0013](adr/0013-live-connection.md) (live connection) and [ADR 0014](adr/0014-groups-and-attribution.md) (groups and attribution), and in the [biometrics note](ethics/biometrics.md), which has two new questions for the data protection officer.
 
 ### Done
 
