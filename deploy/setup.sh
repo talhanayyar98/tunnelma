@@ -5,6 +5,7 @@
 #   sudo deploy/setup.sh --host tunnelma.uni.fi --tls auto --email you@uni.fi
 #   sudo deploy/setup.sh --host tunnelma.uni.fi --tls files --cert cert.pem --key key.pem
 #   deploy/setup.sh --host localhost --tls internal   a test machine (browsers will warn)
+#   add --backup-key age1...  to give the backup key; otherwise it asks, or makes a key pair
 #
 # Safe to run again: existing secrets and settings are kept, never replaced. Then start it with
 #   docker compose -f deploy/compose.yml up -d --build
@@ -23,9 +24,10 @@ tls=''
 email=''
 cert=''
 key=''
+backup_key=''
 
 usage() {
-  sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
   exit "${1:-0}"
 }
 
@@ -41,14 +43,15 @@ while [ $# -gt 0 ]; do
     --email) email="${2:-}"; shift 2 ;;
     --cert) cert="${2:-}"; shift 2 ;;
     --key) key="${2:-}"; shift 2 ;;
+    --backup-key) backup_key="${2:-}"; shift 2 ;;
     -h | --help) usage 0 ;;
     *) echo "setup: unknown option $1" >&2; usage 1 ;;
   esac
 done
 
 ask() { # ask <variable> <question>
-  local answer
-  read -r -p "$2 " answer
+  local answer=''
+  read -r -p "$2 " answer || true
   printf -v "$1" '%s' "$answer"
 }
 
@@ -113,6 +116,34 @@ EOF
   echo "Wrote $env_file."
 fi
 
+# ----- The backup key (BACKUP_AGE_RECIPIENT in deploy/.env) -----
+if grep -q '^BACKUP_AGE_RECIPIENT=' "$env_file"; then
+  echo "Keeping the backup key in $env_file."
+else
+  if [ -z "$backup_key" ]; then
+    echo 'Nightly backups are encrypted to an age public key (https://age-encryption.org). Its'
+    echo 'private key stays off this server, so a copy of the backups is useless without it.'
+    ask backup_key 'Public key (age1...), or press Enter to make a new key pair now:'
+  fi
+  if [ -z "$backup_key" ]; then
+    image="$(docker build -q "$here/backup")"
+    # age-keygen writes the key pair to its output; a comment line names the public key.
+    pair="$(docker run --rm --entrypoint age-keygen "$image" 2>/dev/null)"
+    backup_key="$(printf '%s\n' "$pair" | sed -n 's/^# public key: //p')"
+    echo
+    echo '=============================== SAVE THIS NOW ==============================='
+    printf '%s\n' "$pair"
+    echo '============================================================================='
+    echo 'This private key is the only way to read the backups. Save it now in a password'
+    echo 'manager or on another computer. It is not stored on this server and is not shown'
+    echo 'again. deploy/restore.sh needs it as a file.'
+    echo
+  fi
+  [[ "$backup_key" =~ ^age1[0-9a-z]+$ ]] || fail "not an age public key: '$backup_key'."
+  printf 'BACKUP_AGE_RECIPIENT=%s\n' "$backup_key" >>"$env_file"
+  echo "Added the backup key to $env_file."
+fi
+
 # ----- Secrets (deploy/secrets/) -----
 umask 077
 mkdir -p "$secrets"
@@ -151,4 +182,5 @@ Ready. From the repository folder, start Tunnelma with
 and create the first admin account (its password is shown once):
   docker compose -f deploy/compose.yml exec api node dist/create-researcher.cjs \\
     --email you@uni.fi --name "Your name" --role admin
+Backups go to deploy/backups/ every night; copy them off the server too.
 EOF

@@ -43,3 +43,4 @@ apps/web/.cache/
 # A server's settings, passwords, keys and certificates (deploy/setup.sh writes them)
 deploy/secrets/
 deploy/certs/
+deploy/backups/
