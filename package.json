@@ -30,7 +30,8 @@
     "licenses:check": "node scripts/licenses.mjs",
     "ml:dataset": "pnpm --filter @tunnelma/api ml:dataset",
     "ml:train": "uv run --directory services/ml python -m training.train",
-    "seed": "pnpm --filter @tunnelma/api seed"
+    "seed": "pnpm --filter @tunnelma/api seed",
+    "routes": "pnpm --filter @tunnelma/api routes"
   },
   "devDependencies": {
     "@eslint/js": "catalog:",

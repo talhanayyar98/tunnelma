@@ -2,7 +2,8 @@
  * Every route of the API: who may call it and the rate limit on it beyond the login. Every route
  * also validates its input with a schema from @tunnelma/shared. route-list.test.ts fails when a
  * route is added, removed or renamed without its line here, and checks each line's access
- * against the API. The threat model (docs/security/threat-model.md) shows this table.
+ * against the API. `pnpm routes` writes it, with the limits, into the threat model
+ * (docs/security/threat-model.md), and the test fails when that copy is out of date.
  *
  * The live connection, /api/live, is a WebSocket: the participant's token in its first message
  * opens it, and the `live` and `chat` limits apply to it.
@@ -10,6 +11,7 @@
 import type { ResearcherRole } from '@tunnelma/shared';
 
 import type { LimitName } from './limits';
+import { LIMITS } from './limits';
 
 /**
  * public: anyone. participant: a participant's token. viewer, researcher, admin: a researcher
@@ -112,3 +114,46 @@ export const ROUTES: readonly ApiRoute[] = [
   route('POST', '/researchers', 'admin'),
   route('PATCH', '/researchers/:id', 'admin'),
 ];
+
+const WHO: Record<Access, string> = {
+  public: 'anyone',
+  participant: 'participant',
+  viewer: 'viewer',
+  researcher: 'researcher',
+  admin: 'admin',
+};
+
+const minutes = (ms: number): string =>
+  ms < 60_000 ? `${String(ms / 1000)} s` : `${String(ms / 60_000)} min`;
+
+/** The route list and the limits as Markdown tables. */
+export function routeTables(): string {
+  const routes = ROUTES.map(
+    (r) => `| ${r.method} | \`${r.path}\` | ${WHO[r.access]} | ${r.limit ?? ''} |`,
+  );
+  const limits = Object.entries(LIMITS).map(
+    ([name, l]) =>
+      `| ${name} | ${String(l.max)} ${l.counts} per ${l.per} in ${minutes(l.windowMs)} | ${l.why} |`,
+  );
+  return [
+    '| Method | Path | Who (at least) | Limit |',
+    '| --- | --- | --- | --- |',
+    ...routes,
+    '',
+    '| Limit | At most | Against |',
+    '| --- | --- | --- |',
+    ...limits,
+  ].join('\n');
+}
+
+const START = '<!-- routes: written by `pnpm routes` from apps/api/src/route-list.ts -->';
+const END = '<!-- routes: end -->';
+
+/** The document with the tables between its markers brought up to date. */
+export function withRouteTables(doc: string): string {
+  const start = doc.indexOf(START);
+  const end = doc.indexOf(END);
+  if (start < 0 || end < start)
+    throw new Error(`The document needs the markers ${START} and ${END}.`);
+  return `${doc.slice(0, start + START.length)}\n\n${routeTables()}\n\n${doc.slice(end)}`;
+}

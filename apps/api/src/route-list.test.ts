@@ -1,7 +1,10 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { LIMITS } from './limits';
-import { ROUTES } from './route-list';
+import { ROUTES, withRouteTables } from './route-list';
 import type { TestApp } from './test/app';
 import { startTestApp } from './test/app';
 
@@ -40,6 +43,12 @@ describe('the route list', () => {
     const listed = ROUTES.map((r) => `${r.method} ${r.path}`);
     expect(new Set(listed).size).toBe(listed.length);
     expect(served(stack).sort()).toEqual(listed.sort());
+  });
+
+  it('is the one in the threat model (pnpm routes writes it)', () => {
+    const file = path.resolve(import.meta.dirname, '../../../docs/security/threat-model.md');
+    const doc = readFileSync(file, 'utf8');
+    expect(withRouteTables(doc), 'run pnpm routes').toBe(doc);
   });
 
   it('names only limits that exist', () => {
