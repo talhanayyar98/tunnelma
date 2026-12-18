@@ -2097,3 +2097,24 @@ body:has(.theme-focus)::before {
 .remote-head.remote-rose::after {
   content: 'Rose';
 }
+
+/* The camera check (lab studies with webcam features) */
+.camera-preview {
+  width: min(100%, 22rem);
+  aspect-ratio: 4 / 3;
+  margin: 0.75rem 0 0.25rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 0.75rem;
+  background: var(--surface-sunken);
+  object-fit: cover;
+  /* Mirrored, as people expect to see themselves. */
+  transform: scaleX(-1);
+}
+
+.state-card .camera-face {
+  color: var(--accent-ink);
+}
+
+.state-card .camera-face[data-face='true'] {
+  color: var(--ok-ink);
+}

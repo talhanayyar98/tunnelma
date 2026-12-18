@@ -2,15 +2,18 @@
 
 import type { ProgressResponse } from '@tunnelma/shared';
 import { ProgressResponse as ProgressSchema } from '@tunnelma/shared';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { api, ApiRequestError, errorMessage } from '../../lib/api';
 import { Logger } from '../../lib/logger/logger';
 import { clearParticipant, loadParticipant } from '../../lib/participant';
 import { disposeSharedRunner } from '../../lib/runner/shared';
+import type { LabSignals } from '../../lib/signals';
+import type { FaceSensor } from '../../lib/signals/face/sensor';
 import type { ActiveSession } from '../../lib/study/session';
 import {
   acquireSession,
@@ -30,6 +33,12 @@ import { StateCard } from '../ui/state-card';
 import { GroupSession } from './group-session';
 import { Workspace } from './workspace';
 
+/** Lab code, loaded only for a session that records webcam features. */
+const CameraCheck = dynamic(() => import('../lab/camera-check').then((m) => m.CameraCheck), {
+  ssr: false,
+  loading: () => <Loading>Preparing the camera check…</Loading>,
+});
+
 type Phase =
   | { kind: 'loading' }
   | { kind: 'locked' }
@@ -37,7 +46,10 @@ type Phase =
   | { kind: 'error'; message: string; rejoin: boolean; back: boolean }
   /** Questionnaires to answer before the tasks. */
   | { kind: 'before'; session: ActiveSession }
-  | { kind: 'ready'; session: ActiveSession }
+  /** Webcam features are on: the camera check comes before the tasks. */
+  | { kind: 'camera'; session: ActiveSession }
+  /** The tasks; `face` is the running face sensor if the camera check turned it on. */
+  | { kind: 'ready'; session: ActiveSession; face: FaceSensor | null }
   /** The session has ended; its questionnaires come before the thank-you page. */
   | {
       kind: 'after';
@@ -69,7 +81,7 @@ export default function StudyPage({ study }: { study: string }): ReactNode {
         if (outcome.kind === 'locked') setPhase(outcome);
         else if (outcome.session.start.questionnaires.length > 0) {
           setPhase({ kind: 'before', session: outcome.session });
-        } else setPhase({ kind: 'ready', session: outcome.session });
+        } else setPhase(tasksOrCamera(outcome.session));
       },
       (error: unknown) => {
         if (!active) return;
@@ -91,6 +103,29 @@ export default function StudyPage({ study }: { study: string }): ReactNode {
     };
   }, [participant, router, study]);
 
+  // Lab signals run while the tasks are on screen. Started once: they stop when the session
+  // finishes or the participant withdraws (or with the tab).
+  const signals = useRef<Promise<LabSignals | null> | null>(null);
+  useEffect(() => {
+    if (phase.kind !== 'ready' || signals.current) return;
+    const { session, face } = phase;
+    const { mouse } = session.start.signals;
+    if (!mouse && !face) return;
+    signals.current = import('../../lib/signals').then(
+      ({ startSignals }) => startSignals(session.logger, { mouse, face }),
+      (error: unknown) => {
+        console.error('lab signals could not load', error);
+        void face?.stop();
+        return null;
+      },
+    );
+  }, [phase]);
+  const stopSignals = async (): Promise<void> => {
+    const running = signals.current;
+    signals.current = null;
+    await (await running)?.stop();
+  };
+
   /**
    * Sends every event, ends the session on the server, asks the questionnaires that follow it and
    * shows the thank-you page.
@@ -101,6 +136,8 @@ export default function StudyPage({ study }: { study: string }): ReactNode {
     retry: boolean,
   ): Promise<void> => {
     setPhase({ kind: 'finishing', session, reason, problem: null });
+    // The last signal windows go out with the rest.
+    await stopSignals();
     const logger = retry
       ? await Logger.open({ ...loggerOptions(session.participant, session.start), live: false })
       : session.logger;
@@ -140,6 +177,7 @@ export default function StudyPage({ study }: { study: string }): ReactNode {
 
   /** After withdrawing: removes everything of the participant from this browser and leaves. */
   const withdrawn = async (session: ActiveSession): Promise<void> => {
+    await stopSignals();
     await session.logger.discard().catch(() => undefined);
     browserWorkStore.clear(session.start.session.id);
     clearParticipant();
@@ -263,13 +301,24 @@ export default function StudyPage({ study }: { study: string }): ReactNode {
                   : 'After the session'
             }
             onDone={() => {
-              if (phase.kind === 'before') setPhase({ kind: 'ready', session: phase.session });
+              if (phase.kind === 'before') setPhase(tasksOrCamera(phase.session));
               else thank(phase.session, phase.progress);
             }}
           />
         </Frame>
       );
     }
+    case 'camera':
+      return (
+        <Frame>
+          <CameraCheck
+            blendshapes={phase.session.start.signals.faceBlendshapes}
+            onDone={(face) => {
+              setPhase({ kind: 'ready', session: phase.session, face });
+            }}
+          />
+        </Frame>
+      );
     case 'ready': {
       const { start } = phase.session;
       const props = {
@@ -318,6 +367,13 @@ export default function StudyPage({ study }: { study: string }): ReactNode {
         </Frame>
       );
   }
+}
+
+/** The tasks, or first the camera check if the session records webcam features. */
+function tasksOrCamera(session: ActiveSession): Phase {
+  return session.start.signals.face
+    ? { kind: 'camera', session }
+    : { kind: 'ready', session, face: null };
 }
 
 /**

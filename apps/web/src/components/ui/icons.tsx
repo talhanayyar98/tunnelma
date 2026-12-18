@@ -97,6 +97,12 @@ const PATHS = {
       <path d="M8 11V8a4 4 0 0 1 8 0v3" />
     </>
   ),
+  camera: (
+    <>
+      <path d="M14.5 5h-5L8 7H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z" />
+      <circle cx="12" cy="13" r="3.2" />
+    </>
+  ),
   'camera-off': (
     <>
       <path d="M3 3l18 18" />
