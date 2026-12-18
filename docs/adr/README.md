@@ -8,7 +8,7 @@ One short record per major decision: the context, what was decided and what foll
 | [0002](0002-same-origin-api.md) | The browser reaches the API through the web server | Accepted, WebSockets settled by 0013 |
 | [0003](0003-containers.md) | Docker images and compose stack | Accepted |
 | [0004](0004-licence-and-authorship.md) | MIT licence and a single author | Accepted |
-| [0005](0005-researcher-auth.md) | Researcher authentication | Accepted |
+| [0005](0005-researcher-auth.md) | Researcher authentication | Accepted, accounts extended by 0020 |
 | [0006](0006-visual-design.md) | Visual design: light theme, plain CSS, confirmations | Accepted, amended by 0007 and 0011 |
 | [0007](0007-dark-task-view.md) | A dark "focus" theme for the task view | Accepted |
 | [0008](0008-returning-participants.md) | Returning participants with a personal code | Accepted |
@@ -21,5 +21,8 @@ One short record per major decision: the context, what was decided and what foll
 | [0015](0015-generated-hints.md) | Generated hints from a language model | Accepted |
 | [0016](0016-state-estimation.md) | State estimation and the ML service | Accepted |
 | [0017](0017-webcam-and-mouse-features.md) | Webcam and mouse features in lab studies | Accepted |
+| [0018](0018-deployment.md) | Deploying on one server with Docker | Accepted |
+| [0019](0019-security-baseline.md) | Security headers, rate limits, the route list and dependency scans | Accepted |
+| [0020](0020-accounts.md) | Accounts managed by admins | Accepted |
 
 Template: copy an existing record, keep the headings (Context, Decision, Consequences) and give it the next number.
