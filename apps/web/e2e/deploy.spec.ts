@@ -36,6 +36,10 @@ test('a pair study runs from start to export on the deployed stack @deploy', asy
 }) => {
   test.setTimeout(300_000);
   const researchProblems = watchConsole(page, /401/);
+  // The proxy adds HSTS; the app's own headers pass through it.
+  const home = (await page.request.get('/')).headers();
+  expect(home['strict-transport-security']).toMatch(/max-age=\d+/);
+  expect(home['content-security-policy']).toContain("frame-ancestors 'none'");
   await logIn(page);
 
   // Behind HTTPS the login cookie is Secure, and scripts cannot read it.

@@ -69,8 +69,9 @@ export function createApp(deps: AppDependencies): Express {
   // The web server forwards /api requests, so the client address comes from X-Forwarded-For.
   app.set('trust proxy', 'loopback, uniquelocal');
   app.use(express.json({ limit: '1mb' }));
+  // Responses hold research data: never cached, and never read as anything but what they say.
   app.use('/api', (_req, res, next) => {
-    res.set('cache-control', 'no-store');
+    res.set({ 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
     next();
   });
   app.use('/api', rejectCrossSite);
