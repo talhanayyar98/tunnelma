@@ -150,6 +150,50 @@ describe('timelineOf', () => {
 });
 
 describe('sessionLanes', () => {
+  it('adds an estimates lane to sessions with estimates, after support', () => {
+    const model = { id: 'course-v1', version: '3808ddf258c5', synthetic: true };
+    const data = sessionLanes(
+      timelineOf([
+        at(60_000, 'state.estimate', {
+          estimateId: RUN,
+          taskId: 'py-a',
+          model,
+          state: 'struggling',
+          probability: 0.8123,
+          features: { runs5m: 3 },
+          latencyMs: 4,
+        }),
+        at(120_000, 'state.estimate', {
+          estimateId: RUN,
+          taskId: 'py-a',
+          model: { id: 'course-v1' },
+          state: 'unknown',
+          features: { runs5m: 0 },
+          latencyMs: 2_000,
+          error: 'timeout: The ML service did not answer within 2000 ms.',
+        }),
+      ]),
+    );
+    expect(data.lanes.map((l) => l.id)).toEqual([
+      'tasks',
+      'edits',
+      'runs',
+      'checkins',
+      'support',
+      'estimates',
+      'page',
+    ]);
+    const lane = data.lanes.find((l) => l.id === 'estimates');
+    expect(lane?.markers).toEqual([
+      { t: 60_000, kind: 'struggling', label: 'struggling (0.81)' },
+      {
+        t: 120_000,
+        kind: 'unknown',
+        label: 'unknown (timeout: The ML service did not answer within 2000 ms.)',
+      },
+    ]);
+  });
+
   it('adds a group lane only to sessions worked in a group', () => {
     const solo = sessionLanes(timelineOf([at(1_000, 'page.state', { state: 'hidden' })]));
     expect(solo.lanes.map((l) => l.id)).toEqual([

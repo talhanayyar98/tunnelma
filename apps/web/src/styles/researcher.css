@@ -618,6 +618,18 @@
   background: var(--primary);
 }
 
+.timeline .marker[data-kind='struggling'] {
+  background: var(--accent);
+}
+
+.timeline .marker[data-kind='not_struggling'] {
+  background: var(--ok);
+}
+
+.timeline .marker[data-kind='unknown'] {
+  background: var(--subtle);
+}
+
 .timeline .lane[data-colour] > strong::before {
   content: '';
   display: inline-block;
@@ -718,6 +730,21 @@
 }
 
 .timeline .legend i[data-kind='trigger'] {
+  background: var(--subtle);
+  opacity: 1;
+}
+
+.timeline .legend i[data-kind='struggling'] {
+  background: var(--accent);
+  opacity: 1;
+}
+
+.timeline .legend i[data-kind='not_struggling'] {
+  background: var(--ok);
+  opacity: 1;
+}
+
+.timeline .legend i[data-kind='unknown'] {
   background: var(--subtle);
   opacity: 1;
 }

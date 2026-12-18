@@ -115,7 +115,15 @@ export function SessionView({ name }: { name: string }): ReactNode {
           <h2>No events yet</h2>
         </div>
       ) : (
-        <Timeline data={timeline} legend={<SessionLegend group={session.groupId !== null} />} />
+        <Timeline
+          data={timeline}
+          legend={
+            <SessionLegend
+              group={session.groupId !== null}
+              estimates={timeline.lanes.some((lane) => lane.id === 'estimates')}
+            />
+          }
+        />
       )}
       <section className="table-card" aria-labelledby="events-title">
         <div className="events-head">
