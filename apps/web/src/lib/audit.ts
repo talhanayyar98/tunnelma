@@ -11,6 +11,7 @@ export const ACTION_LABEL: Record<AuditAction, string> = {
   'study.task_versions': 'Moved to newer task versions',
   'study.export': 'Exported the data',
   'study.data_deleted': 'Deleted the participant data',
+  'study.llm_try': 'Tried a generated hint',
   'condition.create': 'Added a condition',
   'condition.update': 'Changed a condition',
   'condition.delete': 'Removed a condition',

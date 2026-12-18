@@ -13,6 +13,7 @@ import type { LlmProviders } from './services/llm/provider';
 import { rejectCrossSite } from './middleware/auth';
 import { authRoutes } from './routes/auth';
 import { groupRoutes } from './routes/groups';
+import { llmRoutes } from './routes/llm';
 import { participantRoutes } from './routes/participants';
 import { questionnaireRoutes } from './routes/questionnaires';
 import { researchRoutes } from './routes/research';
@@ -96,6 +97,7 @@ export function createApp(deps: AppDependencies): Express {
   app.use('/api', groupRoutes(ctx));
   app.use('/api', taskRoutes(ctx));
   app.use('/api', taskSetRoutes(ctx));
+  app.use('/api', llmRoutes(ctx));
 
   app.use(notFound);
   app.use(errorHandler);

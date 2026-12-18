@@ -329,8 +329,8 @@ export interface LlmUsageDoc {
   calls: number;
   /** Requests that failed (no reply, an error) or whose reply failed the check. */
   failedCalls: number;
-  /** Hints that fell back to a scripted one, by reason. */
-  fallbacks: Partial<Record<HintFallback, number>>;
+  /** Hints that fell back to a scripted one, by reason; missing until the first one. */
+  fallbacks?: Partial<Record<HintFallback, number>>;
   /** Researchers' trials with "Try a hint". */
   trials: number;
   inputTokens: number;

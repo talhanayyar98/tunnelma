@@ -1,7 +1,7 @@
-import type { HintLanguage, PromptVersion } from '@tunnelma/shared';
+import type { HintAudience, HintLanguage, PromptVersion } from '@tunnelma/shared';
 
 /** Who a hint is for: one student, or a group sharing an editor. */
-export type Audience = 'solo' | 'group';
+export type Audience = HintAudience;
 
 /** The fixed texts of one prompt version. */
 export interface PromptVersionText {
