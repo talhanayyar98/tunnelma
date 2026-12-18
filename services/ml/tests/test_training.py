@@ -167,3 +167,14 @@ def test_the_report_and_card_show_the_baselines_and_say_synthetic(tmp_path):
         assert "The last check-in answer" in text
         assert "synthetic" in text.lower()
     assert "Fold 5" in report
+
+
+def test_the_card_is_written_as_prettier_formats_markdown(tmp_path):
+    folder = train(write_table(tmp_path / "t.csv"), settings(), tmp_path / "models")
+    blocks = (folder / "MODEL_CARD.md").read_text().strip().split("\n\n")
+    for block in blocks:
+        lines = block.split("\n")
+        if lines[0].startswith("|"):
+            assert len({len(line) for line in lines}) == 1, block
+        elif not lines[0].startswith(("- ", "```")):
+            assert len(lines) == 1, block
