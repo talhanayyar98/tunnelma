@@ -24,16 +24,17 @@ def test_shipped_course_models_read_only_course_features(rules):
             assert rules.biometric_names(model.features) == [], model.id
 
 
-def test_course_v1_is_rebuilt_exactly_from_its_shipped_table(tmp_path):
-    shipped = json.loads((MODELS_DIR / "course-v1" / "model.json").read_text(encoding="utf-8"))
+@pytest.mark.parametrize("model_id", ["course-v1", "lab-v1"])
+def test_a_shipped_model_is_rebuilt_exactly_from_its_table(model_id, tmp_path):
+    shipped = json.loads((MODELS_DIR / model_id / "model.json").read_text(encoding="utf-8"))
     settings = Settings(
-        model_id="course-v1",
-        mode="course",
+        model_id=model_id,
+        mode=shipped["mode"],
         data=shipped["data"],
         synthetic=shipped["synthetic"],
         seed=DEFAULT_SEED,
     )
-    folder = train(TRAINING_DATA / "course-v1.csv", settings, tmp_path)
+    folder = train(TRAINING_DATA / f"{model_id}.csv", settings, tmp_path)
     rebuilt = json.loads((folder / "model.json").read_text(encoding="utf-8"))
     for key in ("features", "log1p", "labels"):
         assert rebuilt[key] == shipped[key], key
