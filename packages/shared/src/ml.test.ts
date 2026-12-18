@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
+import { DEFAULT_CHECKIN_ITEMS } from './checkins';
 import {
   BIOMETRIC_FEATURE_PATTERN,
+  CHECKIN_FEATURE_ITEMS,
+  CHECKIN_FEATURES,
   COURSE_FEATURES,
   LAB_FEATURES,
   LAB_SIGNAL_FEATURES,
@@ -14,6 +17,13 @@ describe('the course feature allowlist', () => {
   it('has no name that suggests keystroke timing, the mouse or the face', () => {
     const biometric = COURSE_FEATURES.filter((name) => BIOMETRIC_FEATURE_PATTERN.test(name));
     expect(biometric).toEqual([]);
+  });
+
+  it('has one check-in feature per default check-in option, in order', () => {
+    expect(CHECKIN_FEATURES).toEqual(
+      CHECKIN_FEATURE_ITEMS.map((id) => `checkin${id.charAt(0).toUpperCase()}${id.slice(1)}`),
+    );
+    expect(CHECKIN_FEATURE_ITEMS).toEqual(DEFAULT_CHECKIN_ITEMS.map((item) => item.id));
   });
 
   it('has each name once, and lab models add only signal features to it', () => {
