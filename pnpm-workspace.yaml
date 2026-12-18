@@ -47,3 +47,7 @@ catalog:
   lib0: 0.2.120
   ws: 8.23.2
   '@types/ws': 8.18.2
+  # Lab face signals (Phase 4). Kept on 1.2.3, the version the study kit's worker spike checked
+  # in Chromium, Firefox and WebKit; the model in apps/web/src/lib/signals/face/model.json is
+  # pinned to it.
+  '@mediapipe/tasks-vision': 1.2.3
