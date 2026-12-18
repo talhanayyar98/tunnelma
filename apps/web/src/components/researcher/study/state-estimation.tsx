@@ -5,6 +5,7 @@ import {
   ConditionListResponse,
   MlModelsResponse,
   modelAllowed,
+  modelMode,
   StudyResponse,
 } from '@tunnelma/shared';
 import { useState } from 'react';
@@ -45,6 +46,8 @@ export function StateEstimation(): ReactNode {
   const ids = offered.map((m) => m.id);
   const choices = draft === '' || ids.includes(draft) ? ids : [draft, ...ids];
   const chosen = models.data?.models.find((m) => m.id === draft);
+  const labModel = draft !== '' && modelMode(draft) === 'lab';
+  const bothSignals = study.signals.face && study.signals.mouse;
   const ruleUsed =
     conditions.data?.conditions.some((c) =>
       c.support.rules.some((r) => r.kind === 'estimated_state'),
@@ -124,6 +127,18 @@ export function StateEstimation(): ReactNode {
             </p>
           )}
         </fieldset>
+        {labModel && bothSignals && (
+          <p className="field-hint">
+            Lab models also read the last minute of webcam and mouse features. Participants who
+            decline either, or whose camera does not start, get “unknown” estimates.
+          </p>
+        )}
+        {labModel && !bothSignals && (
+          <Alert tone="warning">
+            {draft} reads webcam and mouse features, but this study does not record both (see Lab
+            signals), so every estimate would be “unknown”. Turn on both, or choose a course model.
+          </Alert>
+        )}
         {opened && (
           <p className="field-hint">
             The model is fixed now that the study is open, so every estimate comes from the same
