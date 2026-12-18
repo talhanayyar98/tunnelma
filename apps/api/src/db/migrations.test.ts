@@ -153,3 +153,16 @@ describe('migration 2026-12-004', () => {
     expect(sessions.map((s) => s.groupState)).toEqual([null, null]);
   });
 });
+
+describe('migration 2026-12-005', () => {
+  it('turns generated hints, estimation and facial-expression scores off', async () => {
+    const c = database.collections;
+    for (const id of [ids.draft, ids.open]) {
+      expect(await c.studies.findOne({ _id: id })).toMatchObject({
+        llm: null,
+        estimation: null,
+        signals: { mouse: false, face: false, faceBlendshapes: false },
+      });
+    }
+  });
+});

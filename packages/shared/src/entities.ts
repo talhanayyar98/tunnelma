@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { CheckinConfig } from './checkins';
 import { CollaborationConfig, GROUP_SIZE_MAX, GroupState, Grouping } from './groups';
 import { Id, IsoDateTime, Slug } from './ids';
+import { LlmSettings } from './llm';
+import { EstimationSettings } from './ml';
 import { Schedule } from './schedule';
 import { SupportConfig } from './support';
 import { TaskId, TaskVersion } from './tasks';
@@ -29,6 +31,11 @@ export const JoinCode = z
 export const Signals = z.object({
   mouse: z.boolean().describe('Mouse features (lab mode only).'),
   face: z.boolean().describe('Webcam face features (lab mode only).'),
+  faceBlendshapes: z
+    .boolean()
+    .describe(
+      'Also facial-expression scores (MediaPipe blendshapes) with the webcam features. Off by default: they are the closest thing to emotion recognition from the face.',
+    ),
 });
 export type Signals = z.infer<typeof Signals>;
 
@@ -84,6 +91,12 @@ export const Study = z.object({
   schedule: Schedule.describe('Sessions of the study, in order; every condition gets the same.'),
   assignment: Assignment.describe('How participants are assigned to conditions.'),
   grouping: Grouping.describe('How groups form, in conditions with groups.'),
+  llm: LlmSettings.nullable().describe(
+    'Language model for generated hints; empty when no condition gives generated hints.',
+  ),
+  estimation: EstimationSettings.nullable().describe(
+    'Model that estimates participants’ states; empty when estimation is off.',
+  ),
   retentionDays: z
     .number()
     .int()

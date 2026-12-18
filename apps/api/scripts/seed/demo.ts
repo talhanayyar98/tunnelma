@@ -192,7 +192,7 @@ export function buildDemo(options: {
     mode: 'course',
     status: 'active',
     joinCode: DEMO_JOIN_CODE,
-    signals: { mouse: false, face: false },
+    signals: { mouse: false, face: false, faceBlendshapes: false },
     consentVersions: [
       { version: 1, text: CONSENT_TEXT, sha256: sha256(CONSENT_TEXT), publishedAt: createdAt },
     ],
@@ -206,6 +206,8 @@ export function buildDemo(options: {
     })),
     assignment: DEFAULT_ASSIGNMENT,
     grouping: DEFAULT_GROUPING,
+    llm: null,
+    estimation: null,
     retentionDays: null,
     openedAt: createdAt,
     closedAt: null,

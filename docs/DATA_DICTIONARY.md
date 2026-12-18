@@ -2,7 +2,7 @@
 
 <!-- Generated from the Zod schemas in packages/shared by `pnpm dictionary`. Do not edit by hand. -->
 
-Event schema version: **1.2.0**. Every study export contains a copy of this file.
+Event schema version: **1.3.0**. Every study export contains a copy of this file.
 
 ## Conventions
 
@@ -240,7 +240,7 @@ A support rule fired, and what followed. Made by the server, in every condition;
 | Column | Type | Unit | Required | Description |
 | --- | --- | --- | --- | --- |
 | `triggerId` | id |  | yes | Id of this trigger; links it to the hint it led to. In group sessions, the same in every member’s session. |
-| `rule` | text |  | yes | failed_runs: several failed runs in a short time. idle_after_error: no editing for a while after a failed run. checkin_answer: a check-in answered with one of the chosen options. Values: `failed_runs`, `idle_after_error`, `checkin_answer`. |
+| `rule` | text |  | yes | failed_runs: several failed runs in a short time. idle_after_error: no editing for a while after a failed run. checkin_answer: a check-in answered with one of the chosen options. estimated_state: the study’s model estimated, several times in a row, that the participant is struggling. Values: `failed_runs`, `idle_after_error`, `checkin_answer`, `estimated_state`. |
 | `reason` | text |  | yes | Plain-language reason, such as "3 failed runs in 2 min". |
 | `taskId` | text |  | yes | Task on screen when the rule fired. |
 | `outcome` | text |  | yes | delivered: a hint was given. logged_only: the condition gives no support. cooldown: too soon after the last hint. too_early: the task had only just opened. task_limit: the most hints for this task were given. no_hint_left: no scripted hint was left to give. Values: `delivered`, `logged_only`, `cooldown`, `too_early`, `task_limit`, `no_hint_left`. |
@@ -255,10 +255,11 @@ A hint appeared, with its "Why am I seeing this?" line. File: `events_hint_shown
 | `hintId` | id |  | yes | Id of the hint; links it to its rating and closing. |
 | `triggerId` | id |  | yes | Trigger that led to it (see support.trigger). |
 | `taskId` | text |  | yes | Task id, such as py-loops. |
-| `kind` | text |  | yes | task: one of the task's scripted hints. template: a general hint of the condition. Values: `task`, `template`. |
-| `hintIndex` | integer |  | yes | Position of the hint in its list, from 1. |
+| `kind` | text |  | yes | task: one of the task's scripted hints. template: a general hint of the condition. llm: written by a language model (see events_llm_call.csv). generic: the fixed neutral hint, when a generated hint failed and no scripted hint was left. Values: `task`, `template`, `llm`, `generic`. |
+| `hintIndex` | integer |  | yes | Position of the hint in its list, from 1. For generated and generic hints: the number of the hint on the task. |
 | `text` | text |  | yes | Hint text as shown. |
 | `why` | text |  | yes | The "Why am I seeing this?" line as shown. |
+| `fallback` | text |  | no | Why a generated hint was replaced by this one (llm conditions only); empty otherwise. Values: `timeout`, `rejected`, `error`, `budget`, `paused`, `not_configured`, `interrupted`. |
 
 ### `hint.rated`
 
@@ -378,6 +379,87 @@ A collaboration prompt closed. File: `events_script_closed.csv`.
 | `reason` | text |  | yes | acknowledged: the member pressed OK, or "Run now". dismissed: they closed it. replaced: a newer prompt of the same script took its place. task_changed: the group moved to another task. session_end: the session ended. Values: `acknowledged`, `dismissed`, `replaced`, `task_changed`, `session_end`. |
 | `waitedMs` | number | ms | no | explain_before_run, for the member who ran: from the prompt to "Run now". |
 
+### `llm.call`
+
+One request to the language model while writing a generated hint. Made by the server; in groups, in each member’s session. File: `events_llm_call.csv`.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `callId` | id |  | yes | Id of this request; the same in every group member’s session. |
+| `hintId` | id |  | yes | Hint being written (see hint.shown and hints.csv). |
+| `triggerId` | id |  | yes | Trigger that asked for the hint (see support.trigger). |
+| `attempt` | integer |  | yes | 1 for the first request for this hint, 2 for a retry. |
+| `provider` | text |  | yes | gemini: Google’s Gemini API. openai_compatible: a local or hosted model with an OpenAI-style chat API. fake: canned replies, for tests only. Values: `gemini`, `openai_compatible`, `fake`. |
+| `model` | text |  | yes | Model the study asked for. |
+| `modelVersion` | text |  | no | Model version the provider reported using; empty if it did not say. |
+| `promptVersion` | text |  | yes | Version of the system prompt, kept in the repository. Values: `hint-v1`. |
+| `promptSha256` | text |  | yes | SHA-256 of the exact system prompt used (the export has its text). |
+| `temperature` | number |  | yes | Sampling temperature. |
+| `prompt` | text |  | yes | The request as sent, after the system prompt: task, code, latest error or failed tests, reason and earlier hints. Never ids, check-in answers, signals or the reference solution. |
+| `reply` | text |  | no | The reply as received; empty if none came. |
+| `check` | text |  | no | Result of the output check on the reply; empty if no reply came. Values: `passed`, `empty`, `too_long`, `too_many_sentences`, `code_block`, `inline_code`, `code_lines`, `solution_overlap`. |
+| `latencyMs` | number | ms | yes | From sending the request to the reply or the failure. |
+| `inputTokens` | integer | tokens | no | Tokens in the request, as the provider counted them. |
+| `outputTokens` | integer | tokens | no | Tokens in the reply, as the provider counted them. |
+| `error` | text |  | no | Why the request failed, such as a timeout or an HTTP status; empty if it did not. |
+
+### `state.estimate`
+
+An estimate of the participant’s state by the study’s model. Made by the server; never shown to the participant. File: `events_state_estimate.csv`.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `estimateId` | id |  | yes | Id of this estimate. |
+| `taskId` | text |  | yes | Task on screen. |
+| `model.id` | text |  | yes | Model id; it starts with the mode the model is for (course- or lab-). |
+| `model.version` | text |  | yes | Version of the model file, as the ML service reports it. |
+| `model.synthetic` | boolean |  | yes | True if the model was trained on synthetic data: it says nothing about real students. |
+| `state` | text |  | yes | struggling: the model expects a frustrated or confused check-in answer. not_struggling: any other. unknown: no estimate (the service was not reachable, or the task had just opened). Values: `struggling`, `not_struggling`, `unknown`. |
+| `probability` | number |  | no | Estimated probability that the participant is struggling; empty if unknown. |
+| `features` | object |  | yes | The feature values sent to the model, by name (JSON); see services/ml. |
+| `latencyMs` | number | ms | yes | Time the ML service took to answer. |
+| `error` | text |  | no | Why there is no estimate, such as the service not answering; empty otherwise. |
+
+### `signal.face`
+
+Webcam features of one 5-second window, computed in the browser (lab mode, with consent). No images. File: `events_signal_face.csv`.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `windowStartMono` | number | ms | yes | Start of the window, in session time (as clientMono). |
+| `windowMs` | number | ms | yes | Length of the window. |
+| `frames` | integer |  | yes | Camera frames analysed in the window. |
+| `faceShare` | number |  | yes | Share of the analysed frames in which a face was found. |
+| `eyeOpenness` | number |  | no | Mean eye openness: lid distance over eye width, both eyes (about 0.25–0.35 open, near 0 closed). Empty without a face. |
+| `blinks` | integer |  | yes | Blinks: eyes closing after being open. |
+| `irisH` | number |  | no | Mean horizontal iris position along the eye, from the outer (0) to the inner corner (1), both eyes. Empty without a face. |
+| `irisV` | number |  | no | Mean vertical iris position, in eye widths from the corner-to-corner line, positive towards the lower lid. Empty without a face. |
+| `gazeSpread` | number |  | no | Spread of the iris positions: standard deviation across frames, horizontal plus vertical. Empty without a face. |
+| `headYaw` | number | degrees | no | Mean head rotation about the vertical axis. |
+| `headPitch` | number | degrees | no | Mean head rotation about the horizontal axis. |
+| `headRoll` | number | degrees | no | Mean head tilt. |
+| `headMovement` | number | degrees/s | no | Head movement: summed change of yaw and pitch between frames, per second. |
+| `brightness` | number |  | no | Mean brightness of the camera image, 0 (black) to 1 (white). |
+| `fps` | number | frames/s | yes | Frames analysed per second. |
+| `inferenceMs` | number | ms | no | Median time to analyse one frame. |
+| `blendshapes` | object |  | no | Mean facial-expression scores by MediaPipe name (JSON). Only in studies that turned them on; empty otherwise. |
+
+### `signal.mouse`
+
+Mouse features of one 5-second window (lab mode, with consent). File: `events_signal_mouse.csv`.
+
+| Column | Type | Unit | Required | Description |
+| --- | --- | --- | --- | --- |
+| `windowStartMono` | number | ms | yes | Start of the window, in session time (as clientMono). |
+| `windowMs` | number | ms | yes | Length of the window. |
+| `travelPx` | number | px | yes | Distance the pointer moved. |
+| `speed` | number | px/s | yes | Mean pointer speed while moving. |
+| `clicks` | integer |  | yes | Clicks (pointer presses). |
+| `idleShare` | number |  | yes | Share of the window in which the pointer did not move. |
+| `areas.task` | number |  | yes | Share of the window with the pointer over the task description. |
+| `areas.editor` | number |  | yes | Share of the window with the pointer over the code editor. |
+| `areas.output` | number |  | yes | Share of the window with the pointer over the output and test results. |
+
 ## Tables
 
 ### `participants.csv`
@@ -482,7 +564,7 @@ One row per condition of the study.
 | `id` | id |  | yes | Condition id. |
 | `studyId` | id |  | yes | Study the condition belongs to. |
 | `name` | text |  | yes | Condition name. |
-| `support.type` | text |  | yes | none: triggers are only logged. scripted: researcher-written hints. llm: generated hints (Phase 4). Values: `none`, `scripted`, `llm`. |
+| `support.type` | text |  | yes | none: triggers are only logged. scripted: researcher-written hints. llm: hints written by a language model, with scripted hints when it fails. Values: `none`, `scripted`, `llm`. |
 | `support.rules` | list of value (JSON) |  | yes | When support is triggered. Triggers are logged in every condition. |
 | `support.cooldownSec` | integer |  | yes | Minimum seconds between two hints for the same participant. |
 | `support.graceSec` | integer |  | yes | No hint in the first seconds after a task is opened. |

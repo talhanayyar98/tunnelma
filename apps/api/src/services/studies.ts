@@ -1,12 +1,16 @@
 import { createHash, randomInt } from 'node:crypto';
 
 import type {
+  EstimationSettings,
   ScheduledSessionInput,
+  Signals,
   StudyCreate,
+  StudyMode,
   StudyUpdate,
   TaskVersionsResponse,
 } from '@tunnelma/shared';
 import {
+  modelAllowed,
   DEFAULT_ASSIGNMENT,
   DEFAULT_CHECKIN_CONFIG,
   DEFAULT_COLLABORATION,
@@ -160,6 +164,37 @@ async function nextSchedule(
   return schedule;
 }
 
+export const NO_SIGNALS: Signals = { mouse: false, face: false, faceBlendshapes: false };
+
+/** Signals and the estimation model must suit the study's mode. */
+function checkModeSettings(
+  mode: StudyMode,
+  signals: Signals,
+  estimation: EstimationSettings | null,
+): void {
+  if (mode === 'course' && (signals.mouse || signals.face || signals.faceBlendshapes)) {
+    throw new HttpError(
+      400,
+      'signals_need_lab',
+      'Course studies collect no webcam or mouse signals; switch the study to lab mode first.',
+    );
+  }
+  if (signals.faceBlendshapes && !signals.face) {
+    throw new HttpError(
+      400,
+      'blendshapes_need_face',
+      'Facial-expression scores come with the webcam features; turn those on too.',
+    );
+  }
+  if (estimation && !modelAllowed(estimation.model, mode)) {
+    throw new HttpError(
+      400,
+      'model_not_allowed',
+      'A course study can only use a course model, which reads no biometric signals.',
+    );
+  }
+}
+
 /** What must be in place before participants can join. */
 async function checkReady(ctx: AppContext, study: StudyDoc): Promise<void> {
   const problems: string[] = [];
@@ -178,6 +213,18 @@ async function checkReady(ctx: AppContext, study: StudyDoc): Promise<void> {
     problems.push(
       'manual group formation needs manual assignment, so that each team’s condition is chosen',
     );
+  }
+  const supports = (
+    await ctx.c.conditions.find({ studyId: study._id }, { projection: { support: 1 } }).toArray()
+  ).map((c) => c.support);
+  if (supports.some((s) => s.type === 'llm') && !study.llm) {
+    problems.push('a condition gives generated hints, but no language model is set');
+  }
+  if (
+    supports.some((s) => s.rules.some((r) => r.kind === 'estimated_state')) &&
+    !study.estimation
+  ) {
+    problems.push('a condition uses the estimate rule, but state estimation is off');
   }
   if (study.assignment.method === 'block') {
     const size = blockSizeOf(study.assignment, conditions);
@@ -200,6 +247,9 @@ export async function createStudy(
   options: { synthetic?: boolean } = {},
 ): Promise<StudyDoc> {
   const schedule = input.schedule ?? DEFAULT_SCHEDULE;
+  const signals = input.signals ?? NO_SIGNALS;
+  const estimation = input.estimation ?? null;
+  checkModeSettings(input.mode, signals, estimation);
   await checkTaskSets(ctx, schedule);
   const now = ctx.now();
   const synthetic = options.synthetic ?? false;
@@ -209,7 +259,7 @@ export async function createStudy(
     description: input.description,
     mode: input.mode,
     status: 'draft',
-    signals: { mouse: false, face: false },
+    signals,
     consentVersions: [
       { version: 1, text: input.consentText, sha256: sha256(input.consentText), publishedAt: now },
     ],
@@ -217,6 +267,8 @@ export async function createStudy(
     schedule: schedule.map((s) => sessionDoc(s)),
     assignment: input.assignment ?? { ...DEFAULT_ASSIGNMENT },
     grouping: input.grouping ?? { ...DEFAULT_GROUPING },
+    llm: input.llm ?? null,
+    estimation,
     retentionDays: input.retentionDays,
     openedAt: null,
     closedAt: null,
@@ -247,9 +299,10 @@ export async function createStudy(
 
 /**
  * Applies changes. A changed consent text becomes a new version; earlier versions stay, because
- * consent records point to them. The mode, the assignment and group formation can change only
- * before the study first opens. Opening fixes the task versions; closing records when, so retention can start;
- * reopening cancels that, unless the data is already deleted.
+ * consent records point to them. The mode, the assignment, group formation, signals, estimation
+ * and the language model can change only before the study first opens; after that, generated
+ * hints can still be paused and resumed. Opening fixes the task versions; closing records when,
+ * so retention can start; reopening cancels that, unless the data is already deleted.
  */
 export async function updateStudy(
   ctx: AppContext,
@@ -281,12 +334,42 @@ export async function updateStudy(
     );
   }
 
+  const differs = (key: 'signals' | 'estimation' | 'llm'): boolean =>
+    patch[key] !== undefined && JSON.stringify(patch[key]) !== JSON.stringify(study[key]);
+  if (study.openedAt && (differs('signals') || differs('estimation'))) {
+    throw new HttpError(
+      409,
+      'settings_locked',
+      'Signals and state estimation can’t change once the study has opened.',
+    );
+  }
+  if (study.openedAt && differs('llm')) {
+    const onlyPause =
+      patch.llm !== null &&
+      patch.llm !== undefined &&
+      study.llm !== null &&
+      JSON.stringify({ ...patch.llm, paused: study.llm.paused }) === JSON.stringify(study.llm);
+    if (!onlyPause) {
+      throw new HttpError(
+        409,
+        'llm_locked',
+        'Once the study has opened, generated hints can only be paused or resumed.',
+      );
+    }
+  }
+  const mode = patch.mode ?? study.mode;
+  // Moving a draft to course mode turns its signals off with it.
+  const signals = patch.signals ?? (mode === 'course' ? NO_SIGNALS : study.signals);
+  const estimation = patch.estimation === undefined ? study.estimation : patch.estimation;
+  checkModeSettings(mode, signals, estimation);
+
   const now = ctx.now();
   const { consentText, schedule, status, ...fields } = patch;
   const set: Partial<StudyDoc> = { updatedAt: now };
   for (const [key, value] of Object.entries(fields)) {
     if (value !== undefined) Object.assign(set, { [key]: value });
   }
+  if (JSON.stringify(signals) !== JSON.stringify(study.signals)) set.signals = signals;
   if (schedule) set.schedule = await nextSchedule(ctx, study, schedule);
   // Links follow the title until the study opens; then they must keep working.
   if (study.status === 'draft' && patch.title !== undefined && patch.title !== study.title) {
@@ -356,6 +439,9 @@ export function changedFields(before: StudyDoc, after: StudyDoc): string[] {
     ['schedule', 'schedule'],
     ['assignment', 'assignment'],
     ['grouping', 'group formation'],
+    ['signals', 'signals'],
+    ['llm', 'generated hints'],
+    ['estimation', 'state estimation'],
     ['retentionDays', 'retention'],
   ];
   // Fixing task versions is its own action (opening, or "use newer versions").

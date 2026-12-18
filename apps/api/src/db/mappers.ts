@@ -60,6 +60,8 @@ export function toStudy(doc: StudyDoc): Study {
     })),
     assignment: doc.assignment,
     grouping: doc.grouping,
+    llm: doc.llm,
+    estimation: doc.estimation,
     retentionDays: doc.retentionDays,
     openedAt: isoOrNull(doc.openedAt),
     closedAt: isoOrNull(doc.closedAt),

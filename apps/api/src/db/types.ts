@@ -6,9 +6,11 @@ import type {
   ClientEvent,
   CollaborationConfig,
   ConsentChoices,
+  EstimationSettings,
   GroupFormation,
   GroupState,
   Grouping,
+  LlmSettings,
   MemberLabel,
   QuestionnaireItem,
   QuestionnaireWhen,
@@ -57,6 +59,8 @@ export interface StudyDoc {
   schedule: ScheduledSessionDoc[];
   assignment: { method: AssignmentMethod; blockSize: number | null };
   grouping: Grouping;
+  llm: LlmSettings | null;
+  estimation: EstimationSettings | null;
   retentionDays: number | null;
   openedAt: Date | null;
   closedAt: Date | null;

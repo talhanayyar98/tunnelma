@@ -7,6 +7,7 @@ import {
   ConditionResponse,
   DEFAULT_CHECKIN_CONFIG,
   DEFAULT_CONSENT_TEXT,
+  DEFAULT_LLM_SETTINGS,
   DEFAULT_SUPPORT,
   JoinCode,
   StudyListResponse,
@@ -292,7 +293,20 @@ describe('conditions', () => {
       cookie,
       body: { name: 'Generated', support: { ...scripted, type: 'llm' } },
     });
-    expect(llm.status).toBe(400);
+    expect(llm.status).toBe(201);
+    const estimate = { kind: 'estimated_state', minProbability: 0.7, inARow: 2 };
+    const pairs = await app.request('POST', path, {
+      cookie,
+      body: { name: 'Pairs', support: { ...scripted, rules: [estimate] }, groupSize: 2 },
+    });
+    expect([pairs.status, code(pairs.body)]).toEqual([400, 'rule_needs_solo']);
+    await app.request(
+      'DELETE',
+      `/api/conditions/${ConditionResponse.parse(llm.body).condition.id}`,
+      {
+        cookie,
+      },
+    );
 
     const changed = await app.request('PATCH', `/api/conditions/${hints.id}`, {
       cookie,
@@ -363,5 +377,73 @@ describe('GET /api/tasks', () => {
     const text = JSON.stringify(res.body);
     expect(text).not.toContain('def test_');
     expect(text).not.toContain('solution');
+  });
+});
+
+describe('generated hints, estimation and signals', () => {
+  const llm = { ...DEFAULT_LLM_SETTINGS, provider: 'fake' as const };
+
+  it('keeps signals and lab models out of course studies', async () => {
+    const face = { mouse: false, face: true, faceBlendshapes: false };
+    const res = await app.request('POST', '/api/studies', {
+      cookie,
+      body: { ...newStudy(), signals: face },
+    });
+    expect([res.status, code(res.body)]).toEqual([400, 'signals_need_lab']);
+    const lab = await app.request('POST', '/api/studies', {
+      cookie,
+      body: { ...newStudy(), estimation: { model: 'lab-v1' } },
+    });
+    expect([lab.status, code(lab.body)]).toEqual([400, 'model_not_allowed']);
+
+    const study = await create({ ...newStudy(), mode: 'lab', signals: face });
+    expect(study.signals).toEqual(face);
+    const scores = await patch(study.id, {
+      signals: { mouse: true, face: false, faceBlendshapes: true },
+    });
+    expect([scores.status, code(scores.body)]).toEqual([400, 'blendshapes_need_face']);
+    expect((await patch(study.id, { estimation: { model: 'lab-v1' } })).status).toBe(200);
+    const toCourse = await patch(study.id, { mode: 'course' });
+    expect([toCourse.status, code(toCourse.body)]).toEqual([400, 'model_not_allowed']);
+    const course = await patch(study.id, { mode: 'course', estimation: { model: 'course-v1' } });
+    // A draft moved to course mode loses its signals.
+    expect(StudyResponse.parse(course.body).study).toMatchObject({
+      mode: 'course',
+      signals: { mouse: false, face: false, faceBlendshapes: false },
+      estimation: { model: 'course-v1' },
+    });
+  });
+
+  it('opens only with a model for generated hints and estimation for the estimate rule', async () => {
+    const study = await create();
+    const path = `/api/studies/${study.id}/conditions`;
+    const rule = { kind: 'estimated_state', minProbability: 0.7, inARow: 2 };
+    await app.request('POST', path, {
+      cookie,
+      body: { name: 'Generated', support: { ...DEFAULT_SUPPORT, type: 'llm', rules: [rule] } },
+    });
+    const res = await patch(study.id, { status: 'active' });
+    expect([res.status, code(res.body)]).toEqual([409, 'not_ready']);
+    const message = ApiError.parse(res.body).error.message;
+    expect(message).toContain('no language model is set');
+    expect(message).toContain('state estimation is off');
+
+    await patch(study.id, { llm, estimation: { model: 'course-v1' } });
+    expect((await patch(study.id, { status: 'active' })).status).toBe(200);
+  });
+
+  it('fixes the settings once the study opens, but lets generated hints pause', async () => {
+    const study = await create({ ...newStudy(), llm });
+    await patch(study.id, { status: 'active' });
+    const paused = await patch(study.id, { llm: { ...llm, paused: true } });
+    expect(StudyResponse.parse(paused.body).study.llm?.paused).toBe(true);
+    const model = await patch(study.id, { llm: { ...llm, model: 'other-model' } });
+    expect([model.status, code(model.body)]).toEqual([409, 'llm_locked']);
+    const off = await patch(study.id, { llm: null });
+    expect([off.status, code(off.body)]).toEqual([409, 'llm_locked']);
+    const estimation = await patch(study.id, { estimation: { model: 'course-v1' } });
+    expect([estimation.status, code(estimation.body)]).toEqual([409, 'settings_locked']);
+    const entries = await auditEntries(app.database.collections, { studyId: study.id });
+    expect(entries.some((e) => JSON.stringify(e).includes('generated hints'))).toBe(true);
   });
 });
