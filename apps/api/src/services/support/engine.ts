@@ -1,8 +1,10 @@
 /**
  * The support poll: the browser asks every few seconds while the tasks are on screen, in every
- * condition. The rules run on the session's stored events (in a group, every member's); each
- * trigger is stored as a `support.trigger` event, and the hints given are sent until the browser
- * reports them shown. Hints stay on the server until then, so students cannot read them ahead.
+ * condition. In studies that estimate states, the poll first makes the minute's estimate
+ * (services/ml/estimates.ts). The rules then run on the session's stored events (in a group, every
+ * member's); each trigger is stored as a `support.trigger` event, and the hints given are sent
+ * until the browser reports them shown. Hints stay on the server until then, so students cannot
+ * read them ahead.
  */
 import { createHash } from 'node:crypto';
 
@@ -16,6 +18,7 @@ import type { EventDoc, ParticipantDoc, SessionDoc } from '../../db';
 import { toEventDoc } from '../../db/mappers';
 import { HttpError } from '../../http';
 import { finishInterrupted, startGeneratedHint } from '../llm/hints';
+import { estimateMinute } from '../ml/estimates';
 import type { RuleEvent } from './rules';
 import { evaluate, hintAt, RULE_EVENT_TYPES } from './rules';
 
@@ -191,9 +194,20 @@ export async function pollSupport(
     return true;
   });
 
+  const estimate = await estimateMinute(ctx, {
+    study,
+    session,
+    members: scope.sessions,
+    sessionMs,
+    taskId,
+  });
   const decided = evaluate({
     support: condition.support,
-    events: [...segment.map(onAxis), ...stored],
+    events: [
+      ...segment.map(onAxis),
+      ...(estimate ? [onAxis({ ...estimate, sessionId })] : []),
+      ...stored,
+    ],
     now,
     taskHints: (id) => hintsOf(id).length,
     answerLabel: (id) => labels.get(id) ?? id,
