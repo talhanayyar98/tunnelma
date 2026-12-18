@@ -149,7 +149,7 @@ export function researchRoutes(ctx: AppContext): Router {
       res.end();
     } catch (error) {
       // Headers are already sent; cut the download so it cannot be mistaken for a full export.
-      console.error('[api] export failed:', error);
+      ctx.log.error('export failed', error);
       res.destroy(error instanceof Error ? error : undefined);
     }
   });

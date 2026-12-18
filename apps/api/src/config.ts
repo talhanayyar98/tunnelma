@@ -53,6 +53,8 @@ const Env = z
     ML_URL: optional(z.url({ protocol: /^https?$/ })).transform(
       (value) => value ?? 'http://127.0.0.1:4100',
     ),
+    /** json for servers (the Docker image sets it), text for development. */
+    LOG_FORMAT: z.enum(['json', 'text']).default('text'),
   })
   .refine((env) => !env.OPENAI_COMPAT_BASE_URL || env.OPENAI_COMPAT_MODEL, {
     error: 'OPENAI_COMPAT_MODEL is needed with OPENAI_COMPAT_BASE_URL',

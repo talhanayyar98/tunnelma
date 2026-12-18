@@ -1,8 +1,10 @@
 import { loadTasks } from '@tunnelma/tasks';
 
 import { createApp } from './app';
+import { Background } from './background';
 import { LiveHub } from './live/hub';
 import { loadConfig } from './config';
+import { createLogger } from './log';
 import { createDatabase } from './db';
 import { prepareDatabase } from './db/migrations';
 import { endFinishedGroups } from './services/groups';
@@ -12,16 +14,24 @@ import { endInactiveSessions } from './services/sessions';
 import { SWEEP_INTERVAL_MS, sweepData } from './services/withdrawal';
 
 const config = loadConfig();
+const log = createLogger({ format: config.LOG_FORMAT });
 // The bundled tasks are read once at start; a broken task stops the API with a clear message.
 const bundledTasks = loadTasks(config.TASKS_DIR);
 const database = createDatabase(config.MONGODB_URI);
 
 let ready = false;
 // The live connection of group sessions (ADR 0013), on the same port as the HTTP API.
-const live = new LiveHub({ c: database.collections, ready: () => ready });
+const live = new LiveHub({
+  c: database.collections,
+  ready: () => ready,
+  log: (message, error) => {
+    log.error(`live: ${message}`, error);
+  },
+});
 const llm = llmProviders(config);
 const ml = httpMlService({ baseUrl: config.ML_URL });
-const app = createApp({ database, config, ready: () => ready, live, llm, ml });
+const background = new Background(log);
+const app = createApp({ database, config, ready: () => ready, live, llm, ml, background, log });
 
 /**
  * Migrations and indexes run before the API serves data. MongoDB may still be starting, so this
@@ -31,11 +41,11 @@ async function prepare(): Promise<void> {
   for (let attempt = 1; ; attempt += 1) {
     try {
       const ran = await prepareDatabase(database.collections, bundledTasks);
-      if (ran.length > 0) console.log(`[api] ran migrations: ${ran.join(', ')}`);
+      if (ran.length > 0) log.info('ran migrations', { migrations: ran.join(', ') });
       ready = true;
       return;
     } catch (error) {
-      console.error(`[api] could not prepare the database (attempt ${String(attempt)}):`, error);
+      log.error('could not prepare the database', error, { attempt });
       await new Promise((resolve) => setTimeout(resolve, Math.min(30_000, attempt * 2_000)));
     }
   }
@@ -53,18 +63,19 @@ const sweep = setInterval(() => {
   endInactiveSessions(database.collections, now, config.SESSION_TIMEOUT_MINUTES)
     .then(() => endFinishedGroups(database.collections))
     .catch((error: unknown) => {
-      console.error('[api] could not end inactive sessions and groups:', error);
+      log.error('could not end inactive sessions and groups', error);
     });
   sweepData(database.collections, now).then(
     ({ participants, studies }) => {
       if (participants + studies > 0) {
-        console.log(
-          `[api] deleted the data of ${String(participants)} withdrawn participants and ${String(studies)} studies past retention`,
-        );
+        log.info('deleted data due for deletion', {
+          withdrawnParticipants: participants,
+          studiesPastRetention: studies,
+        });
       }
     },
     (error: unknown) => {
-      console.error('[api] could not delete data due for deletion:', error);
+      log.error('could not delete data due for deletion', error);
     },
   );
 }, SWEEP_INTERVAL_MS);
@@ -73,32 +84,33 @@ sweep.unref();
 const server = app.listen(config.PORT, config.HOST, (error) => {
   if (error) {
     const inUse = (error as NodeJS.ErrnoException).code === 'EADDRINUSE';
-    console.error(
+    log.error(
       inUse
-        ? `[api] port ${config.PORT} is already in use: stop the other process or set PORT`
-        : `[api] could not start: ${error.message}`,
+        ? `port ${String(config.PORT)} is already in use: stop the other process or set PORT`
+        : 'could not start',
+      inUse ? undefined : error,
     );
     process.exit(1);
   }
-  console.log(
-    `[api] listening on http://${config.HOST}:${config.PORT} (${bundledTasks.length} bundled tasks)`,
-  );
+  log.info(`listening on http://${config.HOST}:${String(config.PORT)}`, {
+    bundledTasks: bundledTasks.length,
+  });
   const models = Object.keys(llm);
-  console.log(
-    models.length > 0
-      ? `[api] language models for generated hints: ${models.join(', ')}`
-      : '[api] no language model configured: generated hints are not available',
-  );
-  if (llm.fake) console.warn('[api] LLM_FAKE is on: generated hints are canned test replies');
+  if (models.length > 0) {
+    log.info('language models for generated hints', { providers: models.join(', ') });
+  } else {
+    log.info('no language model configured: generated hints are not available');
+  }
+  if (llm.fake) log.warn('LLM_FAKE is on: generated hints are canned test replies');
   ml.models().then(
     (models) => {
-      console.log(
-        `[api] ML service at ${config.ML_URL}: ${models.map((m) => m.id).join(', ') || 'no models'}`,
-      );
+      log.info(`ML service at ${config.ML_URL}`, {
+        models: models.map((m) => m.id).join(', ') || 'none',
+      });
     },
     () => {
-      console.log(
-        `[api] no ML service at ${config.ML_URL}: studies with state estimation get "unknown" estimates`,
+      log.info(
+        `no ML service at ${config.ML_URL}: studies with state estimation get "unknown" estimates`,
       );
     },
   );
@@ -107,7 +119,7 @@ const server = app.listen(config.PORT, config.HOST, (error) => {
 server.on('upgrade', live.handleUpgrade);
 
 function shutdown(signal: string): void {
-  console.log(`[api] ${signal} received, shutting down`);
+  log.info(`${signal} received, shutting down`);
   // Rooms save their documents and edits before the database closes.
   void live.close().finally(() => {
     server.close(() => {

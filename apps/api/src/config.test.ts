@@ -26,6 +26,11 @@ describe('loadConfig', () => {
     expect(config).toMatchObject({ HOST: '0.0.0.0', PORT: 4100 });
   });
 
+  it('writes text logs unless told to write JSON', () => {
+    expect(loadConfig({}).LOG_FORMAT).toBe('text');
+    expect(loadConfig({ LOG_FORMAT: 'json' }).LOG_FORMAT).toBe('json');
+  });
+
   it('rejects invalid values with a readable message', () => {
     expect(() => loadConfig({ PORT: 'abc', MONGODB_URI: 'postgres://x' })).toThrow(
       /Invalid environment/,
