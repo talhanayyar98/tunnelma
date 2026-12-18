@@ -94,6 +94,16 @@ export const DEFAULT_SUPPORT: SupportConfig = {
   templates: [],
 };
 
+/**
+ * The estimate rule's settings when it is switched on. It is off by default, needs the study's
+ * state estimation and works in solo conditions only.
+ */
+export const DEFAULT_ESTIMATE_RULE: Extract<SupportRule, { kind: 'estimated_state' }> = {
+  kind: 'estimated_state',
+  minProbability: 0.7,
+  inARow: 2,
+};
+
 export const TriggerOutcome = z
   .enum(['delivered', 'logged_only', 'cooldown', 'too_early', 'task_limit', 'no_hint_left'])
   .describe(
