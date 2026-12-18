@@ -17,6 +17,7 @@ import { useCanEdit } from '../shell';
 import { NumberField, SaveBar, Section } from './form-parts';
 import { GeneratedHints } from './generated-hints';
 import { scheduleInput, untestedTasks } from './schedule-editor';
+import { StateEstimation } from './state-estimation';
 import { useStudy } from './study-frame';
 
 interface Draft {
@@ -467,6 +468,7 @@ export function StudySetup(): ReactNode {
           )}
         </form>
         <GeneratedHints />
+        <StateEstimation />
       </div>
 
       <ConfirmDialog
