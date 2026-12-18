@@ -18,11 +18,16 @@ dev = [
   "pytest>=9.2.0",
   "ruff>=0.17.7",
 ]
+# Training (training/) only: not in the Docker image.
+train = [
+  "scikit-learn>=1.10.0",
+]
 
 [tool.uv]
 # The service is an app, not a library: it runs from this folder and is never installed.
 package = false
 required-version = ">=0.13"
+default-groups = ["dev", "train"]
 # The same rule as pnpm's release-age check (ADR 0001): nothing released in the last day.
 exclude-newer = "1 day"
 
@@ -38,6 +43,8 @@ target-version = "py313"
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "UP", "B", "SIM", "RUF", "ANN", "PT"]
+# The en dash marks a missing value in the training report.
+allowed-confusables = ["–"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["ANN"]
