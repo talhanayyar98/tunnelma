@@ -16,7 +16,7 @@ export interface FaceFrame {
   brightness: number;
   /** Lid distance over eye width, both eyes averaged; null without a face. */
   openness: number | null;
-  /** Iris position along the eye (0 outer corner, 1 inner) and across it, both eyes averaged. */
+  /** Iris position along the eye (0 the subject's right, 1 their left) and across it. */
   irisH: number | null;
   irisV: number | null;
   /** Head pose in degrees. */
