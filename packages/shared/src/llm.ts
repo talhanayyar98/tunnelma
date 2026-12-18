@@ -43,7 +43,9 @@ export const LlmSettings = z.object({
     .int()
     .min(2)
     .max(60)
-    .describe('Seconds to wait for each reply before giving a scripted hint instead.'),
+    .describe(
+      'Seconds the model has to write a usable hint, retry included; after that a scripted hint is given.',
+    ),
   tokenBudget: z
     .number()
     .int()
