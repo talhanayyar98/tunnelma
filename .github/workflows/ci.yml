@@ -66,6 +66,24 @@ jobs:
           path: apps/web/playwright-report/
           retention-days: 7
 
+  ml:
+    name: ML service (ruff, pytest)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: services/ml
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+        with:
+          working-directory: services/ml
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run --locked ruff check .
+      - run: uv run --locked ruff format --check .
+      - run: uv run --locked pytest
+
   docker:
     name: Docker compose stack
     runs-on: ubuntu-24.04

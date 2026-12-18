@@ -24,6 +24,8 @@
     "dictionary:check": "pnpm --filter @tunnelma/shared dictionary:check",
     "ml:features": "pnpm --filter @tunnelma/shared ml:features",
     "ml:features:check": "pnpm --filter @tunnelma/shared ml:features:check",
+    "ml:dev": "uv run --directory services/ml uvicorn --factory app.main:create_app --host 127.0.0.1 --port 4100 --reload --reload-dir app",
+    "ml:check": "cd services/ml && uv run --locked ruff check . && uv run --locked ruff format --check . && uv run --locked pytest",
     "seed": "pnpm --filter @tunnelma/api seed"
   },
   "devDependencies": {

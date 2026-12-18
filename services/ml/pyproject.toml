@@ -30,6 +30,7 @@ exclude-newer = "1 day"
 testpaths = ["tests"]
 pythonpath = ["."]
 strict = true
+filterwarnings = ["error"]
 
 [tool.ruff]
 line-length = 100
