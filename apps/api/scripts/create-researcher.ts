@@ -1,6 +1,8 @@
 /**
  * Creates a researcher account.
  *   pnpm --filter @tunnelma/api create-researcher --email ana@uni.fi --name "Ana" --role admin
+ * On a server, inside the API container (the image has it bundled):
+ *   docker compose -f deploy/compose.yml exec api node dist/create-researcher.cjs --email …
  * The password comes from RESEARCHER_PASSWORD, or a random one is printed once.
  */
 import { parseArgs } from 'node:util';
@@ -30,17 +32,22 @@ if (!args.success) {
   process.exit(1);
 }
 
-const config = loadConfig();
-const database = createDatabase(config.MONGODB_URI);
-try {
-  await ensureIndexes(database.collections);
-  const password = process.env.RESEARCHER_PASSWORD ?? generatePassword();
-  const researcher = await createResearcher(database.collections, { ...args.data, password });
-  console.log(`Created ${researcher.role} ${researcher.email}.`);
-  if (!process.env.RESEARCHER_PASSWORD) console.log(`Password (shown once): ${password}`);
-} catch (error) {
-  console.error(isDuplicateKey(error) ? 'An account with this email already exists.' : error);
-  process.exitCode = 1;
-} finally {
-  await database.close();
+// A function, not top-level await, so the script can be bundled as CommonJS for the image.
+async function main(account: z.infer<typeof Args>): Promise<void> {
+  const config = loadConfig();
+  const database = createDatabase(config.MONGODB_URI);
+  try {
+    await ensureIndexes(database.collections);
+    const password = process.env.RESEARCHER_PASSWORD ?? generatePassword();
+    const researcher = await createResearcher(database.collections, { ...account, password });
+    console.log(`Created ${researcher.role} ${researcher.email}.`);
+    if (!process.env.RESEARCHER_PASSWORD) console.log(`Password (shown once): ${password}`);
+  } catch (error) {
+    console.error(isDuplicateKey(error) ? 'An account with this email already exists.' : error);
+    process.exitCode = 1;
+  } finally {
+    await database.close();
+  }
 }
+
+void main(args.data);
