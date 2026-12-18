@@ -96,6 +96,29 @@ describe('timelineOf', () => {
     ]);
   });
 
+  it('marks generated hints, and scripted hints given in their place', () => {
+    const shown = {
+      hintId: RUN,
+      triggerId: RUN,
+      taskId: 'py-a',
+      text: 'Which value does the loop start from?',
+      why: '3 failed runs in 2 min',
+    } as const;
+    const data = timelineOf([
+      at(11_000, 'hint.shown', { ...shown, kind: 'llm', hintIndex: 1 }),
+      at(40_000, 'hint.shown', {
+        ...shown,
+        kind: 'task',
+        hintIndex: 2,
+        fallback: 'not_configured',
+      }),
+    ]);
+    expect(data.support.map((m) => m.label)).toEqual([
+      'generated hint 1 shown',
+      'hint 2 shown in place of a generated one (not configured)',
+    ]);
+  });
+
   it('shades hidden, offline and idle periods, closing open ones at the end', () => {
     const data = timelineOf([
       at(1_000, 'page.state', { state: 'hidden' }),

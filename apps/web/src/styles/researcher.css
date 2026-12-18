@@ -1470,3 +1470,76 @@
   margin: 0;
   font-variant-numeric: tabular-nums;
 }
+
+/* Generated hints: the prompt, "Try a hint" and its result */
+
+.prompt-details {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.prompt-details > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.prompt-details h3 {
+  margin: 0.5rem 0 0;
+  font-size: 0.875rem;
+}
+
+.prompt-text {
+  max-height: 24rem;
+  margin: 0;
+  padding: 0.75rem;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-warm);
+  font-size: 0.8rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+textarea.code-input {
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+}
+
+.try-result {
+  border-top: 1px solid var(--border);
+}
+
+.hint-preview {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.75rem 1rem;
+  border-left: 3px solid var(--primary);
+  border-radius: var(--radius);
+  background: var(--primary-tint);
+}
+
+.hint-preview p {
+  margin: 0;
+}
+
+.call-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.call-facts > div {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.call-facts dt {
+  color: var(--muted);
+}
+
+.call-facts dd {
+  margin: 0;
+}
