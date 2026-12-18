@@ -6,7 +6,8 @@ import { TaskId } from '../tasks';
 
 /**
  * Made by the server: an estimate of the participant's state, at most once a minute while the
- * tasks are on screen, in studies that turn estimation on. Never shown to the participant.
+ * tasks are on screen, in studies that turn estimation on. Never shown to the participant. It
+ * describes the start of a session minute (its clientMono), from the events before it.
  */
 export const StateEstimatePayload = z.object({
   estimateId: Id.describe('Id of this estimate.'),
@@ -16,11 +17,15 @@ export const StateEstimatePayload = z.object({
     version: z
       .string()
       .max(100)
-      .describe('Version of the model file, as the ML service reports it.'),
+      .optional()
+      .describe(
+        'Version of the model file, as the ML service reports it; empty when the service did not answer.',
+      ),
     synthetic: z
       .boolean()
+      .optional()
       .describe(
-        'True if the model was trained on synthetic data: it says nothing about real students.',
+        'True if the model was trained on synthetic data: it says nothing about real students. Empty when the service did not answer.',
       ),
   }),
   state: EstimateState,

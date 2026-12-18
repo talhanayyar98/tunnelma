@@ -414,9 +414,9 @@ An estimate of the participant’s state by the study’s model. Made by the ser
 | `estimateId` | id |  | yes | Id of this estimate. |
 | `taskId` | text |  | yes | Task on screen. |
 | `model.id` | text |  | yes | Model id; it starts with the mode the model is for (course- or lab-). |
-| `model.version` | text |  | yes | Version of the model file, as the ML service reports it. |
-| `model.synthetic` | boolean |  | yes | True if the model was trained on synthetic data: it says nothing about real students. |
-| `state` | text |  | yes | struggling: the model expects a frustrated or confused check-in answer. not_struggling: any other. unknown: no estimate (the service was not reachable, or the task had just opened). Values: `struggling`, `not_struggling`, `unknown`. |
+| `model.version` | text |  | no | Version of the model file, as the ML service reports it; empty when the service did not answer. |
+| `model.synthetic` | boolean |  | no | True if the model was trained on synthetic data: it says nothing about real students. Empty when the service did not answer. |
+| `state` | text |  | yes | struggling: the model expects a frustrated or confused check-in answer. not_struggling: any other. unknown: no estimate, because the ML service did not answer or refused the request (see the error). Values: `struggling`, `not_struggling`, `unknown`. |
 | `probability` | number |  | no | Estimated probability that the participant is struggling; empty if unknown. |
 | `features` | object |  | yes | The feature values sent to the model, by name (JSON); see services/ml. |
 | `latencyMs` | number | ms | yes | Time the ML service took to answer. |
