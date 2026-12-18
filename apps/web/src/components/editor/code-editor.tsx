@@ -141,5 +141,7 @@ export default function CodeEditor(props: CodeEditorProps): ReactNode {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [taskId]);
 
-  return <div ref={host} className="code-editor" data-testid="code-editor" />;
+  return (
+    <div ref={host} className="code-editor" data-testid="code-editor" data-signal-area="editor" />
+  );
 }
