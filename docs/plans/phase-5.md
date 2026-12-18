@@ -2,7 +2,7 @@
 
 Goal (BUILD_SPEC §7): a researcher who has never seen the project can deploy it, set up a study, run a pilot with real participants and analyse the export, using only the docs.
 
-Phase 4 is in PR #9. This plan is waiting for your approval. It changes the data model (§10), and the hosting decisions in §12 are yours to make.
+Phase 4 is in PR #9. This plan changes the data model (§10). The plan, including these changes, was approved on 2026-12-18 with the recommendations; the decisions are in §12.
 
 ## 1. Overview
 
@@ -144,23 +144,23 @@ API: `PATCH /studies/:id` takes `language`; `GET /join/:code` returns it; `POST 
   - the earlier tests stay as they are.
 - **CI jobs:** the deployment guide, from setup to backup and restore; the notebook; the short load test; dependency and licence scans.
 
-## 12. Decisions needed
+## 12. Decisions
 
-Recommendations in brackets.
+Plan approved on 2026-12-18, with the recommendations:
 
-1. **Hosting target.** CSC recommends ePouta for sensitive data and counts personal data among it. ePouta is on the university's network, and access takes an application and some weeks; cPouta is on the internet. Pseudonymous data is still personal data. [The guide targets any Linux server with Docker, with notes for a university server, cPouta and ePouta. Which one a real study uses is for you and the data protection officer. Rahti (Kubernetes) is not covered.]
-2. **Images.** [Built on the server from a release tag.] The alternative is publishing them to GitHub's registry from CI, which a private repository makes harder to pull.
-3. **HTTPS.** [Caddy, with automatic certificates or the university's.]
-4. **Secrets.** [Files on the server, readable by root only, never in git.] Encrypting them in a repository (sops and age) only matters if the team keeps its deployment settings in git.
-5. **Backups.** [Nightly, encrypted with age, 14 days kept, restore tested in CI.] Deleted participants stay in backups until those expire, which the privacy notice says.
-6. **Accounts.** [Own password change and an admin page.] This goes beyond the spec's list, but without it every colleague's account and password reset needs shell access to the server.
-7. **Access per study.** [Keep the three global roles: one deployment per research team.] Per-study members are needed only if several teams share one deployment.
-8. **Language.** [Finnish for everything participants see, chosen per study; the dashboard in English.] The alternative is translating the dashboard too: about as many components again.
-9. **Finnish questionnaires.** [Only published, validated translations, which you supply; otherwise the templates stay in English.]
-10. **The integration to build.** [Links and embedding from TIM or Moodle.] Which platform does the AI-EMOT team actually use? LTI 1.3 is the bigger alternative.
-11. **Load-test machine.** [The production stack locally, plus a virtual machine like the planned server, if you can give me one, for example in your CSC project.]
-12. **README.** [Point "Getting started" to the guide and tick the finished phases.] You rewrote it by hand, so I will only change those parts.
-13. **Version.** [1.0.0 when this phase is merged, tagged after you approve it.]
+1. **Hosting target:** the guide targets any Linux server with Docker, with notes for a university server, cPouta and ePouta. CSC recommends ePouta for sensitive data and counts personal data among it; ePouta is on the university's network, and access takes an application and some weeks. Which one a real study uses is for you and the data protection officer. Rahti (Kubernetes) is not covered.
+2. **Images:** built on the server from a release tag, not published to a registry.
+3. **HTTPS:** Caddy, with automatic certificates or the university's.
+4. **Secrets:** files on the server, never in git or an image. Not encrypted in a repository (sops and age), since the deployment settings stay on the server.
+5. **Backups:** nightly, encrypted with age, 14 days kept, restore tested in CI. Deleted participants stay in backups until those expire, which the privacy notice says.
+6. **Accounts:** researchers change their own password; admins manage accounts on an admin page.
+7. **Access per study:** the three global roles stay; one deployment per research team.
+8. **Language:** Finnish for everything participants see, chosen per study; the dashboard stays in English.
+9. **Finnish questionnaires:** only published, validated translations, which you supply; otherwise the templates stay in English.
+10. **The integration to build:** links and embedding from a course platform (TIM or Moodle). LTI 1.3 is explored, not built.
+11. **Load-test machine:** the production stack locally, plus a virtual machine like the planned server if one becomes available.
+12. **README:** "Getting started" points to the guide, and the finished phases are ticked; the rest stays as you wrote it.
+13. **Version:** 1.0.0 when this phase is merged, tagged after you approve it.
 
 ## 13. Order of work (each step one or more small commits, on branch `phase-5`)
 
