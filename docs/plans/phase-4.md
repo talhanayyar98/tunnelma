@@ -2,7 +2,7 @@
 
 Goal (BUILD_SPEC §7): a lab-mode study can run with webcam features, a course-mode study can run with non-biometric estimates only, and a test proves that the API rejects biometric events in course mode. Generated (LLM) hints pass tests for the rules in BUILD_SPEC §6.4: no full solution gets through the output check, no personal data or reference solution appears in a prompt, the scripted fallback works when the model times out, and every hint appears in the export with its prompt, reply, model and prompt version.
 
-Phase 3 is merged into `main` (PRs #6 and #7). This plan changes the data model (§5) and needs your decisions (§11), above all the LLM provider and its key, and how the Python service and the API talk. The data protection officer has not yet answered the questions in the [biometrics note](../ethics/biometrics.md); decision 5 says what the plan assumes meanwhile.
+Phase 3 is merged into `main` (PRs #6 and #7). This plan changes the data model (§5). The plan, including these changes, was approved on 2026-12-18 with the recommendations; the decisions are in §11. The data protection officer has not yet answered the questions in the [biometrics note](../ethics/biometrics.md); decision 5 says what Phase 4 assumes meanwhile.
 
 ## 1. Overview
 
@@ -279,20 +279,20 @@ docs/                 ADR 0015 (generated hints), ADR 0016 (state estimation and
 8. **Size.** This is the largest phase. The review points let you stop after part A or B.
 9. **The data protection officer's answers.** Questions 1, 2 and 5 matter here, plus the two new ones below.
 
-## 11. Decisions needed
+## 11. Decisions
 
-My recommendation is in brackets.
+Plan approved on 2026-12-18, with the recommendations:
 
-1. **LLM providers.** [Gemini with an API key by default, an OpenAI-compatible provider for a local or EU-hosted model, and a fake one for tests.] Gemini through Vertex AI in an EU region (in-region processing) needs a Google Cloud project to build and test against; it fits behind the same interface later.
-2. **Keys.** [In the API's environment only, one per deployment, set by whoever runs the server; researchers choose among the configured providers.] Keys per study in the database would need encryption and key management (Phase 5).
-3. **Default model.** [A pinned stable model id, with `gemini-3.5-flash-lite` as the candidate (stable, cheap, and the model the tutor used), confirmed against Google's model list when building; temperature 0.2.]
-4. **How the Python service and the API talk.** [The API computes named features and calls the service over HTTP inside the Docker network; the service has no database access and keeps no state; training reads a study export.] The alternative, the service reading MongoDB itself, needs a second feature implementation in Python and database credentials in a second service.
-5. **Coarse pauses (the officer's question 2).** [Until it is answered, assume that a pause of at least 60 s is coarse, and measure every time feature in whole minutes.]
-6. **Models.** [Logistic regression for both models, stored as JSON, no LSTM and no torch; one label, struggling (frustrated or confused) or not.] An LSTM can come back if real data shows it helps.
-7. **What estimates do.** [Logged once a minute in studies that turn estimation on. They give hints only through the `estimated_state` rule, off by default, and in solo conditions only in this phase.]
-8. **Labelling generated hints.** ["Written by AI" on every generated hint.] It tells students which kind of support they get, but they would notice anyway, and it is honest.
-9. **The reuse plan's open questions 3–5.** [5-s windows; the default face features without blendshapes; the LLM gets the context in §2, including the hints already given on the task.]
-10. **Typing timing in lab mode.** [Not captured. The spec allows a lab model to use it but does not ask for it.]
+1. **LLM providers:** Gemini with an API key by default, an OpenAI-compatible provider for a local or EU-hosted model, and a fake one for tests. Gemini through Vertex AI in an EU region (in-region processing) needs a Google Cloud project to build and test against; it fits behind the same interface later.
+2. **Keys:** in the API's environment only, one per deployment, set by whoever runs the server; researchers choose among the configured providers. Keys per study in the database would need encryption and key management (Phase 5).
+3. **Default model:** a pinned stable model id, with `gemini-3.5-flash-lite` as the candidate (stable, cheap, and the model the tutor used), confirmed against Google's model list when building; temperature 0.2.
+4. **How the Python service and the API talk:** the API computes named features and calls the service over HTTP inside the Docker network; the service has no database access and keeps no state; training reads a study export. The alternative, the service reading MongoDB itself, would need a second feature implementation in Python and database credentials in a second service.
+5. **Coarse pauses (the officer's question 2):** until it is answered, a pause of at least 60 s counts as coarse, and every time feature is measured in whole minutes.
+6. **Models:** logistic regression for both models, stored as JSON, no LSTM and no torch; one label, struggling (frustrated or confused) or not. An LSTM can come back if real data shows it helps.
+7. **What estimates do:** logged once a minute in studies that turn estimation on. They give hints only through the `estimated_state` rule, off by default, and in solo conditions only in this phase.
+8. **Labelling generated hints:** "Written by AI" on every generated hint. It tells students which kind of support they get, but they would notice anyway, and it is honest.
+9. **The reuse plan's open questions 3–5:** 5-s windows; the default face features without blendshapes; the LLM gets the context in §2, including the hints already given on the task.
+10. **Typing timing in lab mode:** not captured. The spec allows a lab model to use it but does not ask for it.
 
 New questions for the data protection officer, to be added to the ethics notes:
 
