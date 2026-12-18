@@ -3,7 +3,7 @@
  * led to. Pure, so the API and the seed's simulated sessions use the same decisions.
  *
  * Rules look only at the task on screen, from when it was last opened: runs and their test
- * results, edits (only that they happened), and check-in answers. Each piece of evidence is used
+ * results, edits (only that they happened), check-in answers, and the study model's estimates. Each piece of evidence is used
  * once: a rule looks only at events after its own last trigger. The limits then decide in time
  * order, the same way in every condition, so trigger counts can be compared across conditions:
  *
@@ -11,8 +11,9 @@
  * 2. cooldown: within `cooldownSec` of the last trigger that gave (or, without support, would have
  *    given) a hint;
  * 3. task_limit: `maxPerTask` such triggers on this task already;
- * 4. logged_only without scripted support; otherwise the task's next hint, then the condition's
- *    general hints, then no_hint_left.
+ * 4. logged_only without support; with scripted support the task's next hint, then the
+ *    condition's general hints, then no_hint_left; with generated (llm) support always delivered,
+ *    since the hint is written afterwards and falls back to a scripted or a fixed one.
  */
 import type {
   PayloadOf,
@@ -36,6 +37,7 @@ export type RuleEvent =
   | Picked<'code.run', 'taskId' | 'runId' | 'status'>
   | Picked<'test.result', 'runId' | 'passed' | 'total'>
   | Picked<'checkin.response', 'outcome' | 'itemId'>
+  | Picked<'state.estimate', 'taskId' | 'state' | 'probability'>
   | Picked<'support.trigger', 'rule' | 'taskId' | 'outcome'>;
 
 export const RULE_EVENT_TYPES = [
@@ -44,6 +46,7 @@ export const RULE_EVENT_TYPES = [
   'code.run',
   'test.result',
   'checkin.response',
+  'state.estimate',
   'support.trigger',
 ] as const;
 export type RuleEventType = (typeof RULE_EVENT_TYPES)[number];
@@ -75,6 +78,8 @@ export interface RuleInput {
   taskHints: (taskId: string) => number;
   /** Label of a check-in answer, for the reason. */
   answerLabel: (itemId: string) => string;
+  /** Signals the study's estimates also use, such as "camera", for the estimate rule's reason. */
+  estimateSignals?: readonly string[];
 }
 
 /** The n-th hint (from 1) given on a task: its own hints first, then the general ones. */
@@ -191,6 +196,23 @@ export function evaluate(input: RuleInput): Trigger[] {
         }
         break;
       }
+      case 'estimated_state': {
+        // Estimates in a row at or above the threshold; an unknown estimate neither counts nor
+        // breaks the row, a confident "not struggling" does.
+        let row = 0;
+        for (const e of segment) {
+          if (e.type !== 'state.estimate' || e.payload.taskId !== taskId || e.clientMono <= after) {
+            continue;
+          }
+          if (e.payload.state === 'unknown' || e.payload.probability === undefined) continue;
+          row = e.payload.probability >= rule.minProbability ? row + 1 : 0;
+          if (row >= rule.inARow) {
+            candidates.push({ rule, at: e.clientMono });
+            row = 0;
+          }
+        }
+        break;
+      }
     }
   }
 
@@ -204,7 +226,8 @@ export function evaluate(input: RuleInput): Trigger[] {
     if (c.at - openedAt < support.graceSec * 1000) outcome = 'too_early';
     else if (c.at - lastCounted < support.cooldownSec * 1000) outcome = 'cooldown';
     else if (onTask.length >= support.maxPerTask) outcome = 'task_limit';
-    else if (support.type !== 'scripted') outcome = 'logged_only';
+    else if (support.type === 'none') outcome = 'logged_only';
+    else if (support.type === 'llm') outcome = 'delivered';
     else {
       const given = onTask.filter((p) => p.outcome === 'delivered').length;
       hint = hintAt(given + 1, input.taskHints(taskId), support.templates.length);
@@ -214,7 +237,7 @@ export function evaluate(input: RuleInput): Trigger[] {
       rule: c.rule.kind,
       at: c.at,
       taskId,
-      reason: supportReason(c.rule, c.answer),
+      reason: supportReason(c.rule, c.answer, input.estimateSignals),
       outcome,
       hint,
     });

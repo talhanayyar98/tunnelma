@@ -70,7 +70,10 @@ const FORMATIONS: { value: GroupFormation; label: string; text: string }[] = [
 const SUPPORT_TYPES: { value: SupportType; label: string; disabled?: boolean }[] = [
   { value: 'none', label: 'No support: triggers are only logged' },
   { value: 'scripted', label: 'Scripted hints: the task’s hints, then the general hints below' },
-  { value: 'llm', label: 'Generated hints (comes in Phase 4)', disabled: true },
+  {
+    value: 'llm',
+    label: 'Generated hints: written by a language model, scripted ones when it fails',
+  },
 ];
 
 /** The study's conditions, and how participants are assigned to them. */
@@ -653,7 +656,13 @@ function ConditionForm({
               }}
             />
 
-            {support.type === 'scripted' && (
+            {support.type === 'llm' && (
+              <p className="field-hint">
+                The model and its settings are on the Setup tab. When it can’t give a usable hint in
+                time, the task’s next hint is given, then the general hints below.
+              </p>
+            )}
+            {support.type !== 'none' && (
               <label>
                 General hints, one per line (used once a task has no hints of its own left)
                 <textarea

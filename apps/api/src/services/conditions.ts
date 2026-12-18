@@ -2,7 +2,7 @@
  * Conditions of a study. Until the study first opens they can be added, changed and removed;
  * after that only renamed, so every participant of a condition got the same support.
  */
-import type { ConditionInput, ConditionUpdate } from '@tunnelma/shared';
+import type { ConditionInput, ConditionUpdate, SupportConfig } from '@tunnelma/shared';
 import { DEFAULT_COLLABORATION, newId } from '@tunnelma/shared';
 
 import type { AppContext } from '../context';
@@ -23,6 +23,17 @@ function locked(what: string): HttpError {
     'conditions_locked',
     `Conditions can’t be ${what} once the study has opened; they can only be renamed.`,
   );
+}
+
+/** The estimate rule reads one participant's estimates, so it is for solo conditions only. */
+function checkRules(support: SupportConfig, groupSize: number): void {
+  if (groupSize > 1 && support.rules.some((rule) => rule.kind === 'estimated_state')) {
+    throw new HttpError(
+      400,
+      'rule_needs_solo',
+      'The estimate rule works only in solo conditions (group size 1).',
+    );
+  }
 }
 
 async function checkName(ctx: AppContext, studyId: string, name: string, except?: string) {
@@ -49,6 +60,7 @@ export async function createCondition(
     );
   }
   await checkName(ctx, studyId, input.name);
+  checkRules(input.support, input.groupSize ?? 1);
   const condition: ConditionDoc = {
     _id: newId(),
     studyId,
@@ -84,6 +96,7 @@ export async function updateCondition(
     throw locked('changed');
   }
   if (patch.name !== undefined) await checkName(ctx, study._id, patch.name, id);
+  checkRules(patch.support ?? condition.support, patch.groupSize ?? condition.groupSize);
   const after = await ctx.c.conditions.findOneAndUpdate(
     { _id: id },
     {

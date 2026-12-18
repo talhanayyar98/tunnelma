@@ -16,6 +16,7 @@ import {
   SessionClient,
   SessionEndReason,
   SessionStatus,
+  Signals,
   Study,
   StudyMode,
   StudyStatus,
@@ -32,6 +33,8 @@ import {
 import { HintShownPayload } from './events';
 import { Id, IsoDateTime, Slug } from './ids';
 import { BATCH_MAX_EVENTS } from './limits';
+import { LlmProviderId, LlmSettings } from './llm';
+import { EstimationSettings } from './ml';
 import { Questionnaire, QuestionnaireAnswer, QuestionnaireForm } from './questionnaires';
 import { ScheduleInput } from './schedule';
 import { SupportConfig } from './support';
@@ -66,6 +69,9 @@ export const StudyCreate = z.object({
   schedule: ScheduleInput.optional(),
   assignment: Assignment.optional(),
   grouping: Grouping.optional(),
+  signals: Signals.optional(),
+  llm: LlmSettings.nullable().optional(),
+  estimation: EstimationSettings.nullable().optional(),
   retentionDays: z.number().int().min(1).nullable().default(null),
 });
 export type StudyCreate = z.input<typeof StudyCreate>;
@@ -81,6 +87,9 @@ export const StudyUpdate = z
     schedule: ScheduleInput,
     assignment: Assignment,
     grouping: Grouping,
+    signals: Signals,
+    llm: LlmSettings.nullable(),
+    estimation: EstimationSettings.nullable(),
     retentionDays: z.number().int().min(1).nullable(),
   })
   .partial();
@@ -103,13 +112,9 @@ export type TaskVersionsResponse = z.infer<typeof TaskVersionsResponse>;
 // Conditions (researchers)
 
 const conditionName = z.string().trim().min(1).max(100);
-const supportInput = SupportConfig.refine((support) => support.type !== 'llm', {
-  error: 'Generated (llm) support comes in Phase 4.',
-});
-
 const conditionFields = {
   name: conditionName,
-  support: supportInput,
+  support: SupportConfig,
   groupSize: z.number().int().min(1).max(GROUP_SIZE_MAX),
   collaboration: CollaborationConfig,
 };
@@ -216,6 +221,8 @@ export const JoinInfo = z.object({
   sessions: z.number().int().min(1),
   /** Some conditions work in groups: the consent screen adds what group work records. */
   groupWork: z.boolean(),
+  /** Some conditions give generated hints: the provider, which the consent screen names. */
+  generatedHints: LlmProviderId.nullable(),
 });
 export type JoinInfo = z.infer<typeof JoinInfo>;
 
@@ -307,6 +314,8 @@ export const StartSessionResponse = z.object({
   groupSize: z.number().int().min(1).max(GROUP_SIZE_MAX),
   /** Questionnaires to answer before the tasks, leaving out those already answered. */
   questionnaires: z.array(QuestionnaireForm),
+  /** The participant's condition gives generated hints: the provider that writes them. */
+  generatedHints: LlmProviderId.nullable(),
 });
 export type StartSessionResponse = z.infer<typeof StartSessionResponse>;
 

@@ -8,7 +8,9 @@ import type {
   ConsentDoc,
   CounterDoc,
   EventDoc,
+  GeneratedHintDoc,
   GroupDoc,
+  LlmUsageDoc,
   LoginDoc,
   MigrationDoc,
   ParticipantDoc,
@@ -43,6 +45,8 @@ export interface Collections {
   allocations: Collection<AllocationDoc>;
   groups: Collection<GroupDoc>;
   groupDocs: Collection<SharedDocDoc>;
+  generatedHints: Collection<GeneratedHintDoc>;
+  llmUsage: Collection<LlmUsageDoc>;
 }
 
 export interface Database {
@@ -96,6 +100,8 @@ export function collectionsOf(db: Db): Collections {
     allocations: db.collection('allocations'),
     groups: db.collection('groups'),
     groupDocs: db.collection('groupDocs'),
+    generatedHints: db.collection('generatedHints'),
+    llmUsage: db.collection('llmUsage'),
   };
 }
 
@@ -151,5 +157,9 @@ export async function ensureIndexes(c: Collections): Promise<void> {
     c.groups.createIndex({ 'members.participantId': 1 }),
     c.groupDocs.createIndex({ studyId: 1 }),
     c.sessions.createIndex({ groupId: 1 }),
+    c.generatedHints.createIndex({ scopeId: 1, taskId: 1, createdAt: 1 }),
+    c.generatedHints.createIndex({ studyId: 1 }),
+    c.generatedHints.createIndex({ 'members.participantId': 1 }),
+    c.llmUsage.createIndex({ studyId: 1, day: 1 }),
   ]);
 }

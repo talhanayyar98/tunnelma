@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { Id, IsoDateTime } from '../ids';
 
 /** Version of the event schema. Bump the minor version when adding event types or fields. */
-export const SCHEMA_VERSION = '1.2.0';
+export const SCHEMA_VERSION = '1.3.0';
 
 /** Fields every event carries, as sent by the browser. */
 export const envelopeShape = {

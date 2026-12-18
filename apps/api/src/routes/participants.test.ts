@@ -44,6 +44,8 @@ const code = (body: unknown) => ApiError.parse(body).error.code;
 
 interface StudyOptions {
   status?: 'active' | 'draft';
+  mode?: 'course' | 'lab';
+  signals?: { mouse: boolean; face: boolean; faceBlendshapes: boolean };
   sessions?: Partial<ScheduledSessionInput>[];
   assignment?: { method: 'random' | 'block' | 'manual'; blockSize: number | null };
   conditions?: string[];
@@ -55,7 +57,8 @@ async function openStudy(options: StudyOptions = {}) {
     cookie,
     body: {
       title: 'Study',
-      mode: 'course',
+      mode: options.mode ?? 'course',
+      ...(options.signals && { signals: options.signals }),
       consentText: DEFAULT_CONSENT_TEXT,
       schedule: (options.sessions ?? [{}]).map((s, i) => ({
         title: `Session ${String(i + 1)}`,
@@ -107,9 +110,12 @@ async function progress(token: string) {
   return ProgressResponse.parse(res.body);
 }
 
-async function joinStudy(joinCode: string): Promise<JoinResponse> {
+async function joinStudy(
+  joinCode: string,
+  choices: { mouse?: boolean; face?: boolean } = {},
+): Promise<JoinResponse> {
   const res = await app.request('POST', '/api/participants', {
-    body: { joinCode, consentVersion: 1, choices: {} },
+    body: { joinCode, consentVersion: 1, choices },
   });
   expect(res.status).toBe(201);
   return JoinResponseSchema.parse(res.body);
@@ -139,6 +145,7 @@ describe('joining', () => {
       signals: [],
       sessions: 1,
       groupWork: false,
+      generatedHints: null,
     });
   });
 
@@ -437,17 +444,34 @@ describe('POST /api/events', () => {
     expect(stored[0]?.serverTs).toBeInstanceOf(Date);
   });
 
-  it('refuses biometric events in course mode', async () => {
+  it('refuses biometric events in course mode, even valid ones', async () => {
     const study = await openStudy();
     const { token, participantId } = await joinStudy(study.joinCode);
     const session = (await start(token)).body.session;
-    const event = {
-      ...sampleEvent('page.state', { studyId: study.id, sessionId: session.id, participantId }),
-      type: 'signal.face',
-    };
-    const res = await send(token, [event]);
-    expect(res.results[0]).toMatchObject({ status: 'rejected', reason: 'biometric_not_allowed' });
+    const ids = { studyId: study.id, sessionId: session.id, participantId };
+    const res = await send(token, [
+      sampleEvent('signal.face', ids),
+      sampleEvent('signal.mouse', ids),
+    ]);
+    expect(res.results.map((r) => r.reason)).toEqual([
+      'biometric_not_allowed',
+      'biometric_not_allowed',
+    ]);
     expect(await app.database.collections.events.countDocuments({ sessionId: session.id })).toBe(0);
+  });
+
+  it('takes biometric events in lab mode only for the signals the participant agreed to', async () => {
+    const signals = { mouse: true, face: true, faceBlendshapes: false };
+    const study = await openStudy({ mode: 'lab', signals });
+    const { token, participantId } = await joinStudy(study.joinCode, { face: true, mouse: false });
+    const session = (await start(token)).body.session;
+    const ids = { studyId: study.id, sessionId: session.id, participantId };
+    const face = sampleEvent('signal.face', ids);
+    const res = await send(token, [face, sampleEvent('signal.mouse', ids)]);
+    expect(res.results.map((r) => r.status)).toEqual(['accepted', 'rejected']);
+    expect(res.results[1]?.reason).toBe('no_consent');
+    const stored = await app.database.collections.events.find({ sessionId: session.id }).toArray();
+    expect(stored.map((e) => e._id)).toEqual([face.eventId]);
   });
 });
 

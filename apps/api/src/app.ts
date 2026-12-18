@@ -3,14 +3,17 @@ import express from 'express';
 import type { Express } from 'express';
 import type { z } from 'zod';
 
+import { Background } from './background';
 import type { AppConfig, AppContext } from './context';
 import type { Database } from './db';
 import { errorHandler, notFound } from './errors';
 import type { LiveNotifier } from './live/hub';
 import { HttpError } from './http';
+import type { LlmProviders } from './services/llm/provider';
 import { rejectCrossSite } from './middleware/auth';
 import { authRoutes } from './routes/auth';
 import { groupRoutes } from './routes/groups';
+import { llmRoutes } from './routes/llm';
 import { participantRoutes } from './routes/participants';
 import { questionnaireRoutes } from './routes/questionnaires';
 import { researchRoutes } from './routes/research';
@@ -27,6 +30,10 @@ export interface AppDependencies {
   ready?: () => boolean;
   /** The live connection; tests without one get a stand-in that does nothing. */
   live?: LiveNotifier;
+  /** Language models for generated hints; none by default. */
+  llm?: LlmProviders;
+  /** Tracks work that goes on after a response; tests wait for it. */
+  background?: Background;
 }
 
 /** Builds the Express app. Dependencies are passed in so tests can replace them. */
@@ -40,6 +47,8 @@ export function createApp(deps: AppDependencies): Express {
       sessionEnded: () => undefined,
       participantWithdrawn: () => undefined,
     },
+    llm: deps.llm ?? {},
+    background: deps.background ?? new Background(),
   };
 
   const app = express();
@@ -88,6 +97,7 @@ export function createApp(deps: AppDependencies): Express {
   app.use('/api', groupRoutes(ctx));
   app.use('/api', taskRoutes(ctx));
   app.use('/api', taskSetRoutes(ctx));
+  app.use('/api', llmRoutes(ctx));
 
   app.use(notFound);
   app.use(errorHandler);

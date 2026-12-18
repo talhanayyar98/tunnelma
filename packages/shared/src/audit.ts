@@ -13,6 +13,7 @@ export const AuditAction = z.enum([
   'study.task_versions',
   'study.export',
   'study.data_deleted',
+  'study.llm_try',
   'condition.create',
   'condition.update',
   'condition.delete',

@@ -606,7 +606,8 @@ body:has(.theme-focus)::before {
   margin-bottom: 0;
 }
 
-.hint-why {
+.hint-why,
+.hint-source {
   display: flex;
   gap: 0.4rem;
   align-items: center;

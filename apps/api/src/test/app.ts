@@ -7,10 +7,13 @@ import type { ResearcherRole } from '@tunnelma/shared';
 import { loadTasks } from '@tunnelma/tasks';
 
 import { createApp } from '../app';
+import { Background } from '../background';
 import { LiveHub } from '../live/hub';
 import type { Database, ResearcherDoc } from '../db';
 import { createDatabase } from '../db';
 import { prepareDatabase } from '../db/migrations';
+import { FakeProvider } from '../services/llm/fake';
+import type { LlmProviders } from '../services/llm/provider';
 import { createResearcher } from '../services/researchers';
 
 const MONGODB_URI = process.env.MONGODB_TEST_URI ?? 'mongodb://127.0.0.1:27018';
@@ -43,11 +46,20 @@ export interface TestApp {
   wsUrl: string;
   /** Closes the live connection (saving its rooms) and starts a new one, as a restart would. */
   restartLive(): Promise<void>;
+  /** Waits until background work, such as writing hints, has finished. */
+  idle(): Promise<void>;
   close(): Promise<void>;
 }
 
 export async function startTestApp(
-  options: { now?: () => Date; ping?: boolean; ready?: () => boolean; live?: boolean } = {},
+  options: {
+    now?: () => Date;
+    ping?: boolean;
+    ready?: () => boolean;
+    live?: boolean;
+    /** Language models; by default the fake one only. */
+    llm?: LlmProviders;
+  } = {},
 ): Promise<TestApp> {
   const database = createDatabase(MONGODB_URI, `tunnelma_test_${randomUUID().slice(0, 8)}`);
   if (!(await database.ping())) {
@@ -64,7 +76,10 @@ export async function startTestApp(
       log: () => undefined,
     });
   let live = options.live ? makeLive() : null;
+  const background = new Background(() => undefined);
   const app = createApp({
+    llm: options.llm ?? { fake: new FakeProvider() },
+    background,
     database: appDatabase,
     config: { COOKIE_SECURE: false, LOGIN_HOURS: 12, SESSION_TIMEOUT_MINUTES: 120 },
     ...(options.now && { now: options.now }),
@@ -140,7 +155,9 @@ export async function startTestApp(
       await live?.close();
       live = makeLive();
     },
+    idle: () => background.idle(),
     async close() {
+      await background.idle();
       await live?.close();
       server.close();
       await database.db.dropDatabase();

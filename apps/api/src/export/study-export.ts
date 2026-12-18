@@ -1,6 +1,6 @@
 import type { Writable } from 'node:stream';
 
-import type { TaskVersionRow } from '@tunnelma/shared';
+import type { HintRow, PromptVersion, TaskVersionRow } from '@tunnelma/shared';
 import {
   columnsOf,
   EVENT_TYPES,
@@ -17,12 +17,14 @@ import { taskToYaml } from '@tunnelma/tasks';
 import type { AppContext } from '../context';
 import type { ResearcherDoc, StudyDoc, TaskVersionDoc } from '../db';
 import { toCondition, toConsent, toEvent, toParticipant, toSession, toStudy } from '../db/mappers';
+import { promptMarkdown } from '../services/llm/prompts';
 import { versionsByKey } from '../services/tasks';
 import { csvLine } from './csv';
 import type { ExportScope } from './rows';
 import {
   groupMemberRows,
   groupRows,
+  hintRows,
   questionnaireItemRows,
   questionnaireResponseRows,
   scheduleRows,
@@ -58,9 +60,10 @@ export async function writeStudyExport(
   const withdrawn = participants.filter((p) => p.withdrawnAt !== null).map((p) => p._id);
   const scope: ExportScope = { studyId, participantId: { $nin: withdrawn } };
   const sessions = await ctx.c.sessions.find(scope).sort({ startedAt: 1 }).toArray();
-  const [taskVersions, summary, responses, members] = await Promise.all([
+  const [taskVersions, summary, hints, responses, members] = await Promise.all([
     taskVersionsOf(ctx, study, sessions),
     sessionSummaryRows(ctx, scope, sessions, participants, conditions, groups),
+    hintRows(ctx, scope, sessions, participants, conditions, groups),
     questionnaireResponseRows(ctx, scope, sessions, questionnaires),
     groupMemberRows(ctx, scope, groups, participants, now),
   ]);
@@ -91,6 +94,7 @@ export async function writeStudyExport(
     'conditions.csv': conditions.map(toCondition),
     'groups.csv': groupRows(groups, conditions),
     'group_members.csv': members,
+    'hints.csv': hints,
     'consents.csv': consents.map(toConsent),
     'task_versions.csv': taskVersions.map(taskVersionRow),
     'schedule.csv': scheduleRows(study),
@@ -107,6 +111,10 @@ export async function writeStudyExport(
     ]);
   }
 
+  for (const version of promptVersionsOf(study, hints)) {
+    await zip.addFile(`prompts/${version}.md`, [promptMarkdown(version)]);
+  }
+
   for (const doc of taskVersions) {
     await zip.addFile(`tasks/${doc.taskId}@${doc.version}.yaml`, [taskYaml(doc)]);
   }
@@ -117,6 +125,14 @@ export async function writeStudyExport(
     await zip.addFile(eventFileName(type), csvRows(ctx, scope, type, header));
   }
   await zip.finish();
+}
+
+/** The prompt versions the study is set to and its hints used. */
+function promptVersionsOf(study: StudyDoc, hints: readonly HintRow[]): PromptVersion[] {
+  const versions = new Set<PromptVersion>();
+  if (study.llm) versions.add(study.llm.promptVersion);
+  for (const hint of hints) if (hint.promptVersion) versions.add(hint.promptVersion);
+  return [...versions].sort();
 }
 
 /** Every task version a session used, plus the versions the study's schedule fixed. */

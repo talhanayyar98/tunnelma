@@ -8,6 +8,7 @@ import { EVENT_SCHEMAS, StoredEnvelope } from './events';
 import {
   GroupMemberRow,
   GroupRow,
+  HintRow,
   QuestionnaireAnswerRow,
   QuestionnaireItemRow,
   QuestionnaireScoreRow,
@@ -37,6 +38,12 @@ export const EXPORT_TABLES: { file: string; description: string; schema: z.ZodTy
     description:
       'One row per group member, with what they did and their share of the group’s total. Members who withdrew have no row, and the shares count only the others.',
     schema: GroupMemberRow,
+  },
+  {
+    file: 'hints.csv',
+    description:
+      'One row per hint given, with what the participant saw and, for generated hints, the last request to the model and its reply.',
+    schema: HintRow,
   },
   {
     file: 'consents.csv',

@@ -12,6 +12,8 @@ const MEMBER_A = '01938f7e-8c1a-7b3e-9f2a-1c2d3e4f5a71';
 const MEMBER_B = '01938f7e-8c1a-7b3e-9f2a-1c2d3e4f5a72';
 const MESSAGE_ID = '01938f7e-8c1a-7b3e-9f2a-1c2d3e4f5a73';
 const SCRIPT_TRIGGER_ID = '01938f7e-8c1a-7b3e-9f2a-1c2d3e4f5a74';
+const CALL_ID = '01938f7e-8c1a-7b3e-9f2a-1c2d3e4f5a75';
+const ESTIMATE_ID = '01938f7e-8c1a-7b3e-9f2a-1c2d3e4f5a76';
 
 /** One valid payload per event type. */
 export const SAMPLE_PAYLOADS: { [T in EventType]: PayloadOf<T> } = {
@@ -136,6 +138,60 @@ export const SAMPLE_PAYLOADS: { [T in EventType]: PayloadOf<T> } = {
     why: 'One member typed 85% of the code in the last 5 min',
   },
   'script.closed': { triggerId: SCRIPT_TRIGGER_ID, reason: 'acknowledged' },
+  'llm.call': {
+    callId: CALL_ID,
+    hintId: HINT_ID,
+    triggerId: TRIGGER_ID,
+    attempt: 1,
+    provider: 'gemini',
+    model: 'gemini-3.5-flash-lite',
+    modelVersion: 'gemini-3.5-flash-lite-001',
+    promptVersion: 'hint-v1',
+    promptSha256: '0'.repeat(64),
+    temperature: 0.2,
+    prompt: 'Task: Minutes in a day\n…',
+    reply: 'What do you get if you multiply the hours by the minutes in an hour?',
+    check: 'passed',
+    latencyMs: 812,
+    inputTokens: 420,
+    outputTokens: 18,
+  },
+  'state.estimate': {
+    estimateId: ESTIMATE_ID,
+    taskId: 'py-variables',
+    model: { id: 'course-v1', version: '2026-12-18', synthetic: true },
+    state: 'struggling',
+    probability: 0.78,
+    features: { minutesOnTask: 4, failedRuns5m: 3 },
+    latencyMs: 6,
+  },
+  'signal.face': {
+    windowStartMono: 60_000,
+    windowMs: 5_000,
+    frames: 140,
+    faceShare: 0.98,
+    eyeOpenness: 0.29,
+    blinks: 2,
+    irisH: 0.51,
+    irisV: 0.02,
+    gazeSpread: 0.08,
+    headYaw: -3.2,
+    headPitch: 4.1,
+    headRoll: 0.6,
+    headMovement: 5.4,
+    brightness: 0.46,
+    fps: 28,
+    inferenceMs: 9.5,
+  },
+  'signal.mouse': {
+    windowStartMono: 60_000,
+    windowMs: 5_000,
+    travelPx: 830,
+    speed: 410,
+    clicks: 1,
+    idleShare: 0.6,
+    areas: { task: 0.2, editor: 0.7, output: 0 },
+  },
 };
 
 export interface SampleIds {

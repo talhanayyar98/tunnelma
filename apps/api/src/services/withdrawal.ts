@@ -87,6 +87,12 @@ export async function deleteWithdrawnData(c: Collections, now: Date): Promise<nu
       c.sessions.deleteMany({ participantId: p._id }),
     ]);
     const groups = await deleteGroupsAllWithdrew(c, p._id);
+    // A group's generated hints stay for the other members, like the code they wrote together.
+    await c.generatedHints.updateMany(
+      { 'members.participantId': p._id },
+      { $pull: { members: { participantId: p._id } } },
+    );
+    await c.generatedHints.deleteMany({ members: { $size: 0 } });
     await c.participants.updateOne({ _id: p._id }, { $set: { dataDeletedAt: now } });
     await audit(c, {
       actor: null,
@@ -142,6 +148,7 @@ export async function deleteExpiredStudies(c: Collections, now: Date): Promise<n
       c.allocations.deleteMany(scope),
       c.groups.deleteMany(scope),
       c.groupDocs.deleteMany(scope),
+      c.generatedHints.deleteMany(scope),
       c.counters.deleteMany({
         _id: {
           $in: [

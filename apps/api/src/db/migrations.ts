@@ -57,6 +57,23 @@ export const MIGRATIONS: Migration[] = [
       ]);
     },
   },
+  {
+    // Phase 4: generated hints and state estimation, both off; no facial-expression scores.
+    id: '2026-12-005-llm-and-estimation',
+    async run({ c }: MigrationContext): Promise<void> {
+      const missing = (field: string) => ({ [field]: { $exists: false } });
+      await c.studies.updateMany(missing('signals'), {
+        $set: { signals: { mouse: false, face: false, faceBlendshapes: false } },
+      });
+      await Promise.all([
+        c.studies.updateMany(missing('llm'), { $set: { llm: null } }),
+        c.studies.updateMany(missing('estimation'), { $set: { estimation: null } }),
+        c.studies.updateMany(missing('signals.faceBlendshapes'), {
+          $set: { 'signals.faceBlendshapes': false },
+        }),
+      ]);
+    },
+  },
 ];
 
 /** Runs the migrations that have not run yet; returns their ids. */

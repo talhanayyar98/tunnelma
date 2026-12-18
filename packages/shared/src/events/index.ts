@@ -11,6 +11,7 @@ import {
 import { ClockSyncPayload, PageStatePayload } from './context';
 import { EditorFocusPayload, EditorIdlePayload } from './editor';
 import { envelopeShape, storedShape } from './envelope';
+import { StateEstimatePayload } from './estimate';
 import {
   ChatMessagePayload,
   GroupFormedPayload,
@@ -19,7 +20,9 @@ import {
   ScriptShownPayload,
   ScriptTriggerPayload,
 } from './group';
+import { LlmCallPayload } from './llm';
 import { SessionEndPayload, SessionStartPayload, TaskOpenPayload } from './session';
+import { SignalFacePayload, SignalMousePayload } from './signal';
 import {
   HintClosedPayload,
   HintRatedPayload,
@@ -33,8 +36,11 @@ export * from './code';
 export * from './context';
 export * from './editor';
 export * from './envelope';
+export * from './estimate';
 export * from './group';
+export * from './llm';
 export * from './session';
+export * from './signal';
 export * from './support';
 
 function event<T extends string, P extends z.ZodType>(type: T, payload: P, description: string) {
@@ -43,7 +49,7 @@ function event<T extends string, P extends z.ZodType>(type: T, payload: P, descr
     .describe(description);
 }
 
-/** Every event type in schema 1.2.0. SERVER_EVENT_TYPES lists those only the server makes. */
+/** Every event type in schema 1.3.0. SERVER_EVENT_TYPES lists those only the server makes. */
 export const ClientEvent = z.discriminatedUnion('type', [
   event('session.start', SessionStartPayload, 'The participant started a session.'),
   event('session.end', SessionEndPayload, 'The participant ended the session.'),
@@ -114,6 +120,26 @@ export const ClientEvent = z.discriminatedUnion('type', [
     'A collaboration prompt appeared, with its "Why am I seeing this?" line.',
   ),
   event('script.closed', ScriptClosedPayload, 'A collaboration prompt closed.'),
+  event(
+    'llm.call',
+    LlmCallPayload,
+    'One request to the language model while writing a generated hint. Made by the server; in groups, in each member’s session.',
+  ),
+  event(
+    'state.estimate',
+    StateEstimatePayload,
+    'An estimate of the participant’s state by the study’s model. Made by the server; never shown to the participant.',
+  ),
+  event(
+    'signal.face',
+    SignalFacePayload,
+    'Webcam features of one 5-second window, computed in the browser (lab mode, with consent). No images.',
+  ),
+  event(
+    'signal.mouse',
+    SignalMousePayload,
+    'Mouse features of one 5-second window (lab mode, with consent).',
+  ),
 ]);
 export type ClientEvent = z.infer<typeof ClientEvent>;
 export type EventType = ClientEvent['type'];
@@ -135,6 +161,8 @@ export const SERVER_EVENT_TYPES: readonly EventType[] = [
   'group.presence',
   'chat.message',
   'script.trigger',
+  'llm.call',
+  'state.estimate',
 ];
 
 export function isServerEventType(type: string): boolean {

@@ -101,9 +101,10 @@ describe('judge', () => {
       );
     });
 
-    it('pass the consent check in lab mode with consent (their schemas arrive in Phase 4)', () => {
+    it('are checked like other events in lab mode with consent', () => {
       const lab = sender({ study: { mode: 'lab' }, consent: { choices: { face: true } } });
-      expect(reason(judge(face, lab))).toBe('unknown_type');
+      expect(reason(judge(face, lab))).toBe('invalid');
+      expect(judge(sampleEvent('signal.face', ids), lab)).toHaveProperty('event');
     });
   });
 });

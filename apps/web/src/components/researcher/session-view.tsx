@@ -8,11 +8,12 @@ import type { ReactNode } from 'react';
 import { api, errorMessage } from '../../lib/api';
 import { percent, qualityOf } from '../../lib/quality';
 import { clock, duration } from '../timeline/draw';
-import { sessionLanes, summarize, timelineOf } from '../timeline/lanes';
+import { sessionLanes, timelineOf } from '../timeline/lanes';
 import { SessionLegend, Timeline } from '../timeline/timeline';
 import { Alert } from '../ui/alert';
 import { Icon } from '../ui/icons';
 import { Loading } from '../ui/spinner';
+import { EventWhat } from './llm-call';
 import { SessionStatus, sessionLength } from './session-list';
 import { QualityFlags } from './study/quality-panel';
 import { groupHref, useStudy } from './study/study-frame';
@@ -154,7 +155,9 @@ export function SessionView({ name }: { name: string }): ReactNode {
                   <td>
                     <code className="code-chip">{e.type}</code>
                   </td>
-                  <td>{summarize(e)}</td>
+                  <td>
+                    <EventWhat event={e} />
+                  </td>
                 </tr>
               ))}
             </tbody>

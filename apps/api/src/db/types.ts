@@ -6,15 +6,19 @@ import type {
   ClientEvent,
   CollaborationConfig,
   ConsentChoices,
+  EstimationSettings,
   GroupFormation,
   GroupState,
   Grouping,
+  HintFallback,
+  LlmSettings,
   MemberLabel,
   QuestionnaireItem,
   QuestionnaireWhen,
   ResearcherRole,
   SessionClient,
   Signals,
+  SupportRuleKind,
   StudyMode,
   StudyStatus,
   SupportConfig,
@@ -57,6 +61,8 @@ export interface StudyDoc {
   schedule: ScheduledSessionDoc[];
   assignment: { method: AssignmentMethod; blockSize: number | null };
   grouping: Grouping;
+  llm: LlmSettings | null;
+  estimation: EstimationSettings | null;
   retentionDays: number | null;
   openedAt: Date | null;
   closedAt: Date | null;
@@ -280,4 +286,53 @@ export interface SharedDocDoc {
   /** Shared-code version per task: the docVersion of its last code.edit. */
   versions: Record<string, number>;
   updatedAt: Date;
+}
+
+/**
+ * A hint in an `llm` condition: written by the language model, or a scripted one when that
+ * failed. Keyed by the hint id, so one trigger starts one generation, also in a group. The
+ * requests themselves are llm.call events in the members' sessions.
+ */
+export interface GeneratedHintDoc {
+  _id: string;
+  triggerId: string;
+  studyId: string;
+  /** The session, or the group, whose hints these are. */
+  scopeId: string;
+  /** Sessions the hint goes to, with their participants; a member who withdraws is removed. */
+  members: { sessionId: string; participantId: string }[];
+  taskId: string;
+  rule: SupportRuleKind;
+  /** The n-th hint given on the task, from 1. */
+  hintIndex: number;
+  /** When the rule fired: on the scope's time axis, and on the server's clock. */
+  at: number;
+  triggeredAt: Date;
+  status: 'pending' | 'done';
+  kind: 'llm' | 'task' | 'template' | 'generic' | null;
+  text: string | null;
+  fallback: HintFallback | null;
+  callIds: string[];
+  createdAt: Date;
+  doneAt: Date | null;
+  synthetic: boolean;
+}
+
+/** Use of the language model per study and day: the usage card and the token budget. */
+export interface LlmUsageDoc {
+  /** `<studyId>:<YYYY-MM-DD>` (UTC). */
+  _id: string;
+  studyId: string;
+  day: string;
+  /** Hints asked for, and requests made, for participants. */
+  hints: number;
+  calls: number;
+  /** Requests that failed (no reply, an error) or whose reply failed the check. */
+  failedCalls: number;
+  /** Hints that fell back to a scripted one, by reason; missing until the first one. */
+  fallbacks?: Partial<Record<HintFallback, number>>;
+  /** Researchers' trials with "Try a hint". */
+  trials: number;
+  inputTokens: number;
+  outputTokens: number;
 }

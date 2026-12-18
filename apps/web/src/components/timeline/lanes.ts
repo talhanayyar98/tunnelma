@@ -137,7 +137,7 @@ export function timelineOf(input: readonly StoredEvent[]): TimelineData {
         });
         break;
       case 'hint.shown':
-        support.push({ t, kind: 'hint', label: `hint ${String(e.payload.hintIndex)} shown` });
+        support.push({ t, kind: 'hint', label: hintLabel(e.payload) });
         break;
       case 'hint.rated':
         support.push({ t, kind: e.payload.rating, label: e.payload.rating.replace('_', ' ') });
@@ -477,5 +477,22 @@ export function summarize(e: StoredEvent): string {
       return e.payload.text;
     case 'script.closed':
       return e.payload.reason.replace('_', ' ');
+    case 'llm.call':
+      return `attempt ${String(e.payload.attempt)}, ${e.payload.model}: ${e.payload.error ?? e.payload.check ?? 'no reply'} in ${String(Math.round(e.payload.latencyMs))} ms`;
+    case 'state.estimate':
+      return `${e.payload.model.id}: ${e.payload.state.replace('_', ' ')}${e.payload.probability === undefined ? '' : ` (${e.payload.probability.toFixed(2)})`}`;
+    case 'signal.face':
+      return `face in ${String(Math.round(e.payload.faceShare * 100))}% of ${String(e.payload.frames)} frames`;
+    case 'signal.mouse':
+      return `${String(Math.round(e.payload.travelPx))} px, ${String(e.payload.clicks)} clicks`;
   }
+}
+
+/** A hint's marker: generated hints, and scripted ones given in their place, say so. */
+function hintLabel(hint: PayloadOf<'hint.shown'>): string {
+  const what = hint.kind === 'llm' ? 'generated hint' : 'hint';
+  const why = hint.fallback
+    ? ` in place of a generated one (${hint.fallback.replaceAll('_', ' ')})`
+    : '';
+  return `${what} ${String(hint.hintIndex)} shown${why}`;
 }

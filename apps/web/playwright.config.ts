@@ -29,7 +29,8 @@ export default defineConfig({
       command: `pnpm --filter @tunnelma/api ${mode}`,
       url: 'http://127.0.0.1:4000/api/health',
       reuseExistingServer: false,
-      env: { ...env, MONGODB_URI: E2E.mongodbUri },
+      // The fake model writes the generated hints: no key, no network, fixed replies.
+      env: { ...env, MONGODB_URI: E2E.mongodbUri, LLM_FAKE: 'true' },
     },
     {
       command: `pnpm ${mode}`,

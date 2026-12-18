@@ -257,7 +257,7 @@ export function buildPairsDemo(options: {
     mode: 'course',
     status: 'active',
     joinCode: PAIRS_JOIN_CODE,
-    signals: { mouse: false, face: false },
+    signals: { mouse: false, face: false, faceBlendshapes: false },
     consentVersions: [
       { version: 1, text: CONSENT_TEXT, sha256: sha256(CONSENT_TEXT), publishedAt: createdAt },
     ],
@@ -273,6 +273,8 @@ export function buildPairsDemo(options: {
     ],
     assignment: DEFAULT_ASSIGNMENT,
     grouping: { method: 'random', waitMinutes: WAIT_MINUTES },
+    llm: null,
+    estimation: null,
     retentionDays: null,
     openedAt: createdAt,
     closedAt: null,

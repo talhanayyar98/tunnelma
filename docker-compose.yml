@@ -26,6 +26,13 @@ services:
     restart: unless-stopped
     environment:
       MONGODB_URI: mongodb://mongo:27017/tunnelma
+      # Language models for generated hints, taken from the shell or a .env file next to this one.
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
+      GEMINI_THINKING_LEVEL: ${GEMINI_THINKING_LEVEL:-}
+      OPENAI_COMPAT_BASE_URL: ${OPENAI_COMPAT_BASE_URL:-}
+      OPENAI_COMPAT_API_KEY: ${OPENAI_COMPAT_API_KEY:-}
+      OPENAI_COMPAT_MODEL: ${OPENAI_COMPAT_MODEL:-}
     ports:
       - '127.0.0.1:4000:4000'
     depends_on:

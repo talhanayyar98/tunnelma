@@ -2,9 +2,12 @@
 import { z } from 'zod';
 
 import { ParticipantCode, SessionEndReason, SessionStatus } from './entities';
+import { HintClosedPayload, HintRatedPayload, HintShownPayload } from './events/support';
 import { GroupCode, GroupFormation, MemberLabel } from './groups';
 import { Id, IsoDateTime, Slug } from './ids';
+import { HintCheck, HintFallback, LlmProviderId, PromptVersion } from './llm';
 import { QuestionnaireWhen } from './questionnaires/items';
+import { SupportRuleKind } from './support';
 import { TaskId, TaskVersion } from './tasks';
 
 const count = (description: string) => z.number().int().min(0).describe(description);
@@ -220,3 +223,64 @@ export const QuestionnaireScoreRow = z.object({
   items: count('Items in the subscale.'),
 });
 export type QuestionnaireScoreRow = z.infer<typeof QuestionnaireScoreRow>;
+
+const sessionMs = (description: string) =>
+  z.number().min(0).nullable().meta({ description, unit: 'ms' });
+
+/**
+ * One row per hint given: the trigger, what the participant saw, and for generated hints the
+ * requests to the model. In a group, each member has a row for the same hint.
+ */
+export const HintRow = z.object({
+  hintId: Id.describe('The hint (see events_hint_shown.csv).'),
+  triggerId: Id.describe('Trigger that gave it (see events_support_trigger.csv).'),
+  sessionId: Id.describe('Session (see sessions.csv).'),
+  participantId: Id.describe('Participant (see participants.csv).'),
+  participantCode: ParticipantCode,
+  conditionId: Id.describe('Condition (see conditions.csv).'),
+  condition: z.string().describe('Name of the condition.'),
+  groupId: Id.nullable().describe('Group (see groups.csv); empty for solo work.'),
+  groupCode: GroupCode.nullable(),
+  rule: SupportRuleKind,
+  reason: z.string().describe('Why the rule fired, as logged with the trigger.'),
+  taskId: TaskId,
+  triggeredMs: sessionMs('Session time of the trigger (clientMono).'),
+  shownMs: sessionMs('Session time the hint appeared; empty if it never did.'),
+  kind: HintShownPayload.shape.kind.nullable(),
+  hintIndex: z.number().int().min(1).nullable().describe('As in events_hint_shown.csv.'),
+  text: z.string().nullable().describe('Hint text as shown; empty if it never appeared.'),
+  why: z.string().nullable().describe('The "Why am I seeing this?" line as shown.'),
+  fallback: HintFallback.nullable(),
+  provider: LlmProviderId.nullable().describe('Generated hints: the provider asked.'),
+  model: z.string().nullable().describe('Generated hints: the model asked.'),
+  modelVersion: z
+    .string()
+    .nullable()
+    .describe('Generated hints: the model version the provider reported.'),
+  promptVersion: PromptVersion.nullable().describe(
+    'Generated hints: the prompt version (see prompts/<version>.md).',
+  ),
+  attempts: count(
+    'Requests made to the model for this hint (see events_llm_call.csv); 0 when none was made.',
+  ),
+  prompt: z.string().nullable().describe('The last request to the model, exactly as sent.'),
+  reply: z.string().nullable().describe('The model’s last reply, before the output check.'),
+  check: HintCheck.nullable(),
+  latencyMs: z
+    .number()
+    .min(0)
+    .nullable()
+    .meta({ description: 'Time the model took, all attempts together.', unit: 'ms' }),
+  inputTokens: z.number().int().min(0).nullable().describe('Tokens sent, all attempts together.'),
+  outputTokens: z
+    .number()
+    .int()
+    .min(0)
+    .nullable()
+    .describe('Tokens received, all attempts together.'),
+  rating: HintRatedPayload.shape.rating.nullable().describe('The last rating; empty if none.'),
+  closed: HintClosedPayload.shape.reason
+    .nullable()
+    .describe('How the hint was closed; empty if it was still open when the session ended.'),
+});
+export type HintRow = z.infer<typeof HintRow>;

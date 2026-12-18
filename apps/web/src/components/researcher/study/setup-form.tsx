@@ -15,6 +15,7 @@ import { Icon } from '../../ui/icons';
 import { useToast } from '../../ui/toast';
 import { useCanEdit } from '../shell';
 import { NumberField, SaveBar, Section } from './form-parts';
+import { GeneratedHints } from './generated-hints';
 import { scheduleInput, untestedTasks } from './schedule-editor';
 import { useStudy } from './study-frame';
 
@@ -465,6 +466,7 @@ export function StudySetup(): ReactNode {
             />
           )}
         </form>
+        <GeneratedHints />
       </div>
 
       <ConfirmDialog

@@ -6,6 +6,7 @@ import { loadConfig } from './config';
 import { createDatabase } from './db';
 import { prepareDatabase } from './db/migrations';
 import { endFinishedGroups } from './services/groups';
+import { llmProviders } from './services/llm';
 import { endInactiveSessions } from './services/sessions';
 import { SWEEP_INTERVAL_MS, sweepData } from './services/withdrawal';
 
@@ -17,7 +18,8 @@ const database = createDatabase(config.MONGODB_URI);
 let ready = false;
 // The live connection of group sessions (ADR 0013), on the same port as the HTTP API.
 const live = new LiveHub({ c: database.collections, ready: () => ready });
-const app = createApp({ database, config, ready: () => ready, live });
+const llm = llmProviders(config);
+const app = createApp({ database, config, ready: () => ready, live, llm });
 
 /**
  * Migrations and indexes run before the API serves data. MongoDB may still be starting, so this
@@ -79,6 +81,13 @@ const server = app.listen(config.PORT, config.HOST, (error) => {
   console.log(
     `[api] listening on http://${config.HOST}:${config.PORT} (${bundledTasks.length} bundled tasks)`,
   );
+  const models = Object.keys(llm);
+  console.log(
+    models.length > 0
+      ? `[api] language models for generated hints: ${models.join(', ')}`
+      : '[api] no language model configured: generated hints are not available',
+  );
+  if (llm.fake) console.warn('[api] LLM_FAKE is on: generated hints are canned test replies');
 });
 
 server.on('upgrade', live.handleUpgrade);
