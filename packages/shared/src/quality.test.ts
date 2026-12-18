@@ -121,7 +121,48 @@ describe('sessionQuality', () => {
       coverage: null,
       clockOffsetMs: null,
       uploadDelayMedianMs: null,
+      signals: { face: null, mouse: null },
       flags: [],
     });
+  });
+
+  it('measures how much of the task time the lab signal windows cover', () => {
+    const face = (t: number, faceShare: number) =>
+      ev(t, 'signal.face', LOAD_A, 0, { windowMs: 5 * S, frames: 50, faceShare });
+    const mouse = (t: number) => ev(t, 'signal.mouse', LOAD_A, 0, { windowMs: 5 * S });
+    const events = [
+      ev(0, 'session.start', LOAD_A, 1),
+      // The camera check: no windows yet, and none counted before the tasks.
+      ev(10 * S, 'task.open', LOAD_A, 2),
+      ...[15, 20, 25, 30].map((t) => face(t * S, t === 30 ? 0.5 : 1)),
+      ...[15, 20, 25, 30, 35, 40, 45, 50].map((t) => mouse(t * S)),
+      ev(50 * S, 'session.end', LOAD_A, 3),
+    ];
+    const q = sessionQuality({ ...session, signals: { face: true, mouse: true } }, events);
+    expect(q.signals).toEqual({
+      face: { windows: 4, coverage: 0.5, faceShare: 0.875 },
+      mouse: { windows: 8, coverage: 1, faceShare: null },
+    });
+    expect(q.flags).toContain('signals_missing');
+
+    // The camera never started: no windows, still measured, because the session records it.
+    const none = sessionQuality({ ...session, signals: { face: true, mouse: false } }, [
+      events[0] ?? ev(0, 'session.start', LOAD_A, 1),
+      ev(10 * S, 'task.open', LOAD_A, 2),
+      ev(70 * S, 'session.end', LOAD_A, 3),
+    ]);
+    expect(none.signals).toEqual({
+      face: { windows: 0, coverage: 0, faceShare: null },
+      mouse: null,
+    });
+    expect(none.flags).toContain('signals_missing');
+
+    // Without the session's signals (the session page), the windows that arrived say which.
+    expect(
+      sessionQuality(
+        session,
+        events.filter((e) => e.type !== 'signal.face'),
+      ).signals,
+    ).toEqual({ face: null, mouse: { windows: 8, coverage: 1, faceShare: null } });
   });
 });
