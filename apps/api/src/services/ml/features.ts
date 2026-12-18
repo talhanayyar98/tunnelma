@@ -33,7 +33,7 @@ export type FeatureEvent =
   | Picked<'code.run', 'taskId' | 'runId' | 'status'>
   | Picked<'test.result', 'runId' | 'passed' | 'total'>
   | Picked<'page.state', 'state'>
-  | Picked<'checkin.response', 'outcome' | 'itemId'>
+  | Picked<'checkin.response', 'checkinId' | 'outcome' | 'itemId'>
   | Picked<'support.trigger', 'taskId' | 'outcome'>;
 
 /** The group's work: in a group, read from every member's session. */
@@ -188,4 +188,30 @@ function hiddenMinutes(
 /** The features in the order of COURSE_FEATURES, for a table row. */
 export function featureRow(features: CourseFeatures): number[] {
   return COURSE_FEATURES.map((name) => features[name]);
+}
+
+/** Events of another group member, and how much later their session started (ms). */
+export interface MemberEvents<E> {
+  events: readonly E[];
+  startedLaterMs: number;
+}
+
+/**
+ * The events the features read for one participant: all of their own, and in a group the other
+ * members' work, moved onto the participant's time axis. The group's work is everyone's runs and
+ * edits on the shared code; check-ins, visibility and hints stay each member's own.
+ */
+export function withGroupWork<E extends { type: string; clientMono: number }>(
+  own: readonly E[],
+  others: readonly MemberEvents<E>[],
+): E[] {
+  const work: readonly string[] = WORK_EVENT_TYPES;
+  return [
+    ...own,
+    ...others.flatMap((member) =>
+      member.events
+        .filter((e) => work.includes(e.type))
+        .map((e) => ({ ...e, clientMono: e.clientMono + member.startedLaterMs })),
+    ),
+  ];
 }

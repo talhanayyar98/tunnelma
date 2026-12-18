@@ -46,7 +46,7 @@ const answer = (
 ): FeatureEvent => ({
   type: 'checkin.response',
   clientMono: at,
-  payload: { outcome, itemId },
+  payload: { checkinId: `checkin-${String(at)}`, outcome, itemId },
 });
 const hint = (at: number, outcome: 'delivered' | 'cooldown' = 'delivered'): FeatureEvent => ({
   type: 'support.trigger',
