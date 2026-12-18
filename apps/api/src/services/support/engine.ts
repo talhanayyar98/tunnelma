@@ -6,8 +6,8 @@
  */
 import { createHash } from 'node:crypto';
 
-import type { PayloadOf, SupportPollResponse } from '@tunnelma/shared';
-import { ClientEvent, idFromBytes, SCHEMA_VERSION } from '@tunnelma/shared';
+import type { PayloadOf, Signals, SupportPollResponse } from '@tunnelma/shared';
+import { ClientEvent, idFromBytes, modelMode, SCHEMA_VERSION } from '@tunnelma/shared';
 import type { WriteError } from 'mongodb';
 import { MongoBulkWriteError } from 'mongodb';
 
@@ -15,6 +15,7 @@ import type { AppContext } from '../../context';
 import type { EventDoc, ParticipantDoc, SessionDoc } from '../../db';
 import { toEventDoc } from '../../db/mappers';
 import { HttpError } from '../../http';
+import { finishInterrupted, startGeneratedHint } from '../llm/hints';
 import type { RuleEvent } from './rules';
 import { evaluate, hintAt, RULE_EVENT_TYPES } from './rules';
 
@@ -51,7 +52,18 @@ const FIELDS = {
   'payload.total': 1,
   'payload.outcome': 1,
   'payload.itemId': 1,
+  'payload.state': 1,
+  'payload.probability': 1,
 };
+
+/** Signals a lab model's estimates also use, named for the estimate rule's reason. */
+function estimateSignals(study: {
+  estimation: { model: string } | null;
+  signals: Signals;
+}): string[] {
+  if (!study.estimation || modelMode(study.estimation.model) !== 'lab') return [];
+  return [...(study.signals.face ? ['camera'] : []), ...(study.signals.mouse ? ['mouse'] : [])];
+}
 
 /** Stores events the server made; those already stored by an earlier poll are skipped. */
 async function insertOnce(ctx: AppContext, docs: EventDoc[]): Promise<void> {
@@ -137,7 +149,7 @@ export async function pollSupport(
 
   const [condition, study, segment, storedDocs, shown, versions] = await Promise.all([
     ctx.c.conditions.findOne({ _id: session.conditionId }),
-    ctx.c.studies.findOne({ _id: session.studyId }, { projection: { checkins: 1 } }),
+    ctx.c.studies.findOne({ _id: session.studyId }),
     ctx.c.events
       .find<RuleEvent & { sessionId: string }>(
         {
@@ -185,6 +197,7 @@ export async function pollSupport(
     now,
     taskHints: (id) => hintsOf(id).length,
     answerLabel: (id) => labels.get(id) ?? id,
+    estimateSignals: estimateSignals(study),
   });
 
   const nowDate = ctx.now();
@@ -231,6 +244,44 @@ export async function pollSupport(
   const seen = new Set(shown);
   const own = hintsOf(taskId);
   const hints: SupportPollResponse['hints'] = [];
+  if (condition.support.type === 'llm') {
+    // Generated hints: written in the background; given once done.
+    const unseen = given.flatMap((e, i) =>
+      e.payload.hintId && !seen.has(e.payload.hintId) ? [{ e, i, hintId: e.payload.hintId }] : [],
+    );
+    const docs = await ctx.c.generatedHints
+      .find({ _id: { $in: unseen.map((u) => u.hintId) } })
+      .toArray();
+    const byId = new Map(docs.map((d) => [d._id, d]));
+    for (const { e, i, hintId } of unseen) {
+      let doc = byId.get(hintId) ?? null;
+      if (!doc) {
+        await startGeneratedHint(ctx, study, condition, scope, {
+          hintId,
+          triggerId: e.payload.triggerId,
+          taskId,
+          rule: e.payload.rule,
+          at: e.clientMono,
+          hintIndex: i + 1,
+        });
+        continue;
+      }
+      if (doc.status === 'pending')
+        doc = await finishInterrupted(ctx, study, condition, scope, doc);
+      if (doc?.status !== 'done' || !doc.kind || doc.text === null) continue;
+      hints.push({
+        hintId,
+        triggerId: e.payload.triggerId,
+        taskId,
+        kind: doc.kind,
+        hintIndex: doc.hintIndex,
+        text: doc.text,
+        why: e.payload.reason,
+        ...(doc.fallback && { fallback: doc.fallback }),
+      });
+    }
+    return { hints };
+  }
   for (const [i, e] of given.entries()) {
     const { hintId, triggerId, reason } = e.payload;
     const ref = hintAt(i + 1, own.length, condition.support.templates.length);

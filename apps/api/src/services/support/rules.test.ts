@@ -193,3 +193,69 @@ describe('limits and hints', () => {
     expect(hintAt(4, 2, 1)).toBeNull();
   });
 });
+
+describe('estimated_state', () => {
+  const rule = { kind: 'estimated_state' as const, minProbability: 0.7, inARow: 2 };
+  const estimate = (at: number, probability: number | undefined): RuleEvent => ({
+    type: 'state.estimate',
+    clientMono: at * S,
+    payload: {
+      taskId: 't1',
+      state:
+        probability === undefined
+          ? 'unknown'
+          : probability >= 0.5
+            ? 'struggling'
+            : 'not_struggling',
+      ...(probability !== undefined && { probability }),
+    },
+  });
+
+  it('fires after enough confident estimates in a row; unknown ones do not break the row', () => {
+    const support = scripted({ rules: [rule], cooldownSec: 0 });
+    const events = [open(0), estimate(60, 0.8), estimate(120, undefined), estimate(180, 0.75)];
+    expect(decide(support, events, 200 * S)).toMatchObject([
+      {
+        rule: 'estimated_state',
+        at: 180 * S,
+        outcome: 'delivered',
+        reason: 'An estimate from your recent runs and check-ins suggested you might be stuck',
+      },
+    ]);
+  });
+
+  it('starts the row again after a low estimate, and uses each estimate once', () => {
+    const support = scripted({ rules: [rule], cooldownSec: 0 });
+    const events = [open(0), estimate(60, 0.8), estimate(120, 0.3), estimate(180, 0.9)];
+    expect(decide(support, events, 200 * S)).toEqual([]);
+    const more = [...events, estimate(240, 0.9), estimate(300, 0.9)];
+    expect(polls(support, more, [250, 310]).map((t) => t.at / S)).toEqual([240]);
+  });
+
+  it('names the signals a lab model used', () => {
+    const triggers = evaluate({
+      support: scripted({ rules: [rule], cooldownSec: 0 }),
+      events: [open(0), estimate(60, 0.8), estimate(120, 0.8)],
+      now: 130 * S,
+      taskHints: () => 0,
+      answerLabel: (id) => id,
+      estimateSignals: ['camera'],
+    });
+    expect(triggers[0]?.reason).toBe(
+      'An estimate from your recent runs, check-ins and camera suggested you might be stuck',
+    );
+  });
+});
+
+describe('generated hints', () => {
+  it('deliver every trigger the limits allow, with the hint written afterwards', () => {
+    const support = scripted({ type: 'llm', cooldownSec: 0, maxPerTask: 4 });
+    const events = [open(0), ...fails(...Array.from({ length: 12 }, (_, i) => 70 + i * 10))];
+    expect(polls(support, events, [300]).map((t) => [t.outcome, t.hint])).toEqual([
+      ['delivered', null],
+      ['delivered', null],
+      ['delivered', null],
+      ['delivered', null],
+    ]);
+  });
+});

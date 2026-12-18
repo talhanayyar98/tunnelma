@@ -2,6 +2,7 @@ import { createHash, randomInt } from 'node:crypto';
 
 import type {
   EstimationSettings,
+  LlmSettings,
   ScheduledSessionInput,
   Signals,
   StudyCreate,
@@ -195,6 +196,17 @@ function checkModeSettings(
   }
 }
 
+/** A study can choose only a provider this server has set up. */
+function checkProvider(ctx: AppContext, llm: LlmSettings | null | undefined): void {
+  if (llm && !ctx.llm[llm.provider]) {
+    throw new HttpError(
+      400,
+      'provider_not_configured',
+      `The language model provider ${llm.provider} is not set up on this server.`,
+    );
+  }
+}
+
 /** What must be in place before participants can join. */
 async function checkReady(ctx: AppContext, study: StudyDoc): Promise<void> {
   const problems: string[] = [];
@@ -219,6 +231,9 @@ async function checkReady(ctx: AppContext, study: StudyDoc): Promise<void> {
   ).map((c) => c.support);
   if (supports.some((s) => s.type === 'llm') && !study.llm) {
     problems.push('a condition gives generated hints, but no language model is set');
+  }
+  if (supports.some((s) => s.type === 'llm') && study.llm && !ctx.llm[study.llm.provider]) {
+    problems.push(`the provider ${study.llm.provider} is not set up on this server`);
   }
   if (
     supports.some((s) => s.rules.some((r) => r.kind === 'estimated_state')) &&
@@ -250,6 +265,7 @@ export async function createStudy(
   const signals = input.signals ?? NO_SIGNALS;
   const estimation = input.estimation ?? null;
   checkModeSettings(input.mode, signals, estimation);
+  checkProvider(ctx, input.llm);
   await checkTaskSets(ctx, schedule);
   const now = ctx.now();
   const synthetic = options.synthetic ?? false;
@@ -362,6 +378,7 @@ export async function updateStudy(
   const signals = patch.signals ?? (mode === 'course' ? NO_SIGNALS : study.signals);
   const estimation = patch.estimation === undefined ? study.estimation : patch.estimation;
   checkModeSettings(mode, signals, estimation);
+  if (patch.llm && patch.llm.provider !== study.llm?.provider) checkProvider(ctx, patch.llm);
 
   const now = ctx.now();
   const { consentText, schedule, status, ...fields } = patch;

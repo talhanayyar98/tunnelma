@@ -1,6 +1,8 @@
+import type { Background } from './background';
 import type { Config } from './config';
 import type { Collections, Database } from './db';
 import type { LiveNotifier } from './live/hub';
+import type { LlmProviders } from './services/llm/provider';
 
 export type AppConfig = Pick<Config, 'COOKIE_SECURE' | 'LOGIN_HOURS'>;
 
@@ -12,4 +14,8 @@ export interface AppContext {
   now: () => Date;
   /** The live connection of group sessions, told when sessions end. */
   live: LiveNotifier;
+  /** Language models configured on this server, for generated hints. */
+  llm: LlmProviders;
+  /** Work that goes on after a response, such as writing a hint. */
+  background: Background;
 }
