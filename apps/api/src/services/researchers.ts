@@ -9,6 +9,8 @@ export interface NewResearcher {
   name: string;
   role: ResearcherRole;
   password: string;
+  /** True for a one-time password, which its owner must replace at first login. */
+  mustChangePassword?: boolean;
 }
 
 /** Creates an account. Emails are stored in lower case and must be unique. */
@@ -25,6 +27,7 @@ export async function createResearcher(
     passwordHash: await hashPassword(input.password),
     createdAt: now,
     disabledAt: null,
+    mustChangePassword: input.mustChangePassword ?? false,
   };
   await c.researchers.insertOne(doc);
   return doc;

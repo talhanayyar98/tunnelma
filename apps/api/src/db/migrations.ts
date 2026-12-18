@@ -74,6 +74,16 @@ export const MIGRATIONS: Migration[] = [
       ]);
     },
   },
+  {
+    // Phase 5: accounts managed by admins (ADR 0020). Existing passwords were chosen already.
+    id: '2026-12-006-accounts',
+    async run({ c }: MigrationContext): Promise<void> {
+      await c.researchers.updateMany(
+        { mustChangePassword: { $exists: false } },
+        { $set: { mustChangePassword: false } },
+      );
+    },
+  },
 ];
 
 /** Runs the migrations that have not run yet; returns their ids. */

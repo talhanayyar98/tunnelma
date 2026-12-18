@@ -52,6 +52,7 @@ export const ROUTES: readonly ApiRoute[] = [
 
   // ----- Researchers: reading -----
   route('GET', '/auth/me', 'viewer'),
+  route('POST', '/auth/password', 'viewer', 'login'),
   route('GET', '/studies', 'viewer'),
   route('GET', '/studies/:id', 'viewer'),
   route('GET', '/studies/:id/conditions', 'viewer'),
@@ -105,4 +106,9 @@ export const ROUTES: readonly ApiRoute[] = [
   route('PUT', '/task-sets/:id', 'researcher'),
   route('POST', '/task-sets/:id/archive', 'researcher'),
   route('POST', '/task-sets/:id/restore', 'researcher'),
+
+  // ----- Admins: accounts -----
+  route('GET', '/researchers', 'admin'),
+  route('POST', '/researchers', 'admin'),
+  route('PATCH', '/researchers/:id', 'admin'),
 ];

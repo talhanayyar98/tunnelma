@@ -20,11 +20,15 @@ export function readCookie(header: string | undefined, name: string): string | u
 
 const RANK: Record<ResearcherRole, number> = { viewer: 0, researcher: 1, admin: 2 };
 
-/** Lets the request through only for a logged-in researcher with at least the given role. */
+/**
+ * Lets the request through only for a logged-in researcher with at least the given role. Someone
+ * with a one-time password gets only the routes that let them replace it (`whileChangingPassword`).
+ */
 export function requireResearcher(
   c: Collections,
   minimum: ResearcherRole,
   now: () => Date,
+  options: { whileChangingPassword?: boolean } = {},
 ): RequestHandler {
   return async (req, res, next) => {
     const token = readCookie(req.headers.cookie, LOGIN_COOKIE);
@@ -37,7 +41,11 @@ export function requireResearcher(
     if (RANK[researcher.role] < RANK[minimum]) {
       throw new HttpError(403, 'forbidden', 'Your role does not allow this.');
     }
+    if (researcher.mustChangePassword && !options.whileChangingPassword) {
+      throw new HttpError(403, 'password_change_needed', 'Choose your own password first.');
+    }
     res.locals.researcher = researcher;
+    res.locals.loginId = login._id;
     next();
   };
 }

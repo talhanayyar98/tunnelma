@@ -308,5 +308,7 @@ export const Researcher = z.object({
   role: ResearcherRole,
   createdAt: IsoDateTime,
   disabledAt: IsoDateTime.nullable(),
+  /** Logged in with a one-time password: must choose their own before anything else. */
+  mustChangePassword: z.boolean(),
 });
 export type Researcher = z.infer<typeof Researcher>;

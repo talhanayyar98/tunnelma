@@ -22,6 +22,7 @@ import { mlRoutes } from './routes/ml';
 import { participantRoutes } from './routes/participants';
 import { questionnaireRoutes } from './routes/questionnaires';
 import { researchRoutes } from './routes/research';
+import { researcherRoutes } from './routes/researchers';
 import { studyRoutes } from './routes/studies';
 import { taskSetRoutes } from './routes/task-sets';
 import { taskRoutes } from './routes/tasks';
@@ -104,6 +105,7 @@ export function createApp(deps: AppDependencies): Express {
   });
 
   app.use('/api', authRoutes(ctx));
+  app.use('/api', researcherRoutes(ctx));
   app.use('/api', participantRoutes(ctx, deps.config.SESSION_TIMEOUT_MINUTES));
   app.use('/api', studyRoutes(ctx));
   app.use('/api', questionnaireRoutes(ctx));

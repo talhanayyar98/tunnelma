@@ -3,7 +3,8 @@
  *   pnpm --filter @tunnelma/api create-researcher --email ana@uni.fi --name "Ana" --role admin
  * On a server, inside the API container (the image has it bundled):
  *   docker compose -f deploy/compose.yml exec api node dist/create-researcher.cjs --email …
- * The password comes from RESEARCHER_PASSWORD, or a random one is printed once.
+ * The password comes from RESEARCHER_PASSWORD, or a random one-time password is printed once,
+ * which its owner replaces at first login.
  */
 import { parseArgs } from 'node:util';
 
@@ -38,10 +39,18 @@ async function main(account: z.infer<typeof Args>): Promise<void> {
   const database = createDatabase(config.MONGODB_URI);
   try {
     await ensureIndexes(database.collections);
-    const password = process.env.RESEARCHER_PASSWORD ?? generatePassword();
-    const researcher = await createResearcher(database.collections, { ...account, password });
+    // A password made here is one-time: its owner chooses their own at first login (ADR 0020).
+    const given = process.env.RESEARCHER_PASSWORD;
+    const password = given ?? generatePassword();
+    const researcher = await createResearcher(database.collections, {
+      ...account,
+      password,
+      mustChangePassword: given === undefined,
+    });
     console.log(`Created ${researcher.role} ${researcher.email}.`);
-    if (!process.env.RESEARCHER_PASSWORD) console.log(`Password (shown once): ${password}`);
+    if (given === undefined) {
+      console.log(`One-time password (shown once; replaced at first login): ${password}`);
+    }
   } catch (error) {
     console.error(isDuplicateKey(error) ? 'An account with this email already exists.' : error);
     process.exitCode = 1;

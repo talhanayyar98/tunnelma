@@ -36,6 +36,8 @@ export interface ResearcherDoc {
   passwordHash: string;
   createdAt: Date;
   disabledAt: Date | null;
+  /** Set with a one-time password: everything but changing it is refused until then. */
+  mustChangePassword: boolean;
 }
 
 export interface LoginDoc {

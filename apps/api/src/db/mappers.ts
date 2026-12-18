@@ -36,6 +36,7 @@ export function toResearcher(doc: ResearcherDoc): Researcher {
     role: doc.role,
     createdAt: iso(doc.createdAt),
     disabledAt: isoOrNull(doc.disabledAt),
+    mustChangePassword: doc.mustChangePassword,
   };
 }
 

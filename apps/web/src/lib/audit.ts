@@ -35,6 +35,12 @@ export const ACTION_LABEL: Record<AuditAction, string> = {
   'task_set.archive': 'Archived a task set',
   'task_set.restore': 'Restored a task set',
   'task_set.import': 'Imported a task set',
+  'researcher.create': 'Created an account',
+  'researcher.role': 'Changed a role',
+  'researcher.password_reset': 'Reset a password',
+  'researcher.disable': 'Deactivated an account',
+  'researcher.enable': 'Reactivated an account',
+  'researcher.password_change': 'Changed their password',
 };
 
 /** Who acted: a researcher, the participant themselves, or the system. */

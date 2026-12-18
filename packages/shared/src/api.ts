@@ -12,6 +12,7 @@ import {
   PersonalCode,
   PersonalCodeInput,
   Researcher,
+  ResearcherRole,
   Session,
   SessionClient,
   SessionEndReason,
@@ -50,6 +51,47 @@ export type LoginRequest = z.infer<typeof LoginRequest>;
 
 export const MeResponse = z.object({ researcher: Researcher });
 export type MeResponse = z.infer<typeof MeResponse>;
+
+/** Length is what makes a password hard to guess; there are no other rules (ADR 0020). */
+export const MIN_PASSWORD_LENGTH = 12;
+
+export const ChangePasswordRequest = z.object({
+  currentPassword: z.string().min(1).max(200),
+  newPassword: z
+    .string()
+    .min(MIN_PASSWORD_LENGTH, `Use at least ${String(MIN_PASSWORD_LENGTH)} characters.`)
+    .max(200),
+});
+export type ChangePasswordRequest = z.infer<typeof ChangePasswordRequest>;
+
+// Accounts (admins)
+
+export const ResearcherListResponse = z.object({ researchers: z.array(Researcher) });
+export type ResearcherListResponse = z.infer<typeof ResearcherListResponse>;
+
+export const CreateResearcherRequest = z.object({
+  email: z.email().max(254),
+  name: z.string().trim().min(1).max(100),
+  role: ResearcherRole,
+});
+export type CreateResearcherRequest = z.infer<typeof CreateResearcherRequest>;
+
+/** Any of: a new role, deactivating or reactivating, a password reset. */
+export const UpdateResearcherRequest = z
+  .object({
+    role: ResearcherRole.optional(),
+    disabled: z.boolean().optional(),
+    resetPassword: z.literal(true).optional(),
+  })
+  .refine((u) => Object.values(u).some((v) => v !== undefined), 'Nothing to change.');
+export type UpdateResearcherRequest = z.infer<typeof UpdateResearcherRequest>;
+
+/** An account, with the one-time password just made for it: shown once, never stored. */
+export const ResearcherAccountResponse = z.object({
+  researcher: Researcher,
+  oneTimePassword: z.string().nullable(),
+});
+export type ResearcherAccountResponse = z.infer<typeof ResearcherAccountResponse>;
 
 // Studies (researchers)
 
