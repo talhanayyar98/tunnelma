@@ -13,6 +13,8 @@ export const QUALITY_LIMITS = {
   maxClockSpreadMs: 1_000,
   /** Events that waited this long before reaching the server. */
   maxUploadDelayMs: 60_000,
+  /** Share of the time with the tasks on screen that a recorded signal's windows should cover. */
+  minSignalCoverage: 0.9,
 } as const;
 
 export const QualityFlag = z.enum([
@@ -24,10 +26,29 @@ export const QualityFlag = z.enum([
   'no_clock_sync',
   'consent_withdrawn',
   'started_alone',
+  'signals_missing',
 ]);
 export type QualityFlag = z.infer<typeof QualityFlag>;
 
 const ms = z.number().min(0);
+
+/** How well one lab signal was recorded in a session. */
+export const SignalCoverage = z.object({
+  windows: z.number().int().min(0).describe('Windows received.'),
+  coverage: z
+    .number()
+    .min(0)
+    .max(1)
+    .nullable()
+    .describe('Share of the time with the tasks on screen that the windows cover.'),
+  faceShare: z
+    .number()
+    .min(0)
+    .max(1)
+    .nullable()
+    .describe('Webcam only: share of the analysed frames with a face; empty without frames.'),
+});
+export type SignalCoverage = z.infer<typeof SignalCoverage>;
 
 /** Data quality of one session, computed from its events. */
 export const SessionQuality = z.object({
@@ -58,6 +79,11 @@ export const SessionQuality = z.object({
   uploadDelayMaxMs: ms.nullable(),
   checkinsShown: z.number().int().min(0),
   checkinsAnswered: z.number().int().min(0),
+  signals: z
+    .object({ face: SignalCoverage.nullable(), mouse: SignalCoverage.nullable() })
+    .describe(
+      'How well each lab signal was recorded; empty for a signal the session does not record.',
+    ),
   consent: z.enum(['given', 'withdrawn']),
   flags: z.array(QualityFlag),
 });
@@ -106,6 +132,11 @@ export interface QualityEvent {
   estimateMs?: number | undefined;
   /** checkin.response: answered, dismissed or expired. */
   outcome?: string | undefined;
+  /** signal.face and signal.mouse: the window's length. */
+  windowMs?: number | undefined;
+  /** signal.face: frames analysed, and the share with a face. */
+  frames?: number | undefined;
+  faceShare?: number | undefined;
 }
 
 export interface QualitySession {
@@ -118,6 +149,39 @@ export interface QualitySession {
   consentWithdrawn: boolean;
   /** Group conditions only: whether the session was worked in a group, or alone. */
   groupState: GroupState | null;
+  /**
+   * The lab signals the session should record (the study's and the participant's choice). Without
+   * it, a signal counts as recorded if any of its windows arrived.
+   */
+  signals?: { face: boolean; mouse: boolean };
+}
+
+const SIGNAL_TYPES = { face: 'signal.face', mouse: 'signal.mouse' } as const;
+
+/**
+ * Coverage of one signal: its windows logged once the first task was on screen, against the time
+ * from then to the last event. Null if the session does not record the signal.
+ */
+function signalCoverage(
+  kind: keyof typeof SIGNAL_TYPES,
+  events: readonly QualityEvent[],
+  recorded: boolean | undefined,
+): SignalCoverage | null {
+  const all = events.filter((e) => e.type === SIGNAL_TYPES[kind]);
+  if (!(recorded ?? all.length > 0)) return null;
+  const from = events.find((e) => e.type === 'task.open')?.clientMono;
+  const end = events.at(-1)?.clientMono;
+  const windows = from === undefined ? [] : all.filter((e) => e.clientMono > from);
+  const span = from === undefined || end === undefined ? 0 : end - from;
+  const covered = windows.reduce((sum, e) => sum + (e.windowMs ?? 0), 0);
+  const frames = windows.reduce((sum, e) => sum + (e.frames ?? 0), 0);
+  const withFace = windows.reduce((sum, e) => sum + (e.frames ?? 0) * (e.faceShare ?? 0), 0);
+  const round = (n: number): number => Math.round(n * 10_000) / 10_000;
+  return {
+    windows: windows.length,
+    coverage: span > 0 ? round(Math.min(1, covered / span)) : null,
+    faceShare: kind === 'face' && frames > 0 ? round(withFace / frames) : null,
+  };
 }
 
 /** States that end a hidden period, and those that start one. */
@@ -224,6 +288,10 @@ export function sessionQuality(
     estimates.length > 0 ? Math.max(...estimates) - Math.min(...estimates) : null;
   const uploadDelayMaxMs = delays.length > 0 ? Math.max(...delays) : null;
   const ended = session.status === 'ended';
+  const signals = {
+    face: signalCoverage('face', events, session.signals?.face),
+    mouse: signalCoverage('mouse', events, session.signals?.mouse),
+  };
 
   const flags: QualityFlag[] = [];
   if (ended && coverage !== null && coverage < QUALITY_LIMITS.minCoverage)
@@ -239,6 +307,9 @@ export function sessionQuality(
   if (ended && events.length > 0 && estimates.length === 0) flags.push('no_clock_sync');
   if (session.consentWithdrawn) flags.push('consent_withdrawn');
   if (session.groupState === 'alone') flags.push('started_alone');
+  const short = (c: SignalCoverage | null): boolean =>
+    c !== null && (c.coverage ?? 0) < QUALITY_LIMITS.minSignalCoverage;
+  if (ended && (short(signals.face) || short(signals.mouse))) flags.push('signals_missing');
 
   return {
     sessionId: session.sessionId,
@@ -261,6 +332,7 @@ export function sessionQuality(
     uploadDelayMaxMs,
     checkinsShown,
     checkinsAnswered,
+    signals,
     consent: session.consentWithdrawn ? 'withdrawn' : 'given',
     flags,
   };

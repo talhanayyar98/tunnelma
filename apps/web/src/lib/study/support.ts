@@ -1,11 +1,16 @@
 /** Editing a condition's support settings. */
 import type { SupportConfig, SupportRule, SupportRuleKind } from '@tunnelma/shared';
-import { DEFAULT_SUPPORT } from '@tunnelma/shared';
+import { DEFAULT_ESTIMATE_RULE, DEFAULT_SUPPORT } from '@tunnelma/shared';
 
 export type RuleOf<K extends SupportRuleKind> = Extract<SupportRule, { kind: K }>;
 
 /** Rules are kept in this order, so the same settings always look the same. */
-const ORDER: SupportRuleKind[] = ['failed_runs', 'idle_after_error', 'checkin_answer'];
+const ORDER: SupportRuleKind[] = [
+  'failed_runs',
+  'idle_after_error',
+  'checkin_answer',
+  'estimated_state',
+];
 
 export function ruleOf<K extends SupportRuleKind>(
   support: SupportConfig,
@@ -19,7 +24,9 @@ export function ruleOf<K extends SupportRuleKind>(
  * limited to the options the study's check-ins have.
  */
 export function defaultRule<K extends SupportRuleKind>(kind: K, checkinIds: string[]): RuleOf<K> {
-  const rule: SupportRule | undefined = DEFAULT_SUPPORT.rules.find((r) => r.kind === kind);
+  const rule: SupportRule | undefined = [...DEFAULT_SUPPORT.rules, DEFAULT_ESTIMATE_RULE].find(
+    (r) => r.kind === kind,
+  );
   if (!rule) throw new Error(`No default for the ${kind} rule.`);
   if (rule.kind !== 'checkin_answer') return rule as RuleOf<K>;
   const itemIds = rule.itemIds.filter((id) => checkinIds.includes(id));

@@ -1,6 +1,13 @@
 'use client';
 
-import type { CheckinConfig, Study, StudyMode, StudyStatus, StudyUpdate } from '@tunnelma/shared';
+import type {
+  CheckinConfig,
+  Signals,
+  Study,
+  StudyMode,
+  StudyStatus,
+  StudyUpdate,
+} from '@tunnelma/shared';
 import { StudyResponse, TaskListResponse, TaskSetListResponse } from '@tunnelma/shared';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
@@ -17,6 +24,7 @@ import { useCanEdit } from '../shell';
 import { NumberField, SaveBar, Section } from './form-parts';
 import { GeneratedHints } from './generated-hints';
 import { scheduleInput, untestedTasks } from './schedule-editor';
+import { StateEstimation } from './state-estimation';
 import { useStudy } from './study-frame';
 
 interface Draft {
@@ -26,8 +34,11 @@ interface Draft {
   status: StudyStatus;
   consentText: string;
   checkins: CheckinConfig;
+  signals: Signals;
   retentionDays: number | null;
 }
+
+const NO_SIGNALS: Signals = { mouse: false, face: false, faceBlendshapes: false };
 
 function draftOf(study: Study): Draft {
   return {
@@ -37,6 +48,7 @@ function draftOf(study: Study): Draft {
     status: study.status,
     consentText: study.consentVersions.at(-1)?.text ?? '',
     checkins: study.checkins,
+    signals: study.signals,
     retentionDays: study.retentionDays,
   };
 }
@@ -76,6 +88,11 @@ export function StudySetup(): ReactNode {
   };
   const setCheckins = (value: Partial<CheckinConfig>): void => {
     set('checkins', { ...draft.checkins, ...value });
+  };
+  const setSignals = (value: Partial<Signals>): void => {
+    const next = { ...draft.signals, ...value };
+    // Expression scores come with the webcam features only.
+    set('signals', next.face ? next : { ...next, faceBlendshapes: false });
   };
 
   const save = async (): Promise<void> => {
@@ -215,7 +232,14 @@ export function StudySetup(): ReactNode {
                     value={draft.mode}
                     disabled={study.status !== 'draft'}
                     onChange={(e) => {
-                      set('mode', e.target.value as StudyMode);
+                      const mode = e.target.value as StudyMode;
+                      setDraft((d) => ({
+                        ...d,
+                        mode,
+                        // A course study records no signals at all.
+                        ...(mode === 'course' && { signals: NO_SIGNALS }),
+                      }));
+                      setProblem(null);
                     }}
                   >
                     <option value="course">course: no biometric signals</option>
@@ -242,6 +266,70 @@ export function StudySetup(): ReactNode {
               )}
             </fieldset>
           </Section>
+
+          {draft.mode === 'lab' && (
+            <Section
+              icon="eye"
+              title="Lab signals"
+              hint="Recorded only for participants who agree to them on the consent screen"
+            >
+              <fieldset disabled={locked || study.openedAt !== null} className="section-body">
+                <label className="switch-row">
+                  <input
+                    type="checkbox"
+                    className="switch"
+                    checked={draft.signals.face}
+                    onChange={(e) => {
+                      setSignals({ face: e.target.checked });
+                    }}
+                  />
+                  <span>Webcam features</span>
+                </label>
+                <p className="field-hint">
+                  Every 5 s: whether a face is in the picture, eye openness and blinks, gaze and
+                  head position and movement, brightness. Computed in the participant’s browser; the
+                  picture is never saved or sent. A camera check comes before the tasks.
+                </p>
+                <label className="switch-row">
+                  <input
+                    type="checkbox"
+                    className="switch"
+                    checked={draft.signals.faceBlendshapes}
+                    disabled={!draft.signals.face}
+                    onChange={(e) => {
+                      setSignals({ faceBlendshapes: e.target.checked });
+                    }}
+                  />
+                  <span>Also facial-expression scores</span>
+                </label>
+                <p className="field-hint">
+                  MediaPipe’s expression scores (such as brow down or mouth smile), averaged per
+                  window. They are the closest thing here to reading emotions from the face: turn
+                  them on only if your ethics approval covers it.
+                </p>
+                <label className="switch-row">
+                  <input
+                    type="checkbox"
+                    className="switch"
+                    checked={draft.signals.mouse}
+                    onChange={(e) => {
+                      setSignals({ mouse: e.target.checked });
+                    }}
+                  />
+                  <span>Mouse features</span>
+                </label>
+                <p className="field-hint">
+                  Every 5 s: distance, speed, clicks, idle time, and time over the task text, the
+                  editor and the output.
+                </p>
+                {study.openedAt !== null && (
+                  <p className="field-hint">
+                    Signals can only be changed before the study first opens.
+                  </p>
+                )}
+              </fieldset>
+            </Section>
+          )}
 
           <Section
             icon="book"
@@ -467,6 +555,7 @@ export function StudySetup(): ReactNode {
           )}
         </form>
         <GeneratedHints />
+        <StateEstimation />
       </div>
 
       <ConfirmDialog

@@ -1,5 +1,6 @@
 # Runs the whole stack from production builds: `docker compose up --build`.
-# Every port is published on 127.0.0.1 only, so nothing is reachable from the network.
+# Every port is published on 127.0.0.1 only, so nothing is reachable from the network. The ML
+# service publishes none: only the API can reach it.
 # MongoDB uses host port 27018 so it does not clash with a local mongod on 27017.
 
 name: tunnelma
@@ -33,6 +34,10 @@ services:
       OPENAI_COMPAT_BASE_URL: ${OPENAI_COMPAT_BASE_URL:-}
       OPENAI_COMPAT_API_KEY: ${OPENAI_COMPAT_API_KEY:-}
       OPENAI_COMPAT_MODEL: ${OPENAI_COMPAT_MODEL:-}
+      ML_URL: http://ml:4100
+    networks:
+      - default
+      - ml
     ports:
       - '127.0.0.1:4000:4000'
     depends_on:
@@ -60,6 +65,29 @@ services:
     depends_on:
       api:
         condition: service_healthy
+
+  # State estimation (optional: without it, estimates are "unknown" and everything else works).
+  ml:
+    build:
+      context: services/ml
+    restart: unless-stopped
+    networks:
+      - ml
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:4100/health', timeout=2)"
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+networks:
+  default:
+  # Only the API and the ML service are on this network, and it has no route out.
+  ml:
+    internal: true
 
 volumes:
   mongo-data:

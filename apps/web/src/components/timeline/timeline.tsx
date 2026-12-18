@@ -248,7 +248,13 @@ export function Timeline({ data, legend }: { data: Lanes; legend: ReactNode }): 
 }
 
 /** What the colours of a session's timeline mean. */
-export function SessionLegend({ group }: { group: boolean }): ReactNode {
+export function SessionLegend({
+  group,
+  estimates = false,
+}: {
+  group: boolean;
+  estimates?: boolean;
+}): ReactNode {
   return (
     <>
       Shaded: <i data-kind="hidden" /> tab hidden or page closed <i data-kind="offline" /> offline{' '}
@@ -263,6 +269,13 @@ export function SessionLegend({ group }: { group: boolean }): ReactNode {
       <i data-kind="error" /> error or time limit. Support{group && ' and prompts'}:{' '}
       <i data-kind="delivered" /> shown <i data-kind="trigger" /> logged only or held back by a
       limit.
+      {estimates && (
+        <>
+          {' '}
+          Estimates (never shown to the participant): <i data-kind="struggling" /> struggling{' '}
+          <i data-kind="not_struggling" /> not struggling <i data-kind="unknown" /> no estimate.
+        </>
+      )}
     </>
   );
 }

@@ -7,6 +7,7 @@ import { sessionQuality } from '@tunnelma/shared';
 
 import type { AppContext } from '../context';
 import type { StudyDoc } from '../db';
+import { sessionSignals } from './sessions';
 
 /** The fields of a stored event that the measures read. */
 interface QualityDoc {
@@ -20,7 +21,14 @@ interface QualityDoc {
   pageLoadId?: string;
   seq?: number;
   clockOffsetMs?: number;
-  payload?: { state?: string; estimateMs?: number; outcome?: string };
+  payload?: {
+    state?: string;
+    estimateMs?: number;
+    outcome?: string;
+    windowMs?: number;
+    frames?: number;
+    faceShare?: number;
+  };
 }
 
 const FIELDS = {
@@ -37,6 +45,9 @@ const FIELDS = {
   'payload.state': 1,
   'payload.estimateMs': 1,
   'payload.outcome': 1,
+  'payload.windowMs': 1,
+  'payload.frames': 1,
+  'payload.faceShare': 1,
 };
 
 function toQualityEvent(doc: QualityDoc): QualityEvent {
@@ -53,6 +64,9 @@ function toQualityEvent(doc: QualityDoc): QualityEvent {
       doc.type === 'page.state' || doc.type === 'group.presence' ? doc.payload?.state : undefined,
     estimateMs: doc.type === 'clock.sync' ? doc.payload?.estimateMs : undefined,
     outcome: doc.type === 'checkin.response' ? doc.payload?.outcome : undefined,
+    windowMs: doc.type.startsWith('signal.') ? doc.payload?.windowMs : undefined,
+    frames: doc.type === 'signal.face' ? doc.payload?.frames : undefined,
+    faceShare: doc.type === 'signal.face' ? doc.payload?.faceShare : undefined,
   };
 }
 
@@ -62,7 +76,7 @@ function toQualityEvent(doc: QualityDoc): QualityEvent {
  */
 export async function studyQuality(
   ctx: AppContext,
-  study: Pick<StudyDoc, '_id'>,
+  study: Pick<StudyDoc, '_id' | 'mode' | 'signals'>,
 ): Promise<SessionQuality[]> {
   const participants = await ctx.c.participants
     .find({ studyId: study._id }, { projection: { code: 1, withdrawnAt: 1 } })
@@ -76,12 +90,16 @@ export async function studyQuality(
       .toArray(),
     ctx.c.consents
       .find(
-        { studyId: study._id, withdrawnAt: { $ne: null } },
-        { projection: { participantId: 1 } },
+        { studyId: study._id },
+        { projection: { participantId: 1, choices: 1, withdrawnAt: 1 }, sort: { givenAt: 1 } },
       )
       .toArray(),
   ]);
-  const consentWithdrawn = new Set(consents.map((c) => c.participantId));
+  const consentWithdrawn = new Set(
+    consents.filter((c) => c.withdrawnAt).map((c) => c.participantId),
+  );
+  // The latest consent of each participant says which signals their sessions record.
+  const choicesOf = new Map(consents.map((c) => [c.participantId, c.choices]));
   const eventsOf = new Map<string, QualityEvent[]>(sessions.map((s) => [s._id, []]));
   const cursor = ctx.c.events
     .find<QualityDoc>(
@@ -102,6 +120,7 @@ export async function studyQuality(
         rejectedEvents: s.rejectedEvents,
         consentWithdrawn: consentWithdrawn.has(s.participantId),
         groupState: s.groupState,
+        signals: sessionSignals(study, choicesOf.get(s.participantId) ?? null),
       },
       eventsOf.get(s._id) ?? [],
     ),

@@ -32,7 +32,7 @@ import { triggerIds } from '../services/support/engine';
 import { deleteWithdrawnData, withdraw } from '../services/withdrawal';
 import type { TestApp } from '../test/app';
 import { startTestApp } from '../test/app';
-import { parseCsv } from '../test/csv';
+import { parseCsv } from '../export/csv';
 
 let app: TestApp;
 let cookie: string;

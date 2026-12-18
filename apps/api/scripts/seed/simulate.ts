@@ -12,13 +12,21 @@
  * check-in rules of apps/web/src/lib/checkins/scheduler.ts, mirrored below.
  */
 import type { CheckinConfig, EventType, PayloadOf } from '@tunnelma/shared';
-import { IDLE_THRESHOLD_MS, RUN_OUTPUT_LIMIT, newId, testsOf } from '@tunnelma/shared';
+import {
+  IDLE_THRESHOLD_MS,
+  RUN_OUTPUT_LIMIT,
+  SIGNAL_WINDOW_MS,
+  newId,
+  testsOf,
+} from '@tunnelma/shared';
 import type { TaskSource } from '@tunnelma/tasks';
 import type { HarnessResult } from '@tunnelma/tasks/harness';
 
 import type { CodeChange, SlipKind } from './code';
 import { applyChange, keystrokes, personalStyle, slip } from './code';
 import type { Random } from './random';
+import type { SignalTraits } from './signals';
+import { faceWindow, mouseWindow, signalTraits } from './signals';
 
 export type Profile = 'fluent' | 'steady' | 'struggling';
 
@@ -46,6 +54,11 @@ export interface SimInput {
   startMs: number;
   /** Scheduled session number, from 1. */
   sessionIndex: number;
+  /**
+   * Lab signals the participant agreed to, made up every 5 s from the hidden strain. They draw
+   * from their own random stream, so the rest of the session is the same with or without them.
+   */
+  signals?: { face: boolean; mouse: boolean; random: Random };
 }
 
 export type Timed = {
@@ -173,6 +186,7 @@ class Session {
   readonly #offline: { from: number; to: number }[] = [];
   readonly #clockOffsetMs: number;
   readonly #rttMs: number;
+  readonly #lab: { face: boolean; mouse: boolean; random: Random; traits: SignalTraits } | null;
 
   /** Session time (clientMono). */
   #t = 0;
@@ -187,6 +201,10 @@ class Session {
   #offlineFrom: number | null = null;
   #nextSyncAt = 0;
   #inCheckin = false;
+  /** The tab is visible (false while the participant is in another tab, or reloading). */
+  #visible = true;
+  /** When the next signal window closes. */
+  #nextWindowAt = Infinity;
 
   // The task on screen and its editor.
   #taskId = '';
@@ -209,6 +227,11 @@ class Session {
     this.#clockOffsetMs = round3(input.persona.clockOffsetMs ?? this.#random.normal(0, 250));
     this.#rttMs = this.#random.between(20, 90);
     this.#scheduler = new Scheduler(input.checkins, this.#random);
+    const signals = input.signals;
+    this.#lab =
+      signals && (signals.face || signals.mouse)
+        ? { ...signals, traits: signalTraits(signals.random) }
+        : null;
   }
 
   play(): SimResult {
@@ -536,6 +559,10 @@ class Session {
 
   #pageLoaded(): void {
     this.#emit('page.state', { state: 'visible' });
+    // Signals start with the tasks: after the camera check, which takes a few seconds.
+    if (this.#lab) {
+      this.#nextWindowAt = this.#t + this.#lab.random.between(4_000, 12_000) + SIGNAL_WINDOW_MS;
+    }
     this.#scheduler = new Scheduler(this.#in.checkins, this.#random);
     this.#focused = false;
     this.#nextSyncAt = this.#t + SYNC_INTERVAL_MS;
@@ -558,6 +585,7 @@ class Session {
   }
 
   #reload(task: TaskSource, index: number): void {
+    this.#nextWindowAt = Infinity;
     this.#flush();
     this.#endIdle();
     this.#emit('page.state', { state: 'pagehide' });
@@ -601,6 +629,8 @@ class Session {
   /** Time passes; the page's timers tick every second. */
   #pass(ms: number, visible = true): void {
     const end = this.#t + Math.max(0, ms);
+    const wasVisible = this.#visible;
+    this.#visible = visible;
     while (this.#t < end) {
       const tick = Math.floor(this.#t / 1000) * 1000 + 1000;
       const next = Math.min(end, tick);
@@ -610,10 +640,15 @@ class Session {
       if (this.#t === tick) this.#tick();
       if (cue && !this.#inCheckin) this.#checkin(cue);
     }
+    this.#visible = wasVisible;
   }
 
   #tick(): void {
     this.#flush();
+    if (this.#t >= this.#nextWindowAt) {
+      this.#signalWindows();
+      this.#nextWindowAt += SIGNAL_WINDOW_MS;
+    }
     if (this.#taskId && !this.#idle && this.#t - this.#lastEditAt >= IDLE_THRESHOLD_MS) {
       this.#idle = true;
       this.#emit('editor.idle', {
@@ -638,6 +673,28 @@ class Session {
       this.#nextSyncAt += SYNC_INTERVAL_MS;
       this.#sync(3);
     }
+  }
+
+  /** The signal windows that close now, from what happened in the last 5 s. */
+  #signalWindows(): void {
+    const lab = this.#lab;
+    if (!lab) return;
+    const start = this.#t - SIGNAL_WINDOW_MS;
+    let edits = 0;
+    let runs = 0;
+    let checkin = false;
+    // Events are pushed in about time order; a few, such as clock syncs, are a little ahead.
+    for (let i = this.#out.length - 1; i >= 0; i--) {
+      const e = this.#out[i];
+      if (!e || e.at < start - SIGNAL_WINDOW_MS) break;
+      if (e.at < start || e.at >= this.#t) continue;
+      if (e.type === 'code.edit') edits += 1;
+      else if (e.type === 'code.run') runs += 1;
+      else if (e.type === 'checkin.response') checkin = true;
+    }
+    const ctx = { start, strain: this.#strain, hidden: !this.#visible, edits, runs, checkin };
+    if (lab.face) this.#emit('signal.face', faceWindow(lab.random, lab.traits, ctx));
+    if (lab.mouse) this.#emit('signal.mouse', mouseWindow(lab.random, lab.traits, ctx));
   }
 
   /** A few ms between events that happen together. */

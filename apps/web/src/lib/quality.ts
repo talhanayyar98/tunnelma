@@ -34,6 +34,10 @@ export const FLAG_LABEL: Record<QualityFlag, { label: string; text: string }> = 
     label: 'Started alone',
     text: 'A group condition, but no group formed within the wait limit: the participant worked alone.',
   },
+  signals_missing: {
+    label: 'Signals missing',
+    text: `A lab signal the participant agreed to covers less than ${String(QUALITY_LIMITS.minSignalCoverage * 100)} % of the time with the tasks on screen, for example because the camera did not start.`,
+  },
 };
 
 export function qualityEventOf(e: StoredEvent): QualityEvent {
@@ -49,6 +53,10 @@ export function qualityEventOf(e: StoredEvent): QualityEvent {
     state: e.type === 'page.state' || e.type === 'group.presence' ? e.payload.state : undefined,
     estimateMs: e.type === 'clock.sync' ? e.payload.estimateMs : undefined,
     outcome: e.type === 'checkin.response' ? e.payload.outcome : undefined,
+    windowMs:
+      e.type === 'signal.face' || e.type === 'signal.mouse' ? e.payload.windowMs : undefined,
+    frames: e.type === 'signal.face' ? e.payload.frames : undefined,
+    faceShare: e.type === 'signal.face' ? e.payload.faceShare : undefined,
   };
 }
 

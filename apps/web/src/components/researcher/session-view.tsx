@@ -104,6 +104,24 @@ export function SessionView({ name }: { name: string }): ReactNode {
                 : `${String(quality.clockOffsetMs)} ± ${String(quality.clockSpreadMs ?? 0)} ms`}
             </dd>
           </div>
+          {quality.signals.face && (
+            <div>
+              <dt>Webcam windows</dt>
+              <dd>
+                {quality.signals.face.windows} ({percent(quality.signals.face.coverage)} of the task
+                time, face in {percent(quality.signals.face.faceShare)})
+              </dd>
+            </div>
+          )}
+          {quality.signals.mouse && (
+            <div>
+              <dt>Mouse windows</dt>
+              <dd>
+                {quality.signals.mouse.windows} ({percent(quality.signals.mouse.coverage)} of the
+                task time)
+              </dd>
+            </div>
+          )}
         </dl>
         <QualityFlags flags={quality.flags} />
       </section>
@@ -115,7 +133,15 @@ export function SessionView({ name }: { name: string }): ReactNode {
           <h2>No events yet</h2>
         </div>
       ) : (
-        <Timeline data={timeline} legend={<SessionLegend group={session.groupId !== null} />} />
+        <Timeline
+          data={timeline}
+          legend={
+            <SessionLegend
+              group={session.groupId !== null}
+              estimates={timeline.lanes.some((lane) => lane.id === 'estimates')}
+            />
+          }
+        />
       )}
       <section className="table-card" aria-labelledby="events-title">
         <div className="events-head">

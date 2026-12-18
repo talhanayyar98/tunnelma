@@ -2,9 +2,9 @@
 
 ## Phase 4: Adaptive support and optional ML
 
-Status: in progress on branch `phase-4`. Plan approved on 2026-12-18 ([plans/phase-4.md](plans/phase-4.md)). Steps 1–3 of the plan's order of work are done: this is review point A, where generated hints work end to end. The ADRs, the ethics note and the README follow in step 7.
+Status: built on branch `phase-4` on 2026-12-18, awaiting review. Plan approved on 2026-12-18 ([plans/phase-4.md](plans/phase-4.md)). Steps 1–3 of the plan's order of work, review point A (generated hints end to end), are merged into `main` (PR #8); steps 4–7 are on the branch. Decisions in [ADR 0015](adr/0015-generated-hints.md) (generated hints), [ADR 0016](adr/0016-state-estimation.md) (state estimation and the ML service) and [ADR 0017](adr/0017-webcam-and-mouse-features.md) (webcam and mouse features), and in the ethics notes: [biometrics.md](ethics/biometrics.md), with two new questions for the data protection officer, and the new [generated-hints.md](ethics/generated-hints.md).
 
-### Done so far
+### Done
 
 - **Shared schemas:** event schema 1.3.0 with `llm.call`, `state.estimate`, `signal.face` and `signal.mouse`; the study's generated-hint, estimation and signal settings; the `estimated_state` rule; and `hints.csv`. Migration `2026-12-005-llm-and-estimation`.
 - **Providers:** Gemini, any OpenAI-compatible server, and a fake model for tests (`LLM_FAKE=true`), set up from the API's environment only (`.env.example`). Docker compose passes the keys through when they are set.
@@ -21,12 +21,67 @@ Status: in progress on branch `phase-4`. Plan approved on 2026-12-18 ([plans/pha
   - In a session's events, each model request opens to show the request and reply.
 - **Export:** `hints.csv` has one row per hint given, with the last request, the reply, the model and the prompt version; `prompts/<version>.md` has the prompt texts.
 - **Tests:** unit and API tests for all of the above; end-to-end test 1 (`llm-hints.spec.ts`).
+- **ML service** (`services/ml`, [its README](../services/ml/README.md)):
+  - A uv project (Python 3.13, FastAPI, numpy) with `GET /health`, `GET /v1/models` and `POST /v1/estimate`, errors in the API's shape. It keeps no state and reads no database.
+  - Models are one JSON file each (weights, scaler, feature names, labels) with a required model card; the version is the file's SHA-256. Any broken model stops the service at startup.
+  - The guard: `app/features.json` is generated from the allowlist in `packages/shared` (`pnpm ml:features`, checked by `pnpm check` and CI). A course model with a feature outside it stops the service, and a request that sends a course model a keystroke, mouse or face feature is refused. A Vitest test checks that no course feature name suggests those signals.
+  - `pnpm ml:dev` (127.0.0.1:4100) and `pnpm ml:check` (ruff and pytest). 79 pytest tests.
+  - Docker: an `ml` service with no published port, on an internal network shared only with the API. CI runs ruff and pytest in a new job, and the Docker job checks that the API reaches the service and the web app does not.
+- **Course features** (`apps/api/src/services/ml/features.ts`): the 18 features of the plan's table, counted on a grid of whole session minutes from events before the moment estimated. Edits count only as minutes with an edit. A test checks that adding signal events, or moving edits within their minute, changes nothing (guard 3). In a group, the work (task changes, edits, runs) is the group's and the rest (check-ins, visibility, hints) the member's own.
+- **Training data:** `pnpm ml:dataset export.zip` turns a study export into one row per answered check-in, with the features of the moment it appeared and the answer as the label. `pnpm seed --training-data` adds a closed synthetic study of 96 participants to train on; the demo study is unchanged.
+- **Training** (`pnpm ml:train`): checks the table (a course model gets no keystroke, mouse or face column, guard 2), cross-validates logistic regression in five folds split by participant against two baselines, fits on every row and writes `model.json`, an HTML report and a first model card. The same table and seed give the same model, and the service's probabilities match training's.
+- **`course-v1`:** trained on the synthetic study (590 rows from 94 participants). On participants it has not seen: macro-F1 0.66 and ROC AUC 0.72, against 0.56 for repeating the last check-in answer. Its card says what that does and does not show. The training table ships with it, and a test rebuilds the model from it.
+- **Estimates:** in studies that choose a model, the support poll asks it once per whole session minute (from the second minute) about the task on screen and stores a `state.estimate` event with the features sent. The client waits 2 s at most; when the service is down the estimate is `unknown` with the error. The client refuses to ask a lab model for a course study (guard 5). `ML_URL` sets the address (Compose: `http://ml:4100`); the API says at startup whether the service answers.
+- **The `estimated_state` rule** reads those estimates in the same poll, with the same limits as the other rules; its default is 0.7, twice in a row. Group conditions cannot use it.
+- **Researcher side:** "State estimation" on the Setup tab lists the service's models that suit the study's mode, marks synthetic ones and shows the model card (`GET /ml/models`); the choice is fixed once the study opens. The Conditions tab has the estimate rule. Session timelines have an Estimates lane.
+- **Tests:** pytest tests for the service, training and the shipped models; API tests for the client, estimates (solo and group), the rule and the models route; end-to-end test 2 (`estimates.spec.ts`), for which Playwright and CI start the ML service.
+- **Lab signals** ([ADR 0017](adr/0017-webcam-and-mouse-features.md)):
+  - The session start tells the browser which signals the session records: the study's choice and the participant's consent, all off in course mode. Only then is the signal code loaded, by a dynamic import.
+  - Webcam: the study kit's face engine (MediaPipe Face Landmarker, `@mediapipe/tasks-vision` 1.2.3) in a worker, behind the kit's egress guard. `apps/web/scripts/face-assets.mjs` bundles the worker, copies MediaPipe's wasm into `public/face/` and downloads the model at build time, checked by SHA-256. Frames go to the worker as ImageBitmaps and only numbers come back.
+  - A camera check after consent shows a preview and whether a face is found; the participant can go on without the camera.
+  - Mouse: pointer movement, clicks and idle time, with time over the task text, the editor and the output.
+  - Both are summarised every 5 s into `signal.face` and `signal.mouse` events, plus a last window of at least 1 s.
+  - A Content Security Policy on study pages and on `/face/`: requests only to Tunnelma's own origin.
+  - The Setup tab of a lab study has "Lab signals": webcam features, facial-expression scores (off by default) and mouse features, fixed once the study opens.
+- **Lab estimates:** a lab study with a lab model sends the course features plus nine features of the last minute of windows (face share, eye openness, blinks a minute, gaze spread, head movement, mouse travel, speed, clicks and idle share). Without both a webcam and a mouse window in that minute, the estimate is `unknown` with the error `no_signals`, and the service is not asked. The Setup tab warns when a lab model is chosen in a study that does not record both. `pnpm ml:dataset --lab` builds lab training tables.
+- **`lab-v1`:** trained on a closed synthetic lab study (599 rows from 94 participants). On participants it has not seen: macro-F1 0.68 and ROC AUC 0.77, against 0.58 for repeating the last check-in answer. Runs carry most of its weight; its card says that the webcam and mouse relations are invented by the seed script and add little. Its table ships with it, and the test that rebuilds `course-v1` rebuilds it too.
+- **Seed:** "Demo: lab session" (join code `CAMERA`), ten synthetic participants with webcam and mouse windows driven by the same strain as their runs and check-ins; three declined one signal. `pnpm seed --training-data` also adds the closed lab training study. Signals come from a separate random stream, so the other demos are unchanged.
+- **Data quality:** for each signal a session records, the windows, the share of the task time they cover and, for the webcam, the share of frames with a face. An ended session whose recorded signal covers less than 90 % is flagged (`signals_missing`), for example when the camera never started. The quality tab and the session page show them.
+- **Tests:** unit tests for the windows, the mouse recorder, the face extraction, which signals a session records, the lab features, the lab dataset, signal coverage and the lab demo; end-to-end test 3 (`lab-signals.spec.ts`) with Chromium's fake camera: windows arrive, `lab-v1` estimates appear on the session page and in the export, the privacy scan passes (every request to Tunnelma's own origin, no image data in any request body or in browser storage), and a participant who declines gets no camera check and no signal code.
+- **Docs:** ADRs 0015–0017, the two ethics notes, the ML service's README and the data dictionary.
 
-### Changes from the plan so far
+### Changes from the plan
 
 - The providers call the HTTP APIs with `fetch` instead of `@google/genai`, so one stub server tests both and no SDK is added.
 - Usage counts are kept per study and day in a new `llmUsage` collection. It holds counts only, so withdrawal leaves it alone.
 - A hint asked for by a check-in or estimate trigger reads the code from the latest snapshot, which can be up to 30 s old.
+- The feature allowlist is in `packages/shared/src/ml.ts`, not `ml/features.ts`.
+- The ML service's tests use `httpx2` instead of `httpx`: Starlette's test client now warns that `httpx` is deprecated.
+- uv skips releases from the last day (`exclude-newer`), as pnpm's release-age check does.
+- An estimate describes the start of a session minute, from the events before it, and is made at the first poll in that minute. No estimate is stored for a minute in which the task on screen opened, rather than an `unknown` one. `unknown` means that the service did not answer or, for a lab model, that the minute before had no webcam or mouse window (`no_signals`).
+- `state.estimate` may leave out the model's version and `synthetic` flag when the service did not answer, instead of guessing them.
+- scikit-learn 1.10 takes `alpha` (1/C) for regularisation; the report and card say so.
+- The model card is shown as plain text on the Setup tab, since the Markdown renderer has no tables.
+- The Content Security Policy covers every study page, course studies included, not only lab ones, so the policy does not depend on the study.
+- The session start response gains `signals`, so the browser knows what to load without reading the consent records itself.
+- The face engine runs only in a worker; the kit's main-thread fallback was not ported. Browsers without Workers, OffscreenCanvas or WebGL go on without webcam features.
+- MediaPipe stays at 1.2.3, the version the kit's network check passed.
+- A lab model needs both signals in the last minute. The service refuses a request with a feature missing, and filling one in with zeros would describe a participant who sat still.
+- `lab-v1` was trained on a separate closed study from `pnpm seed --training-data`, like `course-v1`, not on the lab demo, which stays small for trying the student side.
+- Signal coverage is the share of the task time (from the first task opened to the last event) that windows cover, rather than windows received against those expected. On the session page, where the consent is not loaded, a signal counts as recorded if any of its windows arrived.
+- `signal.face`'s `irisH` description now says which way it runs: from the subject's right (0) to their left (1).
+
+### Not done
+
+- Nothing planned for Phase 4 is left open. As the plan says, these are out of scope: Gemini through Vertex AI, costs in euros, the `estimated_state` rule in group conditions, showing estimates to students, typing timing, sequence models, models trained on real data and hints over the WebSocket.
+
+### Known issues
+
+- The shipped models learned the seed script's rules, not students; `lab-v1`'s webcam and mouse relations are invented. Both are labelled synthetic everywhere, and estimation is off by default.
+- Chromium's fake camera shows no face, so end-to-end test 3 checks the pipeline, not the face features. The head-pose signs have not been checked against real faces (reuse plan risk 5).
+- `pnpm build` and the Docker build download the face model once (about 3.7 MB, cached in `apps/web/.cache/`); `pnpm dev` only warns when it cannot.
+- The output check cannot catch a solution described in words, and student code goes to the provider as written, names in comments included ([generated-hints.md](ethics/generated-hints.md)).
+- The data protection officer has not yet answered the questions in the [biometrics note](ethics/biometrics.md), now eight.
 
 ## Phase 3: Collaboration
 

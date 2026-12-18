@@ -1,12 +1,16 @@
 /**
  * Demo data: an admin account, a demo study (join code TRYME2, course mode, two conditions, three
  * sessions over the seven tasks, two questionnaires) and 16 synthetic participants, some of whom
- * drop out and one of whom withdraws; and a pair-programming demo (join code TEAM22, two pair
- * conditions) with nine synthetic pairs and one participant who worked alone.
+ * drop out and one of whom withdraws; a pair-programming demo (join code TEAM22, two pair
+ * conditions) with nine synthetic pairs and one participant who worked alone; and a lab demo (join
+ * code CAMERA, lab mode, webcam and mouse features) with ten one-session participants.
  *
- *   pnpm seed            add the demo data
- *   pnpm seed --reset    remove the synthetic data, then add it again
- *   pnpm seed --remove   remove the synthetic data and stop
+ *   pnpm seed                  add the demo data
+ *   pnpm seed --reset          remove the synthetic data, then add it again
+ *   pnpm seed --remove         remove the synthetic data and stop
+ *   pnpm seed --training-data  also add the studies course-v1 and lab-v1 were trained on (96
+ *                              participants each, closed; join codes FEAT26 and SENS26). Export
+ *                              them and run pnpm ml:dataset (with --lab for the lab one).
  *
  * Everything it makes is marked `synthetic: true`. The admin account is admin@example.org unless
  * --email says otherwise; its password comes from RESEARCHER_PASSWORD, or a random one is printed
@@ -24,19 +28,31 @@ import { createDatabase } from '../../src/db';
 import { prepareDatabase } from '../../src/db/migrations';
 import { generatePassword } from '../../src/services/passwords';
 import { createResearcher } from '../../src/services/researchers';
-import { DEMO_JOIN_CODE, buildDemo, insertDemo, removeSynthetic } from './demo';
+import {
+  DEMO_JOIN_CODE,
+  LAB_DEMO_SPEC,
+  LAB_JOIN_CODE,
+  LAB_TRAINING_JOIN_CODE,
+  LAB_TRAINING_SPEC,
+  TRAINING_JOIN_CODE,
+  TRAINING_SPEC,
+  buildDemo,
+  insertDemo,
+  removeSynthetic,
+} from './demo';
 import { PAIRS_JOIN_CODE, buildPairsDemo, insertPairsDemo } from './pairs';
 
 const { values } = parseArgs({
   options: {
     reset: { type: 'boolean', default: false },
     remove: { type: 'boolean', default: false },
+    'training-data': { type: 'boolean', default: false },
     email: { type: 'string', default: 'admin@example.org' },
   },
 });
 const email = z.email().safeParse(values.email);
 if (!email.success) {
-  console.error('Usage: seed [--reset | --remove] [--email <admin email>]');
+  console.error('Usage: seed [--reset | --remove] [--training-data] [--email <admin email>]');
   process.exit(1);
 }
 
@@ -56,7 +72,14 @@ try {
   }
 
   if (!values.remove) {
-    for (const joinCode of [DEMO_JOIN_CODE, PAIRS_JOIN_CODE]) {
+    const training = values['training-data'];
+    const joinCodes = [
+      DEMO_JOIN_CODE,
+      PAIRS_JOIN_CODE,
+      LAB_JOIN_CODE,
+      ...(training ? [TRAINING_JOIN_CODE, LAB_TRAINING_JOIN_CODE] : []),
+    ];
+    for (const joinCode of joinCodes) {
       const taken = await c.studies.findOne({ joinCode });
       if (taken) {
         throw new Error(
@@ -113,6 +136,30 @@ try {
       `Created "${pairs.study.title}" (join code ${PAIRS_JOIN_CODE}) with ${String(pairs.participants.length)} synthetic participants in ${String(pairs.groups.length)} pairs:`,
     );
     for (const line of pairs.summary) console.log(`  ${line}`);
+
+    const lab = buildDemo({ researcherId: admin._id, tasks, run, now, spec: LAB_DEMO_SPEC });
+    await insertDemo(c, lab);
+    const windows = lab.participants
+      .flatMap((p) => p.sessions)
+      .flatMap((s) => s.sim.events)
+      .filter((e) => e.type === 'signal.face' || e.type === 'signal.mouse').length;
+    console.log(
+      `Created "${lab.study.title}" (join code ${LAB_JOIN_CODE}) with ${String(lab.participants.length)} synthetic participants and ${String(windows)} signal windows.`,
+    );
+
+    if (training) {
+      for (const spec of [TRAINING_SPEC, LAB_TRAINING_SPEC]) {
+        const data = buildDemo({ researcherId: admin._id, tasks, run, now, spec });
+        await insertDemo(c, data);
+        const sessions = data.participants.flatMap((p) => p.sessions);
+        const answered = sessions
+          .flatMap((s) => s.sim.events)
+          .filter((e) => e.type === 'checkin.response' && e.payload.outcome === 'answered').length;
+        console.log(
+          `Created "${data.study.title}" (closed) with ${String(data.participants.length)} synthetic participants, ${String(sessions.length)} sessions and ${String(answered)} answered check-ins.`,
+        );
+      }
+    }
   }
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);

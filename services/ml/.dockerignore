@@ -1,0 +1,10 @@
+# Allowlist: the image needs only the lockfile, the code and the models.
+*
+!pyproject.toml
+!uv.lock
+!.python-version
+!app/
+!models/
+
+**/__pycache__/
+**/.DS_Store

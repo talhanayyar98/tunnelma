@@ -14,6 +14,7 @@ import { createDatabase } from '../db';
 import { prepareDatabase } from '../db/migrations';
 import { FakeProvider } from '../services/llm/fake';
 import type { LlmProviders } from '../services/llm/provider';
+import type { MlService } from '../services/ml/client';
 import { createResearcher } from '../services/researchers';
 
 const MONGODB_URI = process.env.MONGODB_TEST_URI ?? 'mongodb://127.0.0.1:27018';
@@ -59,6 +60,8 @@ export async function startTestApp(
     live?: boolean;
     /** Language models; by default the fake one only. */
     llm?: LlmProviders;
+    /** The ML service; by default none, so estimates are `unknown`. */
+    ml?: MlService;
   } = {},
 ): Promise<TestApp> {
   const database = createDatabase(MONGODB_URI, `tunnelma_test_${randomUUID().slice(0, 8)}`);
@@ -79,6 +82,7 @@ export async function startTestApp(
   const background = new Background(() => undefined);
   const app = createApp({
     llm: options.llm ?? { fake: new FakeProvider() },
+    ...(options.ml && { ml: options.ml }),
     background,
     database: appDatabase,
     config: { COOKIE_SECURE: false, LOGIN_HOURS: 12, SESSION_TIMEOUT_MINUTES: 120 },

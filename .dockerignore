@@ -20,5 +20,7 @@
 **/.env
 **/.env.*
 **/.DS_Store
-# Copied from node_modules during the build.
+# Copied from node_modules or downloaded during the build.
 **/public/pyodide/
+**/public/face/
+**/.cache/

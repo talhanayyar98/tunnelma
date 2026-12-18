@@ -51,10 +51,20 @@ jobs:
       - run: pnpm typecheck
       - name: Data dictionary is up to date
         run: pnpm dictionary:check
+      - name: ML service's feature allowlist is up to date
+        run: pnpm ml:features:check
       - run: pnpm test
       - run: pnpm build
       - name: Install Chromium for Playwright
         run: pnpm --filter @tunnelma/web exec playwright install --with-deps chromium
+      # The end-to-end tests start the ML service, with the shipped models.
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          working-directory: services/ml
+          enable-cache: true
+      - name: Install the ML service
+        working-directory: services/ml
+        run: uv sync --locked --no-default-groups
       - name: End-to-end tests (production builds)
         run: pnpm test:e2e
       - uses: actions/upload-artifact@v7
@@ -63,6 +73,24 @@ jobs:
           name: playwright-report
           path: apps/web/playwright-report/
           retention-days: 7
+
+  ml:
+    name: ML service (ruff, pytest)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: services/ml
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          working-directory: services/ml
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run --locked ruff check .
+      - run: uv run --locked ruff format --check .
+      - run: uv run --locked pytest
 
   docker:
     name: Docker compose stack
@@ -74,6 +102,16 @@ jobs:
       - run: docker compose up --detach --wait
       - name: Web app reaches the API and the database
         run: curl --fail --silent --show-error http://127.0.0.1:3000/api/health | grep '"database":"up"'
+      - name: The API reaches the ML service
+        run: >-
+          docker compose exec -T api node -e "fetch('http://ml:4100/health').then((r) =>
+          process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      - name: Nothing else reaches the ML service
+        run: |
+          if docker compose exec -T web node -e "fetch('http://ml:4100/health').then(() => process.exit(0), () => process.exit(1))"; then
+            echo "The web app reached the ML service."
+            exit 1
+          fi
       - name: Logs
         if: always()
         run: docker compose logs

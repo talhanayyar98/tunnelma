@@ -50,6 +50,8 @@ export interface TimelineData {
   support: Marker[];
   /** Group work: the group forming, chat messages sent, collaboration prompts. */
   group: Marker[];
+  /** State estimates, by state: struggling, not_struggling or unknown. */
+  estimates: Marker[];
   bands: Band[];
 }
 
@@ -77,6 +79,7 @@ export function timelineOf(input: readonly StoredEvent[]): TimelineData {
   const checkins: Marker[] = [];
   const support: Marker[] = [];
   const group: Marker[] = [];
+  const estimates: Marker[] = [];
   const bands: Band[] = [];
   const open = new Map<Band['kind'], number>();
   const begin = (kind: Band['kind'], t: number): void => {
@@ -162,6 +165,9 @@ export function timelineOf(input: readonly StoredEvent[]): TimelineData {
       case 'chat.message':
         group.push({ t, kind: 'chat', label: 'message' });
         break;
+      case 'state.estimate':
+        estimates.push({ t, kind: e.payload.state, label: estimateLabel(e.payload) });
+        break;
       case 'script.trigger':
         group.push({
           t,
@@ -183,6 +189,7 @@ export function timelineOf(input: readonly StoredEvent[]): TimelineData {
     checkins,
     support,
     group,
+    estimates,
     bands,
   };
 }
@@ -254,6 +261,15 @@ export function sessionLanes(data: TimelineData): Lanes {
       what: (m) => `support: ${m.label}`,
     },
   ];
+  if (data.estimates.length > 0) {
+    lanes.push({
+      id: 'estimates',
+      label: 'Estimates',
+      count: data.estimates.length,
+      markers: data.estimates,
+      what: (m) => `estimate: ${m.label}`,
+    });
+  }
   if (data.group.length > 0) {
     lanes.push({
       id: 'group',
@@ -486,6 +502,13 @@ export function summarize(e: StoredEvent): string {
     case 'signal.mouse':
       return `${String(Math.round(e.payload.travelPx))} px, ${String(e.payload.clicks)} clicks`;
   }
+}
+
+/** An estimate's marker: the state and its probability, or why there is none. */
+function estimateLabel(estimate: PayloadOf<'state.estimate'>): string {
+  if (estimate.state === 'unknown') return `unknown (${estimate.error ?? 'no answer'})`;
+  const p = estimate.probability === undefined ? '' : ` (${estimate.probability.toFixed(2)})`;
+  return `${estimate.state.replace('_', ' ')}${p}`;
 }
 
 /** A hint's marker: generated hints, and scripted ones given in their place, say so. */

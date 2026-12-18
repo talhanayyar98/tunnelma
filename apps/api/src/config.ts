@@ -49,6 +49,10 @@ const Env = z
     OPENAI_COMPAT_MODEL: optional(LlmModel),
     /** Canned replies instead of a real model: for tests and the end-to-end run only. */
     LLM_FAKE: flag.default(false),
+    /** The ML service for state estimates (services/ml). It need not be running. */
+    ML_URL: optional(z.url({ protocol: /^https?$/ })).transform(
+      (value) => value ?? 'http://127.0.0.1:4100',
+    ),
   })
   .refine((env) => !env.OPENAI_COMPAT_BASE_URL || env.OPENAI_COMPAT_MODEL, {
     error: 'OPENAI_COMPAT_MODEL is needed with OPENAI_COMPAT_BASE_URL',

@@ -447,7 +447,9 @@ describe('POST /api/events', () => {
   it('refuses biometric events in course mode, even valid ones', async () => {
     const study = await openStudy();
     const { token, participantId } = await joinStudy(study.joinCode);
-    const session = (await start(token)).body.session;
+    const started = (await start(token)).body;
+    expect(started.signals).toEqual({ mouse: false, face: false, faceBlendshapes: false });
+    const session = started.session;
     const ids = { studyId: study.id, sessionId: session.id, participantId };
     const res = await send(token, [
       sampleEvent('signal.face', ids),
@@ -461,10 +463,13 @@ describe('POST /api/events', () => {
   });
 
   it('takes biometric events in lab mode only for the signals the participant agreed to', async () => {
-    const signals = { mouse: true, face: true, faceBlendshapes: false };
+    const signals = { mouse: true, face: true, faceBlendshapes: true };
     const study = await openStudy({ mode: 'lab', signals });
     const { token, participantId } = await joinStudy(study.joinCode, { face: true, mouse: false });
-    const session = (await start(token)).body.session;
+    const started = (await start(token)).body;
+    // The browser starts only what the participant agreed to.
+    expect(started.signals).toEqual({ mouse: false, face: true, faceBlendshapes: true });
+    const session = started.session;
     const ids = { studyId: study.id, sessionId: session.id, participantId };
     const face = sampleEvent('signal.face', ids);
     const res = await send(token, [face, sampleEvent('signal.mouse', ids)]);

@@ -389,6 +389,7 @@ function ConditionForm({
 }): ReactNode {
   const canEdit = useCanEdit();
   const toast = useToast();
+  const estimationModel = useStudy().study.estimation?.model ?? null;
   const [saved, setSaved] = useState(condition);
   const [name, setName] = useState(condition.name);
   const [support, setSupport] = useState<SupportConfig>(condition.support);
@@ -414,6 +415,7 @@ function ConditionForm({
   const failedRuns = ruleOf(support, 'failed_runs');
   const idle = ruleOf(support, 'idle_after_error');
   const answers = ruleOf(support, 'checkin_answer');
+  const estimate = ruleOf(support, 'estimated_state');
 
   const save = async (): Promise<void> => {
     if (!dirty || saving) return;
@@ -609,6 +611,67 @@ function ConditionForm({
               </div>
               {answers?.itemIds.length === 0 && (
                 <Alert tone="warning">Choose at least one answer, or switch this rule off.</Alert>
+              )}
+              <div className="row">
+                <Switch
+                  label="After the state estimate says struggling"
+                  on={estimate !== undefined}
+                  onToggle={(on) => {
+                    edit(
+                      withRule(
+                        support,
+                        'estimated_state',
+                        on ? defaultRule('estimated_state', []) : null,
+                      ),
+                    );
+                  }}
+                />
+                {estimate && (
+                  <>
+                    <label>
+                      Probability at least
+                      <input
+                        type="number"
+                        min={0.5}
+                        max={0.99}
+                        step={0.05}
+                        value={estimate.minProbability}
+                        onChange={(e) => {
+                          edit(
+                            withRule(support, 'estimated_state', {
+                              ...estimate,
+                              minProbability: Number(e.target.value),
+                            }),
+                          );
+                        }}
+                      />
+                    </label>
+                    <NumberField
+                      label="in estimates in a row"
+                      min={1}
+                      max={10}
+                      value={estimate.inARow}
+                      onChange={(inARow) => {
+                        edit(withRule(support, 'estimated_state', { ...estimate, inARow }));
+                      }}
+                    />
+                  </>
+                )}
+              </div>
+              {estimate && (
+                <p className="field-hint">
+                  The study’s model estimates once a minute whether the participant is struggling.
+                  {estimationModel
+                    ? ` This study uses ${estimationModel}.`
+                    : ' Choose a model under State estimation on the Setup tab first.'}{' '}
+                  Estimates are never shown to participants.
+                </p>
+              )}
+              {estimate && groupSize > 1 && (
+                <Alert tone="warning">
+                  The estimate rule works only in solo conditions: set the group size to 1, or
+                  switch this rule off.
+                </Alert>
               )}
             </div>
 

@@ -23,6 +23,8 @@ blob-report/
 __pycache__/
 *.pyc
 .venv/
+.pytest_cache/
+.ruff_cache/
 
 # OS and editors
 .DS_Store
@@ -34,3 +36,6 @@ BUILD_SPEC.md
 
 # Copied from node_modules by apps/web/scripts/copy-assets.mjs
 apps/web/public/pyodide/
+# Built by apps/web/scripts/face-assets.mjs; .cache holds the downloaded face model
+apps/web/public/face/
+apps/web/.cache/

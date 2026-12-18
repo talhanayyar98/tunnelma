@@ -36,7 +36,7 @@ export type EstimationSettings = z.infer<typeof EstimationSettings>;
 export const EstimateState = z
   .enum(['struggling', 'not_struggling', 'unknown'])
   .describe(
-    'struggling: the model expects a frustrated or confused check-in answer. not_struggling: any other. unknown: no estimate (the service was not reachable, or the task had just opened).',
+    'struggling: the model expects a frustrated or confused check-in answer. not_struggling: any other. unknown: no estimate, because the ML service did not answer or refused the request, or a lab model had no webcam or no mouse window in the last minute (see the error).',
   );
 export type EstimateState = z.infer<typeof EstimateState>;
 
@@ -53,7 +53,15 @@ export const CHECKIN_FEATURE_ITEMS = [
   'neutral',
 ] as const;
 
-const capitalised = (id: string): string => id.charAt(0).toUpperCase() + id.slice(1);
+/** The check-in features: 1 for the last answer in the last 15 minutes, 0 for the others. */
+export const CHECKIN_FEATURES = [
+  'checkinEngaged',
+  'checkinConfused',
+  'checkinFrustrated',
+  'checkinBored',
+  'checkinCurious',
+  'checkinNeutral',
+] as const satisfies readonly `checkin${Capitalize<(typeof CHECKIN_FEATURE_ITEMS)[number]>}`[];
 
 /**
  * Features of course-mode models, in order. Time is counted in whole minutes, so no timing finer
@@ -72,7 +80,7 @@ export const COURSE_FEATURES = [
   'editMinutes5m',
   'hiddenMinutes5m',
   'hintsOnTask',
-  ...CHECKIN_FEATURE_ITEMS.map((id) => `checkin${capitalised(id)}`),
+  ...CHECKIN_FEATURES,
 ] as const;
 export type CourseFeature = (typeof COURSE_FEATURES)[number];
 
@@ -100,3 +108,9 @@ export const BIOMETRIC_FEATURE_PATTERN =
 
 /** Minutes of recent activity the windowed features look at. */
 export const FEATURE_WINDOW_MINUTES = 5;
+
+/** How far back the check-in features look for the last answer, in minutes. */
+export const CHECKIN_FEATURE_MINUTES = 15;
+
+/** Minutes since a run, or idle after a failed one, count up to this. */
+export const FEATURE_MINUTES_CAP = 10;

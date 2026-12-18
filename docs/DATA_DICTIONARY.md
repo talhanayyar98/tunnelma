@@ -414,13 +414,13 @@ An estimate of the participant’s state by the study’s model. Made by the ser
 | `estimateId` | id |  | yes | Id of this estimate. |
 | `taskId` | text |  | yes | Task on screen. |
 | `model.id` | text |  | yes | Model id; it starts with the mode the model is for (course- or lab-). |
-| `model.version` | text |  | yes | Version of the model file, as the ML service reports it. |
-| `model.synthetic` | boolean |  | yes | True if the model was trained on synthetic data: it says nothing about real students. |
-| `state` | text |  | yes | struggling: the model expects a frustrated or confused check-in answer. not_struggling: any other. unknown: no estimate (the service was not reachable, or the task had just opened). Values: `struggling`, `not_struggling`, `unknown`. |
+| `model.version` | text |  | no | Version of the model file, as the ML service reports it; empty when the service was not asked or did not answer. |
+| `model.synthetic` | boolean |  | no | True if the model was trained on synthetic data: it says nothing about real students. Empty when the service was not asked or did not answer. |
+| `state` | text |  | yes | struggling: the model expects a frustrated or confused check-in answer. not_struggling: any other. unknown: no estimate, because the ML service did not answer or refused the request, or a lab model had no webcam or no mouse window in the last minute (see the error). Values: `struggling`, `not_struggling`, `unknown`. |
 | `probability` | number |  | no | Estimated probability that the participant is struggling; empty if unknown. |
-| `features` | object |  | yes | The feature values sent to the model, by name (JSON); see services/ml. |
+| `features` | object |  | yes | The feature values sent to the model, or that would have been sent, by name (JSON); see services/ml. |
 | `latencyMs` | number | ms | yes | Time the ML service took to answer. |
-| `error` | text |  | no | Why there is no estimate, such as the service not answering; empty otherwise. |
+| `error` | text |  | no | Why there is no estimate: the service not answering or refusing the request, or no_signals when a lab model had no webcam or no mouse window in the last minute. Empty otherwise. |
 
 ### `signal.face`
 
@@ -434,7 +434,7 @@ Webcam features of one 5-second window, computed in the browser (lab mode, with 
 | `faceShare` | number |  | yes | Share of the analysed frames in which a face was found. |
 | `eyeOpenness` | number |  | no | Mean eye openness: lid distance over eye width, both eyes (about 0.25–0.35 open, near 0 closed). Empty without a face. |
 | `blinks` | integer |  | yes | Blinks: eyes closing after being open. |
-| `irisH` | number |  | no | Mean horizontal iris position along the eye, from the outer (0) to the inner corner (1), both eyes. Empty without a face. |
+| `irisH` | number |  | no | Mean horizontal iris position along the eye, in eye widths, from the subject's right (0) to their left (1), averaged over both eyes; about 0.5 looking straight ahead. Empty without a face. |
 | `irisV` | number |  | no | Mean vertical iris position, in eye widths from the corner-to-corner line, positive towards the lower lid. Empty without a face. |
 | `gazeSpread` | number |  | no | Spread of the iris positions: standard deviation across frames, horizontal plus vertical. Empty without a face. |
 | `headYaw` | number | degrees | no | Mean head rotation about the vertical axis. |

@@ -18,5 +18,8 @@ One short record per major decision: the context, what was decided and what foll
 | [0012](0012-readable-links.md) | Readable links for studies, task sets and sessions | Accepted |
 | [0013](0013-live-connection.md) | A live connection for group sessions | Accepted |
 | [0014](0014-groups-and-attribution.md) | Groups, and whose work each event records | Accepted |
+| [0015](0015-generated-hints.md) | Generated hints from a language model | Accepted |
+| [0016](0016-state-estimation.md) | State estimation and the ML service | Accepted |
+| [0017](0017-webcam-and-mouse-features.md) | Webcam and mouse features in lab studies | Accepted |
 
 Template: copy an existing record, keep the headings (Context, Decision, Consequences) and give it the next number.

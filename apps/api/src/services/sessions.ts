@@ -1,8 +1,13 @@
-import type { SessionClient, StartSessionResponse } from '@tunnelma/shared';
+import type {
+  ConsentChoices,
+  SessionClient,
+  Signals,
+  StartSessionResponse,
+} from '@tunnelma/shared';
 import { newId } from '@tunnelma/shared';
 
 import type { AppContext } from '../context';
-import type { Collections, ParticipantDoc, SessionDoc } from '../db';
+import type { Collections, ParticipantDoc, SessionDoc, StudyDoc } from '../db';
 import { toSession } from '../db/mappers';
 import { HttpError } from '../http';
 import { dueForms, pendingAfter } from './questionnaires';
@@ -92,9 +97,12 @@ export async function startSession(
     await ctx.c.sessions.insertOne(session);
   }
 
-  const [versions, questionnaires] = await Promise.all([
+  const [versions, questionnaires, consent] = await Promise.all([
     versionsByKey(ctx.c, session.tasks),
     dueForms(ctx, study, session, 'pre'),
+    study.mode === 'lab'
+      ? ctx.c.consents.findOne({ participantId: participant._id }, { sort: { givenAt: -1 } })
+      : null,
   ]);
   const tasks = session.tasks.flatMap(({ id, version }) => {
     const task = versions.get(versionKey(id, version));
@@ -114,7 +122,19 @@ export async function startSession(
     groupSize: condition.groupSize,
     questionnaires,
     generatedHints: condition.support.type === 'llm' ? (study.llm?.provider ?? null) : null,
+    signals: sessionSignals(study, consent?.choices ?? null),
   };
+}
+
+/** The signals a session records: in lab mode, those the study enables and the participant chose. */
+export function sessionSignals(
+  study: Pick<StudyDoc, 'mode' | 'signals'>,
+  choices: ConsentChoices | null,
+): Signals {
+  const lab = study.mode === 'lab';
+  const mouse = lab && study.signals.mouse && choices?.mouse === true;
+  const face = lab && study.signals.face && choices?.face === true;
+  return { mouse, face, faceBlendshapes: face && study.signals.faceBlendshapes };
 }
 
 /** Ends the participant's session. Ending an ended session changes nothing. */

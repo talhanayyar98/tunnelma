@@ -23,7 +23,7 @@ export function RunOutput({
   by?: string;
 }): ReactNode {
   return (
-    <div className="panel" data-testid="output">
+    <div className="panel" data-testid="output" data-signal-area="output">
       <section className="panel-col" aria-label="Test results">
         <h2 className="panel-head">
           <Icon name="beaker" size={14} /> Test results

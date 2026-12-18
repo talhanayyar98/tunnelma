@@ -280,7 +280,7 @@ export function Workspace({ session, onFinish, onWithdrawn, live, group }: Props
 
       <div className="panes">
         <div className="side">
-          <article className="brief" aria-labelledby="task-title">
+          <article className="brief" aria-labelledby="task-title" data-signal-area="task">
             <div className="brief-scroll">
               <TaskBrief
                 task={task}

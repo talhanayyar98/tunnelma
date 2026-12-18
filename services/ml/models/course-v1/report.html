@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Training report: course-v1</title>
+<style>
+body { font: 15px/1.5 system-ui, sans-serif; color: #0f172a; margin: 2rem auto; max-width: 60rem;
+  padding: 0 1rem; }
+h1 { font-size: 1.6rem; margin-bottom: 0.2rem; }
+h2 { font-size: 1.15rem; margin-top: 2rem; border-bottom: 1px solid #e2e8f0; }
+table { border-collapse: collapse; margin: 0.5rem 0; }
+th, td { padding: 0.25rem 0.7rem; border-bottom: 1px solid #e2e8f0; text-align: right; }
+th:first-child, td:first-child { text-align: left; }
+.note { background: #fef3c7; border-left: 4px solid #f59e0b; padding: 0.6rem 0.9rem; }
+.muted { color: #64748b; }
+code { font-size: 0.9em; }
+</style>
+</head>
+<body>
+<h1>Training report: course-v1</h1>
+<p class="muted">course model, version 3808ddf258c5</p>
+<p class="note"><strong>Synthetic data.</strong> This model learned the rules of the seed script's made-up participants. It says nothing about real students.</p>
+<h2>Data</h2>
+<p>Synthetic sessions from Tunnelma&#x27;s seed script (pnpm seed --training-data, seed 20261218): 96 made-up participants, a third each fluent, steady and struggling, three sessions of the seven bundled tasks. A hidden strain level drives both their behaviour and their check-in answers.</p>
+<table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td>Rows (answered check-ins)</td><td>590</td></tr><tr><td>Participants</td><td>94</td></tr><tr><td>Labelled struggling</td><td>228 (39%)</td></tr><tr><td>Features</td><td>18</td></tr></tbody></table>
+<h2>Cross-validation against the baselines</h2>
+<p>Mean ± standard deviation over the folds. Each fold is scored on participants the model did
+not see.</p>
+<table><thead><tr><th></th><th>Macro-F1</th><th>Balanced accuracy</th><th>Accuracy</th><th>ROC AUC</th></tr></thead><tbody><tr><td>Model</td><td>0.66 ± 0.03</td><td>0.67 ± 0.04</td><td>0.67 ± 0.03</td><td>0.72 ± 0.04</td></tr><tr><td>Always the most common label</td><td>0.38 ± 0.00</td><td>0.50 ± 0.00</td><td>0.61 ± 0.01</td><td>–</td></tr><tr><td>The last check-in answer</td><td>0.56 ± 0.05</td><td>0.56 ± 0.05</td><td>0.61 ± 0.05</td><td>0.56 ± 0.05</td></tr></tbody></table>
+<h2>Each fold</h2>
+<table><thead><tr><th>Model</th><th>Macro-F1</th><th>Balanced accuracy</th><th>Accuracy</th><th>ROC AUC</th></tr></thead><tbody><tr><td>Fold 1 (118 rows, 17 people)</td><td>0.72</td><td>0.75</td><td>0.73</td><td>0.79</td></tr><tr><td>Fold 2 (118 rows, 19 people)</td><td>0.63</td><td>0.64</td><td>0.64</td><td>0.71</td></tr><tr><td>Fold 3 (116 rows, 22 people)</td><td>0.66</td><td>0.67</td><td>0.67</td><td>0.69</td></tr><tr><td>Fold 4 (116 rows, 17 people)</td><td>0.64</td><td>0.64</td><td>0.66</td><td>0.69</td></tr><tr><td>Fold 5 (122 rows, 19 people)</td><td>0.66</td><td>0.66</td><td>0.66</td><td>0.69</td></tr></tbody></table>
+<h2>Confusion matrix (every row, predicted by the fold that held it out)</h2>
+<table><thead><tr><th>Answer \ predicted</th><th>not_struggling</th><th>struggling</th></tr></thead><tbody><tr><td>not_struggling</td><td>245</td><td>117</td></tr><tr><td>struggling</td><td>77</td><td>151</td></tr></tbody></table>
+<h2>Coefficients of the final model (fitted on every row)</h2>
+<p>On standardised features: a positive coefficient raises the probability of struggling.</p>
+<table><thead><tr><th>Feature</th><th>Coefficient</th><th>log1p</th><th>Mean</th><th>Std</th></tr></thead><tbody><tr><td>failedRuns5m</td><td>+0.928</td><td>yes</td><td>0.488</td><td>0.488</td></tr><tr><td>failedRunsInARow</td><td>+0.531</td><td>yes</td><td>0.521</td><td>0.546</td></tr><tr><td>runs5m</td><td>-0.489</td><td>yes</td><td>0.519</td><td>0.491</td></tr><tr><td>bestPassShare</td><td>+0.234</td><td></td><td>0.181</td><td>0.299</td></tr><tr><td>lastPassShare</td><td>-0.197</td><td></td><td>0.148</td><td>0.285</td></tr><tr><td>hintsOnTask</td><td>+0.182</td><td>yes</td><td>0.134</td><td>0.317</td></tr><tr><td>editMinutes5m</td><td>-0.169</td><td>yes</td><td>0.688</td><td>0.529</td></tr><tr><td>minutesOnTask</td><td>+0.135</td><td>yes</td><td>1.107</td><td>0.667</td></tr><tr><td>hiddenMinutes5m</td><td>+0.125</td><td>yes</td><td>0.213</td><td>0.445</td></tr><tr><td>errorRuns5m</td><td>-0.125</td><td>yes</td><td>0.244</td><td>0.405</td></tr><tr><td>checkinFrustrated</td><td>-0.105</td><td></td><td>0.132</td><td>0.339</td></tr><tr><td>idleMinutesAfterFail</td><td>-0.095</td><td>yes</td><td>0.241</td><td>0.405</td></tr><tr><td>checkinCurious</td><td>-0.078</td><td></td><td>0.059</td><td>0.236</td></tr><tr><td>checkinEngaged</td><td>-0.074</td><td></td><td>0.158</td><td>0.364</td></tr><tr><td>checkinBored</td><td>+0.072</td><td></td><td>0.014</td><td>0.116</td></tr><tr><td>minutesSinceRun</td><td>+0.051</td><td>yes</td><td>0.589</td><td>0.468</td></tr><tr><td>checkinNeutral</td><td>+0.044</td><td></td><td>0.085</td><td>0.279</td></tr><tr><td>checkinConfused</td><td>-0.001</td><td></td><td>0.136</td><td>0.342</td></tr></tbody></table>
+<h2>Settings</h2>
+<table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td>Model</td><td>logistic regression (scikit-learn, lbfgs), balanced class weights</td></tr><tr><td>Regularisation alpha (1/C)</td><td>1.0</td></tr><tr><td>Cross-validation</td><td>5 folds, split by participant, stratified by label</td></tr><tr><td>Seed</td><td>20261218</td></tr><tr><td>Threshold</td><td>struggling at a probability of 0.5 or more</td></tr><tr><td>scikit-learn</td><td>1.10.0</td></tr><tr><td>Training table SHA-256</td><td>8c5239ea2f5293c88799ec0e9a7c3ef894ace7e24fba37155f0e7814562764db</td></tr></tbody></table>
+</body>
+</html>
