@@ -15,6 +15,8 @@ import {
   DEMO_JOIN_CODE,
   DEMO_SESSIONS,
   PLANS,
+  TRAINING_PARTICIPANTS,
+  TRAINING_SPEC,
   buildDemo,
   insertDemo,
   removeSynthetic,
@@ -364,6 +366,26 @@ describe('buildDemo', () => {
     const shape = (d: Demo): unknown =>
       sessionsOf(d).map((s) => s.events.map((e) => [e.type, e.clientMono, e.clientTs]));
     expect(shape(again)).toEqual(shape(demo));
+  });
+});
+
+describe('the training-data study', () => {
+  it('is closed, with a third of each profile doing all sessions, before now', () => {
+    const data = buildDemo({ researcherId: newId(), tasks, run, now: NOW, spec: TRAINING_SPEC });
+    expect(data.study).toMatchObject({ status: 'closed', closedAt: NOW, synthetic: true });
+    expect(data.taskSets).toEqual([]);
+    expect(data.questionnaires).toEqual([]);
+    expect(data.participants).toHaveLength(TRAINING_PARTICIPANTS);
+    const profiles = data.participants.map((p) => p.plan.profile);
+    for (const profile of ['fluent', 'steady', 'struggling'] as const) {
+      expect(profiles.filter((p) => p === profile)).toHaveLength(TRAINING_PARTICIPANTS / 3);
+    }
+    const sessions = sessionsOf(data);
+    expect(sessions.every((s) => (s.session.endedAt?.getTime() ?? 0) < NOW.getTime())).toBe(true);
+    const answered = sessions
+      .flatMap((s) => s.sim.events)
+      .filter((e) => e.type === 'checkin.response' && e.payload.outcome === 'answered');
+    expect(answered.length).toBeGreaterThan(400);
   });
 });
 

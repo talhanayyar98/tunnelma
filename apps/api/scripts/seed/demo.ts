@@ -1,5 +1,14 @@
-/** The demo study and its synthetic participants, as MongoDB documents. */
-import type { QuestionnaireAnswer, SessionClient, SupportConfig } from '@tunnelma/shared';
+/**
+ * The demo study and its synthetic participants, as MongoDB documents; with the same simulation,
+ * the larger training-data study that the course model course-v1 was trained on.
+ */
+import type {
+  CheckinConfig,
+  QuestionnaireAnswer,
+  SessionClient,
+  StudyStatus,
+  SupportConfig,
+} from '@tunnelma/shared';
 import {
   ClientEvent,
   DEFAULT_ASSIGNMENT,
@@ -126,6 +135,72 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
+/** What one synthetic study is made of; the simulation and everything else is shared. */
+export interface DemoSpec {
+  title: string;
+  slug: string;
+  joinCode: string;
+  description: string;
+  consentText: string;
+  status: Extract<StudyStatus, 'active' | 'closed'>;
+  seed: number;
+  plans: DemoPlan[];
+  checkins: CheckinConfig;
+  /** Task sets for its sessions (the demo), or sessions listed without one. */
+  taskSets: boolean;
+  questionnaires: boolean;
+  /** First sessions start this many days before now, this many participants a day. */
+  daysAgo: number;
+  perDay: number;
+}
+
+export const DEMO_SPEC: DemoSpec = {
+  title: 'Demo: introductory Python',
+  slug: DEMO_SLUG,
+  joinCode: DEMO_JOIN_CODE,
+  description:
+    'Made-up sessions from the seed script, for trying the researcher pages. Join with the code to try the student side.',
+  consentText: CONSENT_TEXT,
+  status: 'active',
+  seed: SEED,
+  plans: PLANS,
+  checkins: { ...DEFAULT_CHECKIN_CONFIG, sliders: true },
+  taskSets: true,
+  questionnaires: true,
+  daysAgo: 13,
+  perDay: 4,
+};
+
+export const TRAINING_JOIN_CODE = 'FEAT26';
+export const TRAINING_PARTICIPANTS = 96;
+
+/**
+ * The data course-v1 is trained on (`pnpm seed --training-data`): 96 participants, a third of each
+ * profile, all three sessions, check-ins every two minutes or so. Closed, so nobody joins it.
+ */
+export const TRAINING_SPEC: DemoSpec = {
+  title: 'Demo: estimation training data',
+  slug: 'demo-estimation-training-data',
+  joinCode: TRAINING_JOIN_CODE,
+  description:
+    'Made-up sessions from the seed script, for training and checking state estimation models. Export it and run pnpm ml:dataset.',
+  consentText: `## Training data
+
+The sessions in this study were made up by the seed script, to train the demo state estimation
+model course-v1. None of them comes from a real person. The study is closed.`,
+  status: 'closed',
+  seed: 20_261_218,
+  plans: Array.from({ length: TRAINING_PARTICIPANTS }, (_, i) => ({
+    profile: (['fluent', 'steady', 'struggling'] as const)[i % 3] ?? 'steady',
+    sessions: ALL,
+  })),
+  checkins: { ...DEFAULT_CHECKIN_CONFIG, intervalSec: 120, jitterSec: 20, minGapSec: 60 },
+  taskSets: false,
+  questionnaires: false,
+  daysAgo: 20,
+  perDay: 16,
+};
+
 export interface DemoSession {
   session: SessionDoc;
   events: EventDoc[];
@@ -160,18 +235,20 @@ export function buildDemo(options: {
   tasks: Map<string, TaskSource>;
   run: RunPython;
   now: Date;
+  spec?: DemoSpec;
 }): Demo {
-  const random = new Random(SEED);
+  const spec = options.spec ?? DEMO_SPEC;
+  const random = new Random(spec.seed);
   const taskOf = (id: string): TaskSource => {
     const task = options.tasks.get(id);
     if (!task) throw new Error(`Task ${id} is missing.`);
     return task;
   };
-  const firstDay = Math.floor(options.now.getTime() / DAY) * DAY - 13 * DAY;
+  const firstDay = Math.floor(options.now.getTime() / DAY) * DAY - spec.daysAgo * DAY;
   const createdAt = new Date(firstDay - DAY + 10 * HOUR);
   const synthetic = true;
 
-  const taskSets = DEMO_SESSIONS.map((s, i): TaskSetDoc => ({
+  const taskSets = (spec.taskSets ? DEMO_SESSIONS : []).map((s, i): TaskSetDoc => ({
     _id: newId(createdAt.getTime()),
     slug: slugFrom(`Demo ${String(i + 1)} ${s.title}`, 'task-set'),
     title: `Demo ${String(i + 1)}: ${s.title.toLowerCase()}`,
@@ -185,18 +262,22 @@ export function buildDemo(options: {
   const studyId = newId(createdAt.getTime());
   const study: StudyDoc = {
     _id: studyId,
-    slug: DEMO_SLUG,
-    title: 'Demo: introductory Python',
-    description:
-      'Made-up sessions from the seed script, for trying the researcher pages. Join with the code to try the student side.',
+    slug: spec.slug,
+    title: spec.title,
+    description: spec.description,
     mode: 'course',
-    status: 'active',
-    joinCode: DEMO_JOIN_CODE,
+    status: spec.status,
+    joinCode: spec.joinCode,
     signals: { mouse: false, face: false, faceBlendshapes: false },
     consentVersions: [
-      { version: 1, text: CONSENT_TEXT, sha256: sha256(CONSENT_TEXT), publishedAt: createdAt },
+      {
+        version: 1,
+        text: spec.consentText,
+        sha256: sha256(spec.consentText),
+        publishedAt: createdAt,
+      },
     ],
-    checkins: { ...DEFAULT_CHECKIN_CONFIG, sliders: true },
+    checkins: spec.checkins,
     schedule: DEMO_SESSIONS.map((s, i) => ({
       title: s.title,
       taskSetId: taskSets[i]?._id ?? null,
@@ -210,7 +291,7 @@ export function buildDemo(options: {
     estimation: null,
     retentionDays: null,
     openedAt: createdAt,
-    closedAt: null,
+    closedAt: spec.status === 'closed' ? options.now : null,
     dataDeletedAt: null,
     createdBy: options.researcherId,
     createdAt,
@@ -231,7 +312,8 @@ export function buildDemo(options: {
     condition('No support', { ...DEFAULT_SUPPORT, type: 'none' }),
     condition('Scripted hints', { ...DEFAULT_SUPPORT, type: 'scripted', templates: TEMPLATES }),
   ];
-  const questionnaires = QUESTIONNAIRE_TEMPLATES.map((template, order): QuestionnaireDoc => ({
+  const templates = spec.questionnaires ? QUESTIONNAIRE_TEMPLATES : [];
+  const questionnaires = templates.map((template, order): QuestionnaireDoc => ({
     _id: newId(createdAt.getTime()),
     studyId,
     title: template.questionnaire.title,
@@ -251,12 +333,14 @@ export function buildDemo(options: {
     synthetic,
   }));
   const [tlx, acceptance] = questionnaires;
-  if (!tlx || !acceptance) throw new Error('The questionnaire templates are missing.');
+  if (spec.questionnaires && (!tlx || !acceptance)) {
+    throw new Error('The questionnaire templates are missing.');
+  }
 
   // Block randomisation, as the API does it: each block holds each condition equally often.
   const blockSize = blockSizeOf(study.assignment, conditions.length);
   const allocations = Array.from(
-    { length: Math.ceil(PLANS.length / blockSize) },
+    { length: Math.ceil(spec.plans.length / blockSize) },
     (_, i): AllocationDoc => ({
       _id: `${studyId}:real:${String(i + 1)}`,
       studyId,
@@ -267,19 +351,19 @@ export function buildDemo(options: {
         blockSize,
         (n) => random.int(0, n - 1),
       ),
-      next: Math.min(blockSize, PLANS.length - i * blockSize),
+      next: Math.min(blockSize, spec.plans.length - i * blockSize),
     }),
   );
 
   const audit: AuditDoc[] = [];
-  const participants = PLANS.map((plan, index): DemoParticipant => {
+  const participants = spec.plans.map((plan, index): DemoParticipant => {
     const block = Math.floor(index / blockSize);
     const conditionId = allocations[block]?.order[index % blockSize] ?? '';
     const support = conditions.find((c) => c._id === conditionId)?.support ?? DEFAULT_SUPPORT;
     // First sessions on the first four days, in the morning or the afternoon (UTC).
     let startMs =
       firstDay +
-      Math.floor(index / 4) * DAY +
+      Math.floor(index / spec.perDay) * DAY +
       (index % 2 ? 12 : 8) * HOUR +
       random.int(0, 150) * MINUTE +
       random.int(0, 59_999);
@@ -335,7 +419,7 @@ export function buildDemo(options: {
       // acceptance one after the last.
       const answered: Timed[] = [];
       const last = k === plan.sessions.length - 1;
-      if (sim.ending === 'finished' && !(plan.skipsQuestionnaires && last)) {
+      if (tlx && acceptance && sim.ending === 'finished' && !(plan.skipsQuestionnaires && last)) {
         let at = ended - startMs + random.between(1_000, 4_000);
         const due = sessionIndex === DEMO_SESSIONS.length ? [tlx, acceptance] : [tlx];
         for (const q of due) {
@@ -453,7 +537,7 @@ export function buildDemo(options: {
         studyId,
         participantId,
         version: 1,
-        sha256: sha256(CONSENT_TEXT),
+        sha256: sha256(spec.consentText),
         choices: {},
         givenAt: joinedAt,
         withdrawnAt,
@@ -662,10 +746,10 @@ export async function insertDemo(c: Collections, demo: Demo): Promise<void> {
   // Real studies and sets keep their slugs; the demo takes the next free ones.
   for (const set of demo.taskSets) set.slug = await taskSetSlug(c, set.slug);
   demo.study.slug = await studySlug(c, demo.study.slug);
-  await c.taskSets.insertMany(demo.taskSets);
+  if (demo.taskSets.length > 0) await c.taskSets.insertMany(demo.taskSets);
   await c.studies.insertOne(demo.study);
   await c.conditions.insertMany(demo.conditions);
-  await c.questionnaires.insertMany(demo.questionnaires);
+  if (demo.questionnaires.length > 0) await c.questionnaires.insertMany(demo.questionnaires);
   await c.allocations.insertMany(demo.allocations);
   await c.counters.insertOne({
     _id: `participants:${demo.study._id}`,

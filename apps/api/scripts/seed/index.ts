@@ -4,9 +4,11 @@
  * drop out and one of whom withdraws; and a pair-programming demo (join code TEAM22, two pair
  * conditions) with nine synthetic pairs and one participant who worked alone.
  *
- *   pnpm seed            add the demo data
- *   pnpm seed --reset    remove the synthetic data, then add it again
- *   pnpm seed --remove   remove the synthetic data and stop
+ *   pnpm seed                  add the demo data
+ *   pnpm seed --reset          remove the synthetic data, then add it again
+ *   pnpm seed --remove         remove the synthetic data and stop
+ *   pnpm seed --training-data  also add the study course-v1 was trained on (96 participants,
+ *                              closed; join code FEAT26). Export it and run pnpm ml:dataset.
  *
  * Everything it makes is marked `synthetic: true`. The admin account is admin@example.org unless
  * --email says otherwise; its password comes from RESEARCHER_PASSWORD, or a random one is printed
@@ -24,19 +26,27 @@ import { createDatabase } from '../../src/db';
 import { prepareDatabase } from '../../src/db/migrations';
 import { generatePassword } from '../../src/services/passwords';
 import { createResearcher } from '../../src/services/researchers';
-import { DEMO_JOIN_CODE, buildDemo, insertDemo, removeSynthetic } from './demo';
+import {
+  DEMO_JOIN_CODE,
+  TRAINING_JOIN_CODE,
+  TRAINING_SPEC,
+  buildDemo,
+  insertDemo,
+  removeSynthetic,
+} from './demo';
 import { PAIRS_JOIN_CODE, buildPairsDemo, insertPairsDemo } from './pairs';
 
 const { values } = parseArgs({
   options: {
     reset: { type: 'boolean', default: false },
     remove: { type: 'boolean', default: false },
+    'training-data': { type: 'boolean', default: false },
     email: { type: 'string', default: 'admin@example.org' },
   },
 });
 const email = z.email().safeParse(values.email);
 if (!email.success) {
-  console.error('Usage: seed [--reset | --remove] [--email <admin email>]');
+  console.error('Usage: seed [--reset | --remove] [--training-data] [--email <admin email>]');
   process.exit(1);
 }
 
@@ -56,7 +66,9 @@ try {
   }
 
   if (!values.remove) {
-    for (const joinCode of [DEMO_JOIN_CODE, PAIRS_JOIN_CODE]) {
+    const training = values['training-data'];
+    const joinCodes = [DEMO_JOIN_CODE, PAIRS_JOIN_CODE, ...(training ? [TRAINING_JOIN_CODE] : [])];
+    for (const joinCode of joinCodes) {
       const taken = await c.studies.findOne({ joinCode });
       if (taken) {
         throw new Error(
@@ -113,6 +125,18 @@ try {
       `Created "${pairs.study.title}" (join code ${PAIRS_JOIN_CODE}) with ${String(pairs.participants.length)} synthetic participants in ${String(pairs.groups.length)} pairs:`,
     );
     for (const line of pairs.summary) console.log(`  ${line}`);
+
+    if (training) {
+      const data = buildDemo({ researcherId: admin._id, tasks, run, now, spec: TRAINING_SPEC });
+      await insertDemo(c, data);
+      const sessions = data.participants.flatMap((p) => p.sessions);
+      const answered = sessions
+        .flatMap((s) => s.sim.events)
+        .filter((e) => e.type === 'checkin.response' && e.payload.outcome === 'answered').length;
+      console.log(
+        `Created "${data.study.title}" (closed) with ${String(data.participants.length)} synthetic participants, ${String(sessions.length)} sessions and ${String(answered)} answered check-ins.`,
+      );
+    }
   }
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);
