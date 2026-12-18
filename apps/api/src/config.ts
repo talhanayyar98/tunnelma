@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { DEFAULT_GEMINI_MODEL, LlmModel } from '@tunnelma/shared';
@@ -63,9 +64,44 @@ const Env = z
 
 export type Config = z.infer<typeof Env>;
 
+/**
+ * Settings that may come from a file instead, named in NAME_FILE: how Docker secrets reach the
+ * API, so the values do not show in `docker inspect` or the process environment.
+ */
+export const FILE_SETTINGS = ['MONGODB_URI', 'GEMINI_API_KEY', 'OPENAI_COMPAT_API_KEY'] as const;
+
+/** Replaces each NAME_FILE with the file's contents as NAME. An empty file counts as unset. */
+function readFileSettings(
+  env: NodeJS.ProcessEnv,
+  readFile: (file: string) => string,
+): NodeJS.ProcessEnv {
+  const out: NodeJS.ProcessEnv = { ...env };
+  const problems: string[] = [];
+  for (const name of FILE_SETTINGS) {
+    const file = env[`${name}_FILE`];
+    if (file === undefined || file === '') continue;
+    if (env[name] !== undefined && env[name] !== '') {
+      problems.push(`✖ Set ${name} or ${name}_FILE, not both.`);
+      continue;
+    }
+    try {
+      out[name] = readFile(file).trim();
+    } catch (error) {
+      problems.push(
+        `✖ ${name}_FILE: cannot read ${file} (${error instanceof Error ? error.message : String(error)}).`,
+      );
+    }
+  }
+  if (problems.length > 0) throw new Error(`Invalid environment:\n${problems.join('\n')}`);
+  return out;
+}
+
 /** Reads the API's settings from the environment. Throws with every problem listed. */
-export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
-  const parsed = Env.safeParse(env);
+export function loadConfig(
+  env: NodeJS.ProcessEnv = process.env,
+  readFile: (file: string) => string = (file) => readFileSync(file, 'utf8'),
+): Config {
+  const parsed = Env.safeParse(readFileSettings(env, readFile));
   if (!parsed.success) {
     throw new Error(`Invalid environment:\n${z.prettifyError(parsed.error)}`);
   }
