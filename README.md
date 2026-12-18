@@ -51,7 +51,7 @@ Tunnelma is built to be that tool.
 | Self-reports | emotion check-ins, post-session questionnaires | No | On |
 | Collaboration | shared-editor turns, chat messages (group mode) | No | On in group mode |
 | Mouse | movement, clicks (lab studies only) | No | **Off** |
-| Webcam | face and gaze landmarks (computed in the browser; no video stored) | Yes | **Off** |
+| Webcam | eye openness, blinks, gaze and head movement (computed in the browser; no video or images stored) | Yes | **Off** |
 | AI support | hints shown, why they were triggered, student ratings | No | Per condition |
 
 All events share one clock, so every source lines up on the same timeline.
@@ -65,7 +65,7 @@ flowchart LR
   subgraph Browser
     E[Code editor + runner]
     C[Check-ins & questionnaires]
-    S[Optional signals: mouse, webcam landmarks]
+    S[Optional signals: mouse, webcam features]
   end
   E & C & S -->|timestamped event batches| API[API server<br/>Node.js + TypeScript]
   API <--> DB[(MongoDB)]
@@ -80,7 +80,7 @@ flowchart LR
 - **Frontend:** Next.js, React, TypeScript; Monaco editor (the editor inside VS Code)
 - **Code runner:** pluggable; Python in the browser via Pyodide first, more languages later
 - **API:** Node.js, Express, TypeScript, WebSockets for live group sessions
-- **ML service:** Python, FastAPI; sequence model estimating learner states from event and signal streams
+- **ML service:** Python, FastAPI; models that estimate whether a learner is struggling from task-level events and, in lab studies, webcam and mouse features
 - **Database:** MongoDB (EU region)
 - **AI hints:** an LLM called only from the server, with the minimum needed context and no raw biometric data
 
@@ -92,7 +92,7 @@ Tunnelma is a **research instrument**, and it is designed to stay on the right s
 
 - **Camera-optional by design.** Everything works without a webcam. Webcam-based signals are off by default and meant only for consented research studies.
 - **Non-biometric first.** In real courses, use non-biometric signals only: self-reports and task-level coding events (runs, errors, test results). The EU AI Act prohibits AI that infers emotions from biometric data in education institutions, apart from medical or safety uses, and the European Commission's guidelines count keystroke and movement patterns as biometric too. So mouse capture and typing-rhythm features are lab-only, like the webcam.
-- **No video stored.** Face and gaze landmarks are computed in the browser. Raw video never leaves the device.
+- **No video stored.** Webcam features such as blinks and gaze are computed in the browser. Video, images and face landmarks never leave the device.
 - **Transparent support.** Every hint shows the reason it appeared. Students can rate or dismiss it.
 - **Pseudonymous data.** Exports use pseudonymous IDs, and participants can withdraw and have their data deleted.
 - **EU data residency.** Data is stored in the EU.
@@ -119,6 +119,12 @@ Tunnelma is a **research instrument**, and it is designed to stay on the right s
 - [ ] Pair/group mode: shared editor, chat, group timeline
 - [ ] Group-level prompts and collaboration scripts
 - [ ] Group-level emotion and engagement views on the dashboard
+
+**Phase 4: Adaptive support and optional ML**
+
+- [ ] AI-generated hints with an output check, a scripted fallback and every prompt and reply logged
+- [ ] State estimation from task-level events in courses, and with webcam and mouse features in lab studies
+- [ ] Webcam and mouse features computed in the browser, with consent, in lab studies only
 
 ---
 
