@@ -2,7 +2,7 @@
 
 ## Phase 4: Adaptive support and optional ML
 
-Status: in progress on branch `phase-4`. Plan approved on 2026-12-18 ([plans/phase-4.md](plans/phase-4.md)). Steps 1–3 of the plan's order of work, review point A (generated hints end to end), are merged into `main` (PR #8). Step 4, the ML service, is done; step 5 adds the course model and estimates. The ADRs, the ethics note and the README follow in step 7.
+Status: in progress on branch `phase-4`. Plan approved on 2026-12-18 ([plans/phase-4.md](plans/phase-4.md)). Steps 1–3 of the plan's order of work, review point A (generated hints end to end), are merged into `main` (PR #8). Step 4, the ML service, and step 5, the course model and estimates (review point B), are done. Step 6 adds the lab signals; the ADRs, the ethics notes and the README follow in step 7.
 
 ### Done so far
 
@@ -27,6 +27,14 @@ Status: in progress on branch `phase-4`. Plan approved on 2026-12-18 ([plans/pha
   - The guard: `app/features.json` is generated from the allowlist in `packages/shared` (`pnpm ml:features`, checked by `pnpm check` and CI). A course model with a feature outside it stops the service, and a request that sends a course model a keystroke, mouse or face feature is refused. A Vitest test checks that no course feature name suggests those signals.
   - `pnpm ml:dev` (127.0.0.1:4100) and `pnpm ml:check` (ruff and pytest). 79 pytest tests.
   - Docker: an `ml` service with no published port, on an internal network shared only with the API. CI runs ruff and pytest in a new job, and the Docker job checks that the API reaches the service and the web app does not.
+- **Course features** (`apps/api/src/services/ml/features.ts`): the 18 features of the plan's table, counted on a grid of whole session minutes from events before the moment estimated. Edits count only as minutes with an edit. A test checks that adding signal events, or moving edits within their minute, changes nothing (guard 3). In a group, the work (task changes, edits, runs) is the group's and the rest (check-ins, visibility, hints) the member's own.
+- **Training data:** `pnpm ml:dataset export.zip` turns a study export into one row per answered check-in, with the features of the moment it appeared and the answer as the label. `pnpm seed --training-data` adds a closed synthetic study of 96 participants to train on; the demo study is unchanged.
+- **Training** (`pnpm ml:train`): checks the table (a course model gets no keystroke, mouse or face column, guard 2), cross-validates logistic regression in five folds split by participant against two baselines, fits on every row and writes `model.json`, an HTML report and a first model card. The same table and seed give the same model, and the service's probabilities match training's.
+- **`course-v1`:** trained on the synthetic study (590 rows from 94 participants). On participants it has not seen: macro-F1 0.66 and ROC AUC 0.72, against 0.56 for repeating the last check-in answer. Its card says what that does and does not show. The training table ships with it, and a test rebuilds the model from it.
+- **Estimates:** in studies that choose a model, the support poll asks it once per whole session minute (from the second minute) about the task on screen and stores a `state.estimate` event with the features sent. The client waits 2 s at most; when the service is down the estimate is `unknown` with the error. The client refuses to ask a lab model for a course study (guard 5). `ML_URL` sets the address (Compose: `http://ml:4100`); the API says at startup whether the service answers.
+- **The `estimated_state` rule** reads those estimates in the same poll, with the same limits as the other rules; its default is 0.7, twice in a row. Group conditions cannot use it.
+- **Researcher side:** "State estimation" on the Setup tab lists the service's models that suit the study's mode, marks synthetic ones and shows the model card (`GET /ml/models`); the choice is fixed once the study opens. The Conditions tab has the estimate rule. Session timelines have an Estimates lane.
+- **Tests:** 100 pytest tests; API tests for the client, estimates (solo and group), the rule and the models route; end-to-end test 2 (`estimates.spec.ts`), for which Playwright and CI start the ML service.
 
 ### Changes from the plan so far
 
@@ -36,6 +44,10 @@ Status: in progress on branch `phase-4`. Plan approved on 2026-12-18 ([plans/pha
 - The feature allowlist is in `packages/shared/src/ml.ts`, not `ml/features.ts`.
 - The ML service's tests use `httpx2` instead of `httpx`: Starlette's test client now warns that `httpx` is deprecated.
 - uv skips releases from the last day (`exclude-newer`), as pnpm's release-age check does.
+- An estimate describes the start of a session minute, from the events before it, and is made at the first poll in that minute. No estimate is stored for a minute in which the task on screen opened, rather than an `unknown` one, so `unknown` means only that the service did not answer.
+- `state.estimate` may leave out the model's version and `synthetic` flag when the service did not answer, instead of guessing them.
+- scikit-learn 1.10 takes `alpha` (1/C) for regularisation; the report and card say so.
+- The model card is shown as plain text on the Setup tab, since the Markdown renderer has no tables.
 
 ## Phase 3: Collaboration
 
