@@ -24,7 +24,7 @@ const MODES: { mode: StudyMode; icon: IconName; title: string; text: string }[] 
     mode: 'lab',
     icon: 'beaker',
     title: 'Lab',
-    text: 'Can also record webcam and mouse features, where participants agree (from Phase 4).',
+    text: 'Can also record webcam and mouse features, for participants who agree to them.',
   },
 ];
 
