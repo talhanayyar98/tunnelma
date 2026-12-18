@@ -76,6 +76,16 @@ jobs:
       - run: docker compose up --detach --wait
       - name: Web app reaches the API and the database
         run: curl --fail --silent --show-error http://127.0.0.1:3000/api/health | grep '"database":"up"'
+      - name: The API reaches the ML service
+        run: >-
+          docker compose exec -T api node -e "fetch('http://ml:4100/health').then((r) =>
+          process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      - name: Nothing else reaches the ML service
+        run: |
+          if docker compose exec -T web node -e "fetch('http://ml:4100/health').then(() => process.exit(0), () => process.exit(1))"; then
+            echo "The web app reached the ML service."
+            exit 1
+          fi
       - name: Logs
         if: always()
         run: docker compose logs
