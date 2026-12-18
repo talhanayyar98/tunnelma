@@ -1,9 +1,11 @@
 /**
  * The demo study and its synthetic participants, as MongoDB documents; with the same simulation,
- * the larger training-data study that the course model course-v1 was trained on.
+ * the lab demo and the larger training-data studies that course-v1 and lab-v1 were trained on.
  */
 import type {
   CheckinConfig,
+  ConsentChoices,
+  EstimationSettings,
   QuestionnaireAnswer,
   SessionClient,
   StudyStatus,
@@ -79,6 +81,8 @@ export interface DemoPlan {
   skipsQuestionnaires?: boolean;
   /** Withdraws the day after their last session; the sweep then deletes their data. */
   withdraws?: boolean;
+  /** In a lab study: the signals they do not agree to. */
+  declines?: ('face' | 'mouse')[];
 }
 
 const ALL: DemoPlan['sessions'] = [{}, {}, {}];
@@ -152,6 +156,11 @@ export interface DemoSpec {
   /** First sessions start this many days before now, this many participants a day. */
   daysAgo: number;
   perDay: number;
+  /** A lab study with these signals; a course study without. */
+  signals?: { face: boolean; mouse: boolean };
+  /** Scheduled sessions, from the first of DEMO_SESSIONS (default all three). */
+  sessions?: number;
+  estimation?: EstimationSettings;
 }
 
 export const DEMO_SPEC: DemoSpec = {
@@ -201,6 +210,72 @@ model course-v1. None of them comes from a real person. The study is closed.`,
   perDay: 16,
 };
 
+export const LAB_JOIN_CODE = 'CAMERA';
+
+/**
+ * The lab demo: one session each, webcam and mouse features on. Two participants decline the
+ * webcam and one the mouse, as people do. Open, so the camera check can be tried with the code.
+ */
+export const LAB_DEMO_SPEC: DemoSpec = {
+  title: 'Demo: lab session',
+  slug: 'demo-lab-session',
+  joinCode: LAB_JOIN_CODE,
+  description:
+    'Made-up lab sessions from the seed script, with webcam and mouse features. Join with the code to try the camera check.',
+  consentText: `## Lab demo
+
+This is a demo of a Tunnelma lab study. The sessions in it were made up by the seed script; none of
+them comes from a real person.
+
+You can join it with the code ${LAB_JOIN_CODE} to try the student side, with the camera check. If
+you agree to webcam features, your browser computes numbers from the camera picture every 5
+seconds; the picture itself is never saved or sent. What you do here is **not research data** and
+is deleted whenever the demo data is made again (\`pnpm seed --reset\`).`,
+  status: 'active',
+  seed: 20_261_220,
+  plans: [
+    { profile: 'fluent', sessions: [{}] },
+    { profile: 'struggling', sessions: [{}] },
+    { profile: 'steady', sessions: [{}] },
+    { profile: 'steady', sessions: [{}], declines: ['face'] },
+    { profile: 'struggling', sessions: [{}] },
+    { profile: 'fluent', sessions: [{}], declines: ['mouse'] },
+    { profile: 'steady', sessions: [{ reloadAt: 1 }] },
+    { profile: 'struggling', sessions: [{}], declines: ['face'] },
+    { profile: 'fluent', sessions: [{}] },
+    { profile: 'steady', sessions: [{}] },
+  ],
+  checkins: { ...DEFAULT_CHECKIN_CONFIG, intervalSec: 150, jitterSec: 30 },
+  taskSets: false,
+  questionnaires: false,
+  daysAgo: 6,
+  perDay: 4,
+  signals: { face: true, mouse: true },
+  sessions: 1,
+};
+
+export const LAB_TRAINING_JOIN_CODE = 'SENS26';
+
+/**
+ * The data lab-v1 is trained on (`pnpm seed --training-data`): like the course training data, with
+ * webcam and mouse windows from every participant. Closed, so nobody joins it.
+ */
+export const LAB_TRAINING_SPEC: DemoSpec = {
+  ...TRAINING_SPEC,
+  title: 'Demo: lab training data',
+  slug: 'demo-lab-training-data',
+  joinCode: LAB_TRAINING_JOIN_CODE,
+  description:
+    'Made-up lab sessions from the seed script, with webcam and mouse features, for training lab models. Export it and run pnpm ml:dataset --lab.',
+  consentText: `## Lab training data
+
+The sessions in this study were made up by the seed script, to train the demo state estimation
+model lab-v1. None of them comes from a real person, and no camera was used: the webcam and mouse
+features are invented from the same hidden strain as the runs and check-ins. The study is closed.`,
+  seed: 20_261_221,
+  signals: { face: true, mouse: true },
+};
+
 export interface DemoSession {
   session: SessionDoc;
   events: EventDoc[];
@@ -239,6 +314,8 @@ export function buildDemo(options: {
 }): Demo {
   const spec = options.spec ?? DEMO_SPEC;
   const random = new Random(spec.seed);
+  const lab = spec.signals ?? null;
+  const scheduledSessions = DEMO_SESSIONS.slice(0, spec.sessions ?? DEMO_SESSIONS.length);
   const taskOf = (id: string): TaskSource => {
     const task = options.tasks.get(id);
     if (!task) throw new Error(`Task ${id} is missing.`);
@@ -248,7 +325,7 @@ export function buildDemo(options: {
   const createdAt = new Date(firstDay - DAY + 10 * HOUR);
   const synthetic = true;
 
-  const taskSets = (spec.taskSets ? DEMO_SESSIONS : []).map((s, i): TaskSetDoc => ({
+  const taskSets = (spec.taskSets ? scheduledSessions : []).map((s, i): TaskSetDoc => ({
     _id: newId(createdAt.getTime()),
     slug: slugFrom(`Demo ${String(i + 1)} ${s.title}`, 'task-set'),
     title: `Demo ${String(i + 1)}: ${s.title.toLowerCase()}`,
@@ -265,10 +342,10 @@ export function buildDemo(options: {
     slug: spec.slug,
     title: spec.title,
     description: spec.description,
-    mode: 'course',
+    mode: lab ? 'lab' : 'course',
     status: spec.status,
     joinCode: spec.joinCode,
-    signals: { mouse: false, face: false, faceBlendshapes: false },
+    signals: { mouse: lab?.mouse ?? false, face: lab?.face ?? false, faceBlendshapes: false },
     consentVersions: [
       {
         version: 1,
@@ -278,7 +355,7 @@ export function buildDemo(options: {
       },
     ],
     checkins: spec.checkins,
-    schedule: DEMO_SESSIONS.map((s, i) => ({
+    schedule: scheduledSessions.map((s, i) => ({
       title: s.title,
       taskSetId: taskSets[i]?._id ?? null,
       opensAt: null,
@@ -288,7 +365,7 @@ export function buildDemo(options: {
     assignment: DEFAULT_ASSIGNMENT,
     grouping: DEFAULT_GROUPING,
     llm: null,
-    estimation: null,
+    estimation: spec.estimation ?? null,
     retentionDays: null,
     openedAt: createdAt,
     closedAt: spec.status === 'closed' ? options.now : null,
@@ -370,6 +447,11 @@ export function buildDemo(options: {
     const joinedAt = new Date(startMs - random.between(60_000, 200_000));
     const participantId = newId(joinedAt.getTime());
     const code = `P${String(index + 1).padStart(3, '0')}`;
+    // One choice per signal the study offers.
+    const choices: ConsentChoices = {
+      ...(lab?.face && { face: !plan.declines?.includes('face') }),
+      ...(lab?.mouse && { mouse: !plan.declines?.includes('mouse') }),
+    };
     const [width, height] = random.pick(VIEWPORTS);
     const client: SessionClient = {
       ...random.pick(CLIENTS),
@@ -382,7 +464,7 @@ export function buildDemo(options: {
     let sessionIndex = 1;
     let attempt = 1;
     for (const [k, special] of plan.sessions.entries()) {
-      const scheduled = DEMO_SESSIONS[sessionIndex - 1];
+      const scheduled = scheduledSessions[sessionIndex - 1];
       if (!scheduled) break;
       const tasks = scheduled.tasks.map(taskOf);
       const sessionId = newId(startMs);
@@ -399,6 +481,14 @@ export function buildDemo(options: {
         run: options.run,
         startMs,
         sessionIndex,
+        ...(lab && {
+          signals: {
+            face: choices.face === true,
+            mouse: choices.mouse === true,
+            // Their own stream, so the rest of the demo stays the same with or without signals.
+            random: new Random(spec.seed + 7_919 * (index + 1) + sessionIndex),
+          },
+        }),
       });
       const supported = addSupport({
         sim,
@@ -421,7 +511,7 @@ export function buildDemo(options: {
       const last = k === plan.sessions.length - 1;
       if (tlx && acceptance && sim.ending === 'finished' && !(plan.skipsQuestionnaires && last)) {
         let at = ended - startMs + random.between(1_000, 4_000);
-        const due = sessionIndex === DEMO_SESSIONS.length ? [tlx, acceptance] : [tlx];
+        const due = sessionIndex === scheduledSessions.length ? [tlx, acceptance] : [tlx];
         for (const q of due) {
           const durationMs = Math.round(random.between(35_000, 150_000));
           at += durationMs + random.between(200, 900);
@@ -538,7 +628,7 @@ export function buildDemo(options: {
         participantId,
         version: 1,
         sha256: sha256(spec.consentText),
-        choices: {},
+        choices,
         givenAt: joinedAt,
         withdrawnAt,
       },

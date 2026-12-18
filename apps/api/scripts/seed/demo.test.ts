@@ -1,5 +1,13 @@
 import type { StoredEvent } from '@tunnelma/shared';
-import { SessionListResponse, checkAnswers, newId, testsOf } from '@tunnelma/shared';
+import {
+  SessionListResponse,
+  SignalFacePayload,
+  SignalMousePayload,
+  SIGNAL_WINDOW_MS,
+  checkAnswers,
+  newId,
+  testsOf,
+} from '@tunnelma/shared';
 import { loadTasks } from '@tunnelma/tasks';
 import { installHarness, runWithHarness } from '@tunnelma/tasks/harness';
 import { loadPyodide } from 'pyodide';
@@ -14,6 +22,8 @@ import type { Demo, DemoSession } from './demo';
 import {
   DEMO_JOIN_CODE,
   DEMO_SESSIONS,
+  LAB_DEMO_SPEC,
+  LAB_TRAINING_SPEC,
   PLANS,
   TRAINING_PARTICIPANTS,
   TRAINING_SPEC,
@@ -387,6 +397,93 @@ describe('the training-data study', () => {
       .filter((e) => e.type === 'checkin.response' && e.payload.outcome === 'answered');
     expect(answered.length).toBeGreaterThan(400);
   });
+});
+
+describe('the lab demo', () => {
+  let lab: Demo;
+  beforeAll(() => {
+    lab = buildDemo({ researcherId: newId(), tasks, run, now: NOW, spec: LAB_DEMO_SPEC });
+  }, 120_000);
+
+  it('is a lab study with webcam and mouse features, where some decline one of them', () => {
+    expect(lab.study).toMatchObject({
+      mode: 'lab',
+      status: 'active',
+      signals: { face: true, mouse: true, faceBlendshapes: false },
+    });
+    expect(lab.study.schedule).toHaveLength(1);
+    expect(lab.participants.map((p) => p.consent.choices)).toEqual(
+      LAB_DEMO_SPEC.plans.map((plan) => ({
+        face: !plan.declines?.includes('face'),
+        mouse: !plan.declines?.includes('mouse'),
+      })),
+    );
+    // The lab training data is the course training data with signals.
+    expect(LAB_TRAINING_SPEC.plans).toEqual(TRAINING_SPEC.plans);
+    expect(LAB_TRAINING_SPEC.signals).toEqual({ face: true, mouse: true });
+  });
+
+  it('records a valid window every 5 s, only of the signals each participant agreed to', () => {
+    for (const p of lab.participants) {
+      for (const s of p.sessions) {
+        for (const [type, schema, agreed] of [
+          ['signal.face', SignalFacePayload, p.consent.choices.face],
+          ['signal.mouse', SignalMousePayload, p.consent.choices.mouse],
+        ] as const) {
+          const windows = s.sim.events.filter((e) => e.type === type);
+          if (!agreed) {
+            expect(windows, `${p.participant.code} ${type}`).toEqual([]);
+            continue;
+          }
+          expect(windows.length).toBeGreaterThan(20);
+          for (const [i, w] of windows.entries()) {
+            const payload = schema.parse(w.payload);
+            expect(payload.windowStartMono).toBeCloseTo(w.at - SIGNAL_WINDOW_MS, 3);
+            const next = windows[i + 1];
+            if (next) expect(next.at - w.at).toBeGreaterThanOrEqual(SIGNAL_WINDOW_MS);
+          }
+        }
+      }
+    }
+  });
+
+  it('lets the hidden strain show in the signals', () => {
+    const mean = (profile: string, pick: (payload: Record<string, unknown>) => unknown): number => {
+      const values = lab.participants
+        .filter((p) => p.plan.profile === profile)
+        .flatMap((p) => p.sessions.flatMap((s) => s.sim.events))
+        .filter((e) => e.type === 'signal.face' || e.type === 'signal.mouse')
+        .map((e) => pick(e.payload as unknown as Record<string, unknown>))
+        .filter((v): v is number => typeof v === 'number');
+      return values.reduce((a, b) => a + b, 0) / values.length;
+    };
+    expect(mean('struggling', (p) => p.headMovement)).toBeGreaterThan(
+      mean('fluent', (p) => p.headMovement),
+    );
+    expect(mean('struggling', (p) => p.gazeSpread)).toBeGreaterThan(
+      mean('fluent', (p) => p.gazeSpread),
+    );
+    expect(mean('struggling', (p) => p.travelPx)).toBeGreaterThan(
+      mean('fluent', (p) => p.travelPx),
+    );
+  });
+
+  it('leaves the rest of each session as it would be without signals', () => {
+    const { signals: _signals, ...courseSpec } = LAB_DEMO_SPEC;
+    const without = buildDemo({
+      researcherId: newId(),
+      tasks,
+      run,
+      now: NOW,
+      spec: courseSpec,
+    });
+    const work = (d: Demo) =>
+      sessionsOf(d).map((s) =>
+        s.sim.events.filter((e) => !e.type.startsWith('signal.')).map((e) => [e.type, e.at]),
+      );
+    expect(work(lab)).toEqual(work(without));
+    expect(without.study.mode).toBe('course');
+  }, 120_000);
 });
 
 describe('insertDemo and removeSynthetic', () => {
