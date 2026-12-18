@@ -16,7 +16,7 @@
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "test:e2e": "pnpm --filter @tunnelma/web test:e2e",
-    "lint": "eslint .",
+    "lint": "pnpm --filter @tunnelma/web typegen && eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm dictionary:check && pnpm ml:features:check && pnpm test",
