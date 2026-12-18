@@ -13,6 +13,11 @@ dependencies = [
 ]
 
 [dependency-groups]
+# The dependency scans (pnpm ml:audit, pnpm licenses:check): not installed by default.
+audit = [
+  "pip-audit>=2.10.1",
+  "pip-licenses>=6.0.2",
+]
 dev = [
   "httpx2>=2.18.1",
   "pytest>=9.2.0",
