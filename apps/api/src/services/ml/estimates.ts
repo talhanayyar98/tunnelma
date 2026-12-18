@@ -9,11 +9,14 @@
  * In a group, each member gets their own estimate, from the group's work and their own check-ins
  * and visibility (features.ts). Group conditions cannot use the estimate rule, so these are only
  * logged.
+ *
+ * A lab model in a lab study also gets the last minute of the participant's webcam and mouse
+ * windows (lab-features.ts). Without both, the estimate is `unknown` and the service is not asked.
  */
 import { createHash } from 'node:crypto';
 
 import type { PayloadOf } from '@tunnelma/shared';
-import { ClientEvent, idFromBytes, SCHEMA_VERSION } from '@tunnelma/shared';
+import { ClientEvent, idFromBytes, modelMode, SCHEMA_VERSION } from '@tunnelma/shared';
 
 import type { AppContext } from '../../context';
 import type { SessionDoc, StudyDoc } from '../../db';
@@ -28,6 +31,8 @@ import {
   withGroupWork,
   WORK_EVENT_TYPES,
 } from './features';
+import type { SignalEvent } from './lab-features';
+import { labSignalFeatures, SIGNAL_EVENT_TYPES, SIGNAL_FEATURE_MS } from './lab-features';
 
 const MINUTE_MS = 60_000;
 
@@ -67,6 +72,20 @@ function eventsBefore(
     .find<FeatureEvent>(
       { sessionId, type: { $in: [...types] }, clientMono: { $lt: before } },
       { projection: FIELDS },
+    )
+    .toArray();
+}
+
+/** The participant's own signal windows logged in the minute before `at`. */
+function signalsBefore(ctx: AppContext, sessionId: string, at: number): Promise<SignalEvent[]> {
+  return ctx.c.events
+    .find<SignalEvent>(
+      {
+        sessionId,
+        type: { $in: [...SIGNAL_EVENT_TYPES] },
+        clientMono: { $gte: at - SIGNAL_FEATURE_MS, $lt: at },
+      },
+      { projection: { _id: 0, type: 1, clientMono: 1, payload: 1 } },
     )
     .toArray();
 }
@@ -124,35 +143,44 @@ export async function estimateMinute(
   if (found?.taskId !== input.taskId) return null;
 
   const { model } = study.estimation;
+  // A lab model in a course study is refused by the ML client, without reading any signals.
+  const labModel = study.mode === 'lab' && modelMode(model) === 'lab';
+  const signals = labModel
+    ? labSignalFeatures(await signalsBefore(ctx, session._id, at), at)
+    : null;
+  const features: Record<string, number> = signals
+    ? { ...found.features, ...signals }
+    : found.features;
   const started = performance.now();
   const latencyMs = (): number => Math.round((performance.now() - started) * 10) / 10;
+  const unknown = (error: string): PayloadOf<'state.estimate'> => ({
+    estimateId: id,
+    taskId: found.taskId,
+    model: { id: model },
+    state: 'unknown',
+    features,
+    latencyMs: latencyMs(),
+    error: error.slice(0, 500),
+  });
   let payload: PayloadOf<'state.estimate'>;
-  try {
-    const estimate = await ctx.ml.estimate({
-      model,
-      mode: study.mode,
-      features: found.features,
-    });
-    payload = {
-      estimateId: id,
-      taskId: found.taskId,
-      model: estimate.model,
-      state: estimate.state,
-      probability: estimate.probability,
-      features: found.features,
-      latencyMs: latencyMs(),
-    };
-  } catch (error) {
-    if (!(error instanceof MlError)) throw error;
-    payload = {
-      estimateId: id,
-      taskId: found.taskId,
-      model: { id: model },
-      state: 'unknown',
-      features: found.features,
-      latencyMs: latencyMs(),
-      error: `${error.code}: ${error.message}`.slice(0, 500),
-    };
+  if (labModel && !signals) {
+    payload = unknown('no_signals: no webcam or mouse windows in the last minute');
+  } else {
+    try {
+      const estimate = await ctx.ml.estimate({ model, mode: study.mode, features });
+      payload = {
+        estimateId: id,
+        taskId: found.taskId,
+        model: estimate.model,
+        state: estimate.state,
+        probability: estimate.probability,
+        features,
+        latencyMs: latencyMs(),
+      };
+    } catch (error) {
+      if (!(error instanceof MlError)) throw error;
+      payload = unknown(`${error.code}: ${error.message}`);
+    }
   }
 
   const now = ctx.now();

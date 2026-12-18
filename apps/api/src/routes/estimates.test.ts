@@ -5,6 +5,7 @@ import {
   DEFAULT_CONSENT_TEXT,
   DEFAULT_SUPPORT,
   JoinResponse,
+  LAB_FEATURES,
   MlModelsResponse,
   newId,
   StartSessionResponse,
@@ -83,20 +84,27 @@ const client = {
   language: 'en-GB',
 };
 
-/** An open study, with or without estimation, whose condition has this support. */
+/**
+ * An open study, with or without estimation, whose condition has this support. A lab study has
+ * webcam and mouse features and estimates with lab-v1.
+ */
 async function openStudy(options: {
   estimation: boolean;
   support?: Partial<SupportConfig>;
   groupSize?: number;
+  lab?: boolean;
 }) {
   const created = await app.request('POST', '/api/studies', {
     cookie,
     body: {
       title: 'Estimates',
-      mode: 'course',
+      mode: options.lab ? 'lab' : 'course',
       consentText: DEFAULT_CONSENT_TEXT,
       schedule: [{ title: 'Session 1', taskSetId: setId, opensAt: null, minGapHours: null }],
-      ...(options.estimation && { estimation: { model: 'course-v1' } }),
+      ...(options.lab && { signals: { face: true, mouse: true, faceBlendshapes: false } }),
+      ...(options.estimation && {
+        estimation: { model: options.lab ? 'lab-v1' : 'course-v1' },
+      }),
     },
   });
   const study = StudyResponse.parse(created.body).study;
@@ -119,11 +127,12 @@ async function openStudy(options: {
   return study;
 }
 
-async function join(study: { joinCode: string }) {
+async function join(study: { joinCode: string; mode: string }) {
+  const choices = study.mode === 'lab' ? { face: true, mouse: true } : {};
   const joined = JoinResponse.parse(
     (
       await app.request('POST', '/api/participants', {
-        body: { joinCode: study.joinCode, consentVersion: 1, choices: {} },
+        body: { joinCode: study.joinCode, consentVersion: 1, choices },
       })
     ).body,
   );
@@ -286,6 +295,61 @@ describe('state estimates', () => {
       clientMono: 180 * S,
       payload: { rule: 'estimated_state', outcome: 'delivered' },
     });
+  });
+});
+
+/** A webcam and a mouse window, logged at `ms`. */
+const windows = (ids: SampleIds, ms: number): ClientEvent[] => [
+  {
+    ...sampleEvent('signal.face', ids, ms),
+    payload: { ...SAMPLE_PAYLOADS['signal.face'], windowStartMono: ms - 5 * S },
+  },
+  {
+    ...sampleEvent('signal.mouse', ids, ms),
+    payload: { ...SAMPLE_PAYLOADS['signal.mouse'], windowStartMono: ms - 5 * S },
+  },
+];
+
+describe('state estimates in a lab study', () => {
+  it('give a lab model the last minute of webcam and mouse windows too', async () => {
+    const p = await inSession({ estimation: true, lab: true });
+    await p.send([
+      sampleEvent('task.open', p.ids, 0),
+      ...windows(p.ids, 50 * S),
+      ...windows(p.ids, 55 * S),
+      // After the minute's start: read by the next estimate, not this one.
+      ...windows(p.ids, 60 * S),
+    ]);
+    await p.poll(61 * S);
+    expect(ml.requests).toHaveLength(1);
+    expect(ml.requests[0]).toMatchObject({ model: 'lab-v1', mode: 'lab' });
+    expect(Object.keys(ml.requests[0]?.features ?? {}).sort()).toEqual([...LAB_FEATURES].sort());
+    // Two windows of 5 s: 2 blinks, 830 px and 1 click each.
+    expect(ml.requests[0]?.features).toMatchObject({
+      minutesOnTask: 1,
+      faceShare: 0.98,
+      eyeOpenness: 0.29,
+      blinksPerMin: 24,
+      mouseTravel: 9960,
+      mouseClicks: 12,
+      mouseIdleShare: 0.6,
+    });
+    const [stored] = await estimatesOf(p.sessionId);
+    expect(stored?.payload.features).toEqual(ml.requests[0]?.features);
+  });
+
+  it('are unknown, without asking the service, in a minute with no windows', async () => {
+    const p = await inSession({ estimation: true, lab: true });
+    await p.send([sampleEvent('task.open', p.ids, 0)]);
+    await p.poll(61 * S);
+    expect(ml.requests).toEqual([]);
+    const [stored] = await estimatesOf(p.sessionId);
+    expect(stored?.payload).toMatchObject({
+      model: { id: 'lab-v1' },
+      state: 'unknown',
+      error: 'no_signals: no webcam or mouse windows in the last minute',
+    });
+    expect(Object.keys(stored?.payload.features ?? {}).sort()).toEqual([...COURSE_FEATURES].sort());
   });
 });
 
