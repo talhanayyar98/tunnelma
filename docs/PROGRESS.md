@@ -2,7 +2,7 @@
 
 ## Phase 4: Adaptive support and optional ML
 
-Status: in progress on branch `phase-4`. Plan approved on 2026-12-18 ([plans/phase-4.md](plans/phase-4.md)). Steps 1–3 of the plan's order of work are done: this is review point A, where generated hints work end to end. The ADRs, the ethics note and the README follow in step 7.
+Status: in progress on branch `phase-4`. Plan approved on 2026-12-18 ([plans/phase-4.md](plans/phase-4.md)). Steps 1–3 of the plan's order of work, review point A (generated hints end to end), are merged into `main` (PR #8). Step 4, the ML service, is done; step 5 adds the course model and estimates. The ADRs, the ethics note and the README follow in step 7.
 
 ### Done so far
 
@@ -21,12 +21,21 @@ Status: in progress on branch `phase-4`. Plan approved on 2026-12-18 ([plans/pha
   - In a session's events, each model request opens to show the request and reply.
 - **Export:** `hints.csv` has one row per hint given, with the last request, the reply, the model and the prompt version; `prompts/<version>.md` has the prompt texts.
 - **Tests:** unit and API tests for all of the above; end-to-end test 1 (`llm-hints.spec.ts`).
+- **ML service** (`services/ml`, [its README](../services/ml/README.md)):
+  - A uv project (Python 3.13, FastAPI, numpy) with `GET /health`, `GET /v1/models` and `POST /v1/estimate`, errors in the API's shape. It keeps no state and reads no database.
+  - Models are one JSON file each (weights, scaler, feature names, labels) with a required model card; the version is the file's SHA-256. Any broken model stops the service at startup.
+  - The guard: `app/features.json` is generated from the allowlist in `packages/shared` (`pnpm ml:features`, checked by `pnpm check` and CI). A course model with a feature outside it stops the service, and a request that sends a course model a keystroke, mouse or face feature is refused. A Vitest test checks that no course feature name suggests those signals.
+  - `pnpm ml:dev` (127.0.0.1:4100) and `pnpm ml:check` (ruff and pytest). 79 pytest tests.
+  - Docker: an `ml` service with no published port, on an internal network shared only with the API. CI runs ruff and pytest in a new job, and the Docker job checks that the API reaches the service and the web app does not.
 
 ### Changes from the plan so far
 
 - The providers call the HTTP APIs with `fetch` instead of `@google/genai`, so one stub server tests both and no SDK is added.
 - Usage counts are kept per study and day in a new `llmUsage` collection. It holds counts only, so withdrawal leaves it alone.
 - A hint asked for by a check-in or estimate trigger reads the code from the latest snapshot, which can be up to 30 s old.
+- The feature allowlist is in `packages/shared/src/ml.ts`, not `ml/features.ts`.
+- The ML service's tests use `httpx2` instead of `httpx`: Starlette's test client now warns that `httpx` is deprecated.
+- uv skips releases from the last day (`exclude-newer`), as pnpm's release-age check does.
 
 ## Phase 3: Collaboration
 
