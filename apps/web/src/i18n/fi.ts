@@ -243,6 +243,7 @@ export const fi: Dictionary = {
     running: 'Suoritetaan…',
     or: 'tai',
     alsoRuns: 'suorittaa myös koodin',
+    tabLeaves: 'saa sarkaimen siirtymään pois editorista',
     offline: 'Sinulla ei ole nyt yhteyttä ryhmääsi. Yritä uudelleen, kun yhteys palaa.',
     pythonFailedTitle: 'Python ei käynnistynyt tässä selaimessa',
     pythonFailed: (error) => `Kokeile ladata sivu uudelleen. (${error ?? 'tuntematon virhe'})`,
@@ -257,6 +258,8 @@ export const fi: Dictionary = {
     othersCarryOn: 'Muut ryhmäsi jäsenet voivat jatkaa ilman sinua.',
     anotherMember: 'toinen jäsen',
     editor: 'Koodieditori',
+    editorHelp: (keys) =>
+      `Sarkain sisentää. Paina ${keys}, niin sarkain siirtää kohdistuksen pois editorista.`,
   },
 
   recorded: {
@@ -299,6 +302,7 @@ export const fi: Dictionary = {
     pythonReady: 'Python valmis',
     position: (line, column) => `Rivi ${String(line)}, sarake ${String(column)}`,
     spaces: 'Välilyönnit: 4',
+    tabMovesFocus: 'Sarkain siirtää kohdistusta',
   },
 
   hint: {
@@ -411,6 +415,8 @@ export const fi: Dictionary = {
     hint: (text) => `Uusi vihje: ${text}`,
     checkin: (prompt) => `Pikakysely: ${prompt}`,
     prompt: (title) => `Uusi kehote: ${title}`,
+    tabMovesFocus: 'Sarkain siirtää nyt kohdistuksen pois editorista.',
+    tabIndents: 'Sarkain sisentää nyt editorissa.',
   },
 
   camera: {

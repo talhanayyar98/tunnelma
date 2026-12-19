@@ -243,6 +243,7 @@ export const en = {
     running: 'Running…',
     or: 'or',
     alsoRuns: 'also runs the code',
+    tabLeaves: 'lets Tab leave the editor',
     offline:
       'You are not connected to your group at the moment. Try again when the connection is back.',
     pythonFailedTitle: 'Python could not start in this browser',
@@ -260,6 +261,8 @@ export const en = {
     othersCarryOn: 'The others in your group can carry on without you.',
     anotherMember: 'another member',
     editor: 'Code editor',
+    editorHelp: (keys: string): string =>
+      `Tab indents. Press ${keys} so that Tab moves the focus out of the editor.`,
   },
 
   recorded: {
@@ -303,6 +306,7 @@ export const en = {
     pythonReady: 'Python ready',
     position: (line: number, column: number): string => `Ln ${String(line)}, Col ${String(column)}`,
     spaces: 'Spaces: 4',
+    tabMovesFocus: 'Tab moves focus',
   },
 
   hint: {
@@ -412,6 +416,8 @@ export const en = {
     hint: (text: string): string => `New hint: ${text}`,
     checkin: (prompt: string): string => `Check-in: ${prompt}`,
     prompt: (title: string): string => `New prompt: ${title}`,
+    tabMovesFocus: 'Tab now moves the focus out of the editor.',
+    tabIndents: 'Tab now indents in the editor.',
   },
 
   camera: {

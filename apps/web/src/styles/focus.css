@@ -948,6 +948,10 @@ body:has(.theme-focus)::before {
   color: #7d88a5;
 }
 
+.ide-hint + .ide-hint {
+  margin-left: 0.9rem;
+}
+
 .ide-hint kbd {
   font-size: 0.72rem;
 }

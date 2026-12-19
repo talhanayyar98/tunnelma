@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 
 import { useT } from '../../i18n/context';
 import type { EditorChange } from '../../lib/editor/changes';
+import { browserTabFocusKeys } from '../../lib/editor/tab-focus';
 import type { GroupLive } from '../../lib/live/group-live';
 import { monaco } from './monaco';
 import type { SharedModel } from './shared-binding';
@@ -24,6 +25,11 @@ export interface CodeEditorProps {
   onReady?: (read: (taskId: string) => string | null) => void;
   /** Where the cursor is, for the status bar. */
   onCursor?: (line: number, column: number) => void;
+  /**
+   * Tab was switched between indenting (false, as it starts) and moving the focus out of the
+   * editor (true), with the keys `browserTabFocusKeys()` gives.
+   */
+  onTabMovesFocus?: (on: boolean) => void;
   /**
    * A group session: every task's code is the group's shared document, with the others' cursors.
    * `onChange` then reports only this member's own changes (typing, undo and redo). Set once.
@@ -103,6 +109,20 @@ export default function CodeEditor(props: CodeEditorProps): ReactNode {
     instance.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
       latest.current.onRun();
     });
+    // Tab indents, so keyboard users switch it to move the focus on, with Monaco's own keys:
+    // Ctrl+M, and Ctrl+Shift+M on a Mac (WinCtrl is Ctrl there). Through the option, rather
+    // than Monaco's command, so the page says what changed in the study's language.
+    let tabMovesFocus = false;
+    const toggleTab = (): void => {
+      tabMovesFocus = !tabMovesFocus;
+      instance.updateOptions({ tabFocusMode: tabMovesFocus });
+      latest.current.onTabMovesFocus?.(tabMovesFocus);
+    };
+    instance.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyM, toggleTab);
+    instance.addCommand(
+      monaco.KeyMod.WinCtrl | monaco.KeyMod.Shift | monaco.KeyCode.KeyM,
+      toggleTab,
+    );
     if (latest.current.shared) {
       // Undo and redo only this member's own changes, never the others'.
       const undo = (): void => current()?.binding.undo();
@@ -127,7 +147,8 @@ export default function CodeEditor(props: CodeEditorProps): ReactNode {
     };
   }, []);
 
-  const ariaLabel = useT().workspace.editor;
+  const t = useT();
+  const ariaLabel = `${t.workspace.editor}. ${t.workspace.editorHelp(browserTabFocusKeys())}`;
   useEffect(() => {
     editor.current?.updateOptions({ ariaLabel });
   }, [ariaLabel]);

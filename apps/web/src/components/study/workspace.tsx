@@ -8,6 +8,7 @@ import type { ReactNode } from 'react';
 
 import { useLanguage, useT } from '../../i18n/context';
 import type { GroupLive, LiveState } from '../../lib/live/group-live';
+import { browserTabFocusKeys } from '../../lib/editor/tab-focus';
 import type { UploadState } from '../../lib/logger/uploader';
 import { sharedRunner } from '../../lib/runner/shared';
 import { StudyController } from '../../lib/study/controller';
@@ -75,6 +76,16 @@ function plainText(markdown: string): string {
     .replaceAll('`', '');
 }
 
+/** "Ctrl+M" as keys. */
+function Keys({ keys }: { keys: string }): ReactNode {
+  return keys.split('+').map((key, i) => (
+    <span key={key}>
+      {i > 0 && '+'}
+      <kbd>{key}</kbd>
+    </span>
+  ));
+}
+
 export function Workspace({ session, onFinish, onWithdrawn, live, group }: Props): ReactNode {
   const { start, logger } = session;
   const t = useT();
@@ -123,6 +134,8 @@ export function Workspace({ session, onFinish, onWithdrawn, live, group }: Props
   const [upload, setUpload] = useState<UploadState>(logger.uploadState);
   const [confirming, setConfirming] = useState(false);
   const [cursor] = useState(() => new CursorStore());
+  const [tabMovesFocus, setTabMovesFocus] = useState(false);
+  const [tabKeys] = useState(browserTabFocusKeys);
   const { announce, region } = useAnnouncer();
 
   // What appears away from the focus is read out: the result of a run on the task on screen,
@@ -453,6 +466,9 @@ export function Workspace({ session, onFinish, onWithdrawn, live, group }: Props
                 {t.workspace.alsoRuns}
               </span>
             )}
+            <span className="ide-hint">
+              <Keys keys={tabKeys} /> {t.workspace.tabLeaves}
+            </span>
           </div>
           {state.problem && (
             <div className="runner-problem">
@@ -494,12 +510,21 @@ export function Workspace({ session, onFinish, onWithdrawn, live, group }: Props
               if (!live) controller.attachEditor(read);
             }}
             onCursor={cursor.set}
+            onTabMovesFocus={(on) => {
+              setTabMovesFocus(on);
+              announce(on ? t.announce.tabMovesFocus : t.announce.tabIndents);
+            }}
           />
           <RunOutput
             result={state.results[task.id]}
             {...(runBy && { by: memberName(live?.labelOf(runBy) ?? null) })}
           />
-          <IdeStatus runner={state.runner} running={state.running} cursor={cursor} />
+          <IdeStatus
+            runner={state.runner}
+            running={state.running}
+            cursor={cursor}
+            tabMovesFocus={tabMovesFocus}
+          />
         </section>
       </div>
 
