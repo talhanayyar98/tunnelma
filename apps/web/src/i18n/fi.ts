@@ -159,6 +159,14 @@ export const fi: Dictionary = {
       'Tämä selain ei ole liittynyt tähän tutkimukseen, tai se on unohtanut sinut edellisen istuntosi jälkeen. Palaa henkilökohtaisella koodillasi tai liity opettajaltasi saamallasi tutkimuskoodilla.',
   },
 
+  ownTab: {
+    title: 'Avaa tutkimus omaan välilehteensä',
+    join: 'Tämä tutkimus voi tallentaa piirteitä kamerastasi tai hiirestäsi. Se toimii vain omassa välilehdessään, ei kurssisivun sisällä.',
+    session:
+      'Tämä istunto tallentaa piirteitä kamerastasi tai hiirestäsi. Se toimii vain omassa välilehdessään, ei kurssisivun sisällä. Jatka siellä henkilökohtaisella koodillasi.',
+    open: 'Avaa uudessa välilehdessä',
+  },
+
   withdraw: {
     button: 'Vetäydy tutkimuksesta',
     title: 'Vetäydytkö tutkimuksesta?',

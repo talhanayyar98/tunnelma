@@ -157,6 +157,14 @@ export const en = {
       'This browser has not joined this study, or has forgotten you after your last session. Come back with your personal code, or join with the study code from your teacher.',
   },
 
+  ownTab: {
+    title: 'Open this study in its own tab',
+    join: 'This study can record features from your camera or mouse, which works only in a tab of its own, not inside the course page.',
+    session:
+      'This session records features from your camera or mouse, which works only in a tab of its own, not inside the course page. Continue there with your personal code.',
+    open: 'Open in a new tab',
+  },
+
   withdraw: {
     button: 'Withdraw from the study',
     title: 'Withdraw from the study?',
