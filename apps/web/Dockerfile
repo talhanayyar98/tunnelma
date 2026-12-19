@@ -14,9 +14,11 @@ COPY tsconfig.base.json ./
 COPY packages/shared packages/shared
 COPY packages/tasks packages/tasks
 COPY apps/web apps/web
-# The /api rewrite target is fixed when the app is built.
+# The /api rewrite target and the page headers are fixed when the app is built. EMBED_ORIGINS:
+# course platforms that may show participant pages in a frame (docs/integrations.md); none if empty.
 ARG API_INTERNAL_URL=http://api:4000
-ENV API_INTERNAL_URL=$API_INTERNAL_URL NEXT_OUTPUT=standalone
+ARG EMBED_ORIGINS=
+ENV API_INTERNAL_URL=$API_INTERNAL_URL EMBED_ORIGINS=$EMBED_ORIGINS NEXT_OUTPUT=standalone
 RUN pnpm --filter @tunnelma/web build
 
 # The standalone output holds the server and only the dependencies it uses.

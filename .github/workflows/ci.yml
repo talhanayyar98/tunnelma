@@ -20,6 +20,10 @@ jobs:
     name: Format, lint, type-check, test, build, e2e
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    env:
+      # The course platform the e2e tests let frame participant pages: fixed when the web app is
+      # built, so the build and the tests share it (apps/web/e2e/env.ts).
+      EMBED_ORIGINS: http://localhost:3999
     services:
       mongo:
         image: mongo:8

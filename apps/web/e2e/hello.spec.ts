@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 
+import { E2E } from './env';
+
 test('the home page loads and reaches the API and database', async ({ page }) => {
   const errors: string[] = [];
   page.on('console', (message) => {
@@ -20,7 +22,11 @@ test('every page sends the security headers', async ({ request }) => {
   for (const path of ['/', '/join', '/researcher/login', '/study/demo-introductory-python']) {
     const headers = (await request.get(path)).headers();
     expect(headers['content-security-policy'], path).toContain("connect-src 'self'");
-    expect(headers['content-security-policy'], path).toContain("frame-ancestors 'none'");
+    // Participant pages may be framed by the course platform the tests allow (embed.spec.ts).
+    const embeddable = path === '/join' || path.startsWith('/study/');
+    expect(headers['content-security-policy'], path).toContain(
+      `frame-ancestors ${embeddable ? E2E.embedOrigin : "'none'"}`,
+    );
     // The camera for this site only (lab studies), on every page: Next changes pages in place.
     expect(headers['permissions-policy'], path).toBe(
       'camera=(self), microphone=(), geolocation=(), display-capture=()',

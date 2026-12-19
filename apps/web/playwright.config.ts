@@ -10,7 +10,8 @@ import { E2E } from './e2e/env';
 // 127.0.0.1:27018 (`docker compose up -d mongo`) and uv for the ML service.
 const isCI = Boolean(process.env.CI);
 const mode = isCI ? 'start' : 'dev';
-const env = { NEXT_TELEMETRY_DISABLED: '1' };
+// In CI the production build fixes EMBED_ORIGINS when it is built: the workflow sets the same.
+const env = { NEXT_TELEMETRY_DISABLED: '1', EMBED_ORIGINS: E2E.embedOrigin };
 
 export default defineConfig({
   testDir: './e2e',

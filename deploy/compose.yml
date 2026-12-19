@@ -55,6 +55,8 @@ services:
       dockerfile: apps/web/Dockerfile
       args:
         API_INTERNAL_URL: http://api:4000
+        # Course platforms that may frame participant pages; set in .env, then up -d --build.
+        EMBED_ORIGINS: ${EMBED_ORIGINS:-}
     restart: unless-stopped
     <<: *logging
     networks:
