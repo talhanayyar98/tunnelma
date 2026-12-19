@@ -2,7 +2,7 @@
 
 ## Phase 5: Real-world readiness
 
-Status: in progress on branch `phase-5`. Plan approved on 2026-12-18 ([plans/phase-5.md](plans/phase-5.md)). Steps 1–4 of the plan's order of work, review point A (deploy and secure), are built, and step 5 (Finnish); steps 6–11 are open. Decisions in [ADR 0018](adr/0018-deployment.md) (deployment), [ADR 0019](adr/0019-security-baseline.md) (the security baseline), [ADR 0020](adr/0020-accounts.md) (accounts) and [ADR 0021](adr/0021-participant-language.md) (the language participants see), and in the [threat model](security/threat-model.md).
+Status: in progress on branch `phase-5`. Plan approved on 2026-12-18 ([plans/phase-5.md](plans/phase-5.md)). Steps 1–7 of the plan's order of work are built: review point A (deploy and secure) and review point B (participants: Finnish, accessibility and the privacy and ethics pack). Steps 8–11 are open. Decisions in [ADR 0018](adr/0018-deployment.md) (deployment), [ADR 0019](adr/0019-security-baseline.md) (the security baseline), [ADR 0020](adr/0020-accounts.md) (accounts) and [ADR 0021](adr/0021-participant-language.md) (the language participants see), and in the [threat model](security/threat-model.md).
 
 ### Done
 
@@ -24,6 +24,14 @@ Status: in progress on branch `phase-5`. Plan approved on 2026-12-18 ([plans/pha
   - The texts the server writes for participants (why a hint, check-in or prompt appeared, and prompt texts) are worded in the study's language and logged as shown.
   - Researchers choose the language on the new-study page and the Setup tab. The template consent text and check-in wording, new session titles, generated hints and the consent paragraph for them follow it.
   - Tests: the dictionaries have the same keys and no empty texts; the study language in the API (default, locked once open, generated hints follow it); Finnish reasons and prompts in the support engine and live rooms; and end-to-end test `finnish.spec.ts`, a Finnish study from joining to finishing in a browser that asks for English.
+- **Accessibility** ([docs/accessibility/](accessibility/README.md)):
+  - axe (`@axe-core/playwright`) checks the WCAG 2.1 A and AA rules in end-to-end test `accessibility.spec.ts`: every page a participant goes through, with the check-in, hint and dialogs open, and the researcher's main pages. Serious and critical findings fail.
+  - End-to-end test `keyboard.spec.ts`: a student from joining to finishing with the keyboard alone.
+  - Fixes: text contrast in both themes (the subtle grey, the task view's dim grey and the editor's line numbers), scrolling panels (test results, terminal, event lists) as focusable regions, required questionnaire items named properly, and the editor's role description in the study's language.
+  - A polite live region in the task view reads out run results, new hints with their text, collaboration prompts, check-ins and the Tab switch, in the study's language.
+  - In the code editor, Ctrl+M (Ctrl+Shift+M on a Mac) switches Tab between indenting and moving the focus. The task view shows the keys, the editor's name says them and the status bar shows when Tab moves focus.
+  - The participant pages' accessibility tree was read through; `docs/accessibility/README.md` records what is checked, what was fixed and the manual screen reader check still to do. `statement.md` and `statement.fi.md` are templates for the accessibility statement a Finnish university publishes.
+- **Privacy and ethics pack** ([docs/ethics/](ethics/README.md)): a privacy notice template and consent text templates for course and lab studies, in English and Finnish; course and lab mode explained for ethics boards (`modes.md`); inputs for a data management plan (`data-management.md`); and material for a DPIA (`dpia-summary.md`). Each says that it helps with ethics review and does not replace it or legal advice.
 
 ### Changes from the plan
 
@@ -33,18 +41,25 @@ Status: in progress on branch `phase-5`. Plan approved on 2026-12-18 ([plans/pha
 - The plan did not say which language pages use before a study is known: the browser's preferred language decides, Finnish if it comes first, else English.
 - Reasons the server and the browser write for participants (hints, check-ins, prompts) are logged in the study's language, as shown, rather than in English, so the data says what the participant read.
 - The licence check allows two exceptions in shipped code, both used unmodified: Pyodide (MPL-2.0) and the image library `sharp`'s libvips (LGPL-3.0), which Next.js uses on the server.
+- Tab leaves the editor through Monaco's `tabFocusMode` option and our own Ctrl+M binding, not Monaco's command, which was not loaded and announces only in English.
+- In the ethics pack, the participant-facing templates (privacy notice, consent texts) are in English and Finnish; `modes.md`, `data-management.md` and `dpia-summary.md` are for the research team and reviewers, and are in English.
+- Monaco's find box, command palette and context menu are not loaded at all, so they are not an English part of Finnish studies (step 5 noted them as one).
 
 ### Not done
 
-- Steps 6–11: accessibility, the ethics pack, the load test, the researcher guide and notebook, integrations, and the open-source files.
+- Steps 8–11: the load test, the researcher guide and notebook, integrations, and the open-source files.
+- The manual check of the participant pages with a screen reader (VoiceOver or NVDA). Its checklist is in [accessibility/README.md](accessibility/README.md#manual-check-with-a-screen-reader).
 - Finnish versions of the questionnaire templates (NASA-TLX, technology acceptance): they stay English until validated translations are supplied (decision 9).
 
 ### Known issues
 
 - The CI deploy job has run only locally so far, the same steps as in `.github/workflows/ci.yml`; its first run on GitHub comes with the first push of this branch.
 - Rate limits and failed-login counts are kept in memory, so they start again when the API restarts (one API process, ADR 0013).
-- Monaco's own menus and messages (the command palette, the find box) stay English in Finnish studies. The landing page is English too.
-- The Finnish texts have not yet been read by a native speaker.
+- The landing page is English in Finnish studies.
+- The Finnish texts, including the Finnish templates in the ethics pack and the accessibility statement, have not yet been read by a native speaker.
+- The axe checks do not go through the group waiting room and chat or the lab camera check.
+- In one full end-to-end run, the web server's forwarding to the API lost a connection (`ECONNRESET`) and answered 500, which failed `estimates.spec.ts`; the test passed when run again. The load test counts such errors.
+- The ethics pack's legal references (GDPR articles, the Data Protection Act's sections 4 and 31, the Act on the Provision of Digital Services) need the data protection officer's check before use.
 
 ## Phase 4: Adaptive support and optional ML
 
