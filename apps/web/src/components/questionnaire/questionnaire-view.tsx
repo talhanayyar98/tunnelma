@@ -150,10 +150,13 @@ function Item({
     <legend id={`${id}-label`}>
       {item.text}
       {item.required && (
-        <span className="required-mark" aria-label={t.questionnaire.required}>
+        <>
           {' '}
-          *
-        </span>
+          <span className="required-mark" aria-hidden="true">
+            *
+          </span>
+          <span className="visually-hidden"> ({t.questionnaire.required})</span>
+        </>
       )}
     </legend>
   );
