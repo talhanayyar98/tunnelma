@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { useT } from '../../i18n/context';
 import type { LivePhase } from '../../lib/live/group-live';
 import { Icon } from '../ui/icons';
 import { StateCard } from '../ui/state-card';
@@ -25,7 +26,8 @@ function useNow(everyMs: number): number {
   return now;
 }
 
-export function waitedText(ms: number): string {
+/** "12 s" or "1 min 05 s": the same in English and Finnish. */
+function waitedText(ms: number): string {
   const seconds = Math.max(0, Math.floor(ms / 1000));
   const minutes = Math.floor(seconds / 60);
   const rest = seconds % 60;
@@ -49,6 +51,7 @@ export function WaitingRoom({
   onAlone: () => void;
   onLeave: () => void;
 }): ReactNode {
+  const t = useT();
   const now = useNow(1_000);
   const [keepUntil, setKeepUntil] = useState(0);
   const others = phase.size - 1;
@@ -57,13 +60,13 @@ export function WaitingRoom({
   return (
     <StateCard
       icon="users"
-      title="Waiting for your group"
+      title={t.waiting.title}
       actions={
         <>
           {canAlone && (
             <>
               <button type="button" className="primary" disabled={!online} onClick={onAlone}>
-                <Icon name="user" /> Start on my own
+                <Icon name="user" /> {t.waiting.startAlone}
               </button>
               <button
                 type="button"
@@ -71,41 +74,30 @@ export function WaitingRoom({
                   setKeepUntil(Date.now() + KEEP_WAITING_MS);
                 }}
               >
-                <Icon name="clock" /> Keep waiting
+                <Icon name="clock" /> {t.waiting.keepWaiting}
               </button>
             </>
           )}
           <button type="button" className="ghost" onClick={onLeave}>
-            <Icon name="log-out" /> Leave
+            <Icon name="log-out" /> {t.waiting.leave}
           </button>
         </>
       }
     >
-      <p>
-        You will work together with{' '}
-        {others === 1 ? 'one other student' : `${String(others)} others`} on the tasks. They start
-        as soon as your group is complete.
-      </p>
+      <p>{t.waiting.together(others)}</p>
       <div className="waiting-seats" role="status" aria-live="polite">
         <span className="seats" aria-hidden="true">
           {Array.from({ length: phase.size }, (_, i) => (
             <span key={i} className="seat" data-taken={i < phase.waiting} />
           ))}
         </span>
-        <strong>
-          {String(phase.waiting)} of {String(phase.size)} here
-        </strong>
+        <strong>{t.waiting.here(phase.waiting, phase.size)}</strong>
       </div>
       <p className="subtle">
-        Waiting for {waitedText(now - phase.since)}
-        {!online && ' · reconnecting…'}
+        {t.waiting.waitedFor(waitedText(now - phase.since))}
+        {!online && t.waiting.reconnecting}
       </p>
-      {canAlone && (
-        <p>
-          No one else has come yet. You can keep waiting, or start the tasks on your own: you then
-          work alone for the whole session.
-        </p>
-      )}
+      {canAlone && <p>{t.waiting.alone}</p>}
     </StateCard>
   );
 }

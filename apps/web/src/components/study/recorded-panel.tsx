@@ -4,6 +4,7 @@ import type { LlmProviderId } from '@tunnelma/shared';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { useT } from '../../i18n/context';
 import { Disclosure } from '../disclosure';
 import { Dialog } from '../ui/dialog';
 import { Icon } from '../ui/icons';
@@ -28,6 +29,7 @@ export function RecordedPanel({
   generatedHints?: LlmProviderId | null;
   onWithdrawn: () => Promise<void>;
 }): ReactNode {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
   const close = (): void => {
@@ -44,26 +46,26 @@ export function RecordedPanel({
         }}
       >
         <Icon name="shield" size={16} />
-        <span className="collapse-narrow">What’s being recorded</span>
+        <span className="collapse-narrow">{t.recorded.button}</span>
       </button>
       <Dialog
         open={open}
-        title="What’s being recorded"
+        title={t.recorded.button}
         icon="shield"
         size="wide"
         onClose={close}
         actions={
           <button type="button" className="primary" onClick={close}>
-            Got it
+            {t.recorded.gotIt}
           </button>
         }
       >
         <p>
-          You take part as <strong>{participantCode}</strong>. Nothing here is linked to your name.
+          {t.recorded.takePartAs} <strong>{participantCode}</strong>. {t.recorded.notLinked}
         </p>
         <Disclosure group={group} generatedHints={generatedHints} />
         <p className="withdraw-line">
-          You can stop at any time.{' '}
+          {t.recorded.stopAnyTime}{' '}
           <button
             type="button"
             className="link-button small danger-text"
@@ -72,7 +74,7 @@ export function RecordedPanel({
               setWithdrawing(true);
             }}
           >
-            <Icon name="log-out" size={14} /> Withdraw from the study
+            <Icon name="log-out" size={14} /> {t.withdraw.button}
           </button>
         </p>
       </Dialog>

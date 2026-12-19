@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 
+import { useT } from '../../i18n/context';
 import type { StudyState } from '../../lib/study/controller';
 import { Icon } from '../ui/icons';
 import { Spinner } from '../ui/spinner';
@@ -42,33 +43,32 @@ export function IdeStatus({
   running: boolean;
   cursor: CursorStore;
 }): ReactNode {
+  const t = useT();
   const { line, column } = useSyncExternalStore(cursor.subscribe, cursor.get, cursor.get);
   return (
     <div className="ide-status" data-state={runner}>
       <span>
         {runner === 'loading' ? (
           <>
-            <Spinner /> Starting Python… the first time takes a few seconds
+            <Spinner /> {t.ide.startingPython}
           </>
         ) : runner === 'failed' ? (
           <>
-            <Icon name="alert" size={13} /> Python could not start
+            <Icon name="alert" size={13} /> {t.ide.pythonFailed}
           </>
         ) : running ? (
           <>
-            <Spinner /> Running…
+            <Spinner /> {t.ide.running}
           </>
         ) : (
           <>
-            <Icon name="check" size={13} /> Python ready
+            <Icon name="check" size={13} /> {t.ide.pythonReady}
           </>
         )}
       </span>
       <div className="end">
-        <span>
-          Ln {line}, Col {column}
-        </span>
-        <span className="optional">Spaces: 4</span>
+        <span>{t.ide.position(line, column)}</span>
+        <span className="optional">{t.ide.spaces}</span>
         <span className="optional">UTF-8</span>
         <span>Python</span>
       </div>

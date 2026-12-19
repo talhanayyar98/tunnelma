@@ -1,10 +1,12 @@
 'use client';
 
-import type { LiveGroup } from '@tunnelma/shared';
+import type { LiveGroup, MemberLabel } from '@tunnelma/shared';
+import { MEMBER_LABEL_NAMES } from '@tunnelma/shared';
 import dynamic from 'next/dynamic';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 
+import { useLanguage, useT } from '../../i18n/context';
 import type { GroupLive, LiveState } from '../../lib/live/group-live';
 import type { UploadState } from '../../lib/logger/uploader';
 import { sharedRunner } from '../../lib/runner/shared';
@@ -30,24 +32,16 @@ import { TaskBrief } from './task-brief';
 
 const CodeEditor = dynamic(() => import('../editor/code-editor'), {
   ssr: false,
-  loading: () => (
-    <div className="code-editor loading">
-      <Loading>Loading the editor…</Loading>
-    </div>
-  ),
+  loading: () => <EditorLoading />,
 });
 
-/** In the header; the banner below it explains the two problem states. */
-const UPLOAD_LABEL: Record<UploadState, string> = {
-  ok: 'Saved',
-  retrying: 'Offline',
-  stopped: 'Not saving',
-};
-
-const UPLOAD_TEXT: Record<Exclude<UploadState, 'ok'>, string> = {
-  retrying: 'Offline: your work is kept in this browser and sent when the connection is back.',
-  stopped: 'The server no longer accepts this session.',
-};
+function EditorLoading(): ReactNode {
+  return (
+    <div className="code-editor loading">
+      <Loading>{useT().workspace.loadingEditor}</Loading>
+    </div>
+  );
+}
 
 interface Props {
   session: ActiveSession;
@@ -71,12 +65,15 @@ const solo = (): LiveState => SOLO_STATE;
 
 export function Workspace({ session, onFinish, onWithdrawn, live, group }: Props): ReactNode {
   const { start, logger } = session;
+  const t = useT();
+  const language = useLanguage();
   const toast = useToast();
   const [controller] = useState(() => {
     const created = new StudyController({
       sessionId: start.session.id,
       tasks: start.tasks,
       checkins: start.checkins,
+      language: start.study.language,
       logger,
       runner: sharedRunner(),
       store: browserWorkStore,
@@ -134,7 +131,9 @@ export function Workspace({ session, onFinish, onWithdrawn, live, group }: Props
       task: (position, by) => {
         controller.groupMoved(position, by);
         if (by !== live.participantId) {
-          toast(`${live.labelOf(by) ?? 'Someone'} opened task ${String(position + 1)}`, 'info');
+          const label = live.labelOf(by);
+          const name = label ? MEMBER_LABEL_NAMES[language][label] : t.workspace.someone;
+          toast(t.workspace.opened(name, position + 1), 'info');
         }
       },
       run: (by, run, solved) => {
@@ -144,7 +143,7 @@ export function Workspace({ session, onFinish, onWithdrawn, live, group }: Props
         controller.groupPrompt(prompt);
       },
     });
-  }, [live, controller, toast]);
+  }, [live, controller, toast, t, language]);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -162,18 +161,20 @@ export function Workspace({ session, onFinish, onWithdrawn, live, group }: Props
       <div className="theme-focus focus-frame">
         <main className="page">
           <h1>{start.study.title}</h1>
-          <Alert tone="warning">This study has no tasks yet. Please ask the research team.</Alert>
+          <Alert tone="warning">{t.workspace.noTasks}</Alert>
         </main>
       </div>
     );
   }
-  const solvedCount = tasks.filter((t) => state.solved[t.id]).length;
+  const solvedCount = tasks.filter((each) => state.solved[each.id]).length;
   const allSolved = solvedCount === tasks.length;
   const solved = state.solved[task.id] ?? false;
   const last = state.position === tasks.length - 1;
   // In a group, moving between tasks and running need the connection.
   const blocked = Boolean(live) && !online;
   const runBy = state.runBy[task.id];
+  const memberName = (label: MemberLabel | null): string =>
+    label ? MEMBER_LABEL_NAMES[language][label] : t.workspace.anotherMember;
 
   return (
     <div className="workspace theme-focus">
@@ -183,23 +184,27 @@ export function Workspace({ session, onFinish, onWithdrawn, live, group }: Props
           <div>
             <span className="study-kicker">
               {start.scheduled.count > 1
-                ? `${start.scheduled.title} · session ${String(start.session.index)} of ${String(start.scheduled.count)}`
-                : 'Tunnelma study'}
+                ? t.workspace.kicker(
+                    start.scheduled.title,
+                    start.session.index,
+                    start.scheduled.count,
+                  )
+                : t.workspace.kickerSolo}
             </span>
             <span className="study-title">{start.study.title}</span>
           </div>
         </div>
 
-        <nav aria-label="Tasks" className="task-nav">
+        <nav aria-label={t.workspace.tasks} className="task-nav">
           <ol>
-            {tasks.map((t, i) => {
-              const done = state.solved[t.id] ?? false;
+            {tasks.map((task, i) => {
+              const done = state.solved[task.id] ?? false;
               return (
-                <li key={t.id} data-solved={done} data-current={i === state.position}>
+                <li key={task.id} data-solved={done} data-current={i === state.position}>
                   <button
                     type="button"
-                    title={t.title}
-                    aria-label={`Task ${String(i + 1)}: ${t.title}${done ? ' (solved)' : ''}`}
+                    title={task.title}
+                    aria-label={t.workspace.taskButton(i + 1, task.title, done)}
                     aria-current={i === state.position ? 'step' : undefined}
                     data-solved={done}
                     disabled={blocked}
@@ -224,7 +229,7 @@ export function Workspace({ session, onFinish, onWithdrawn, live, group }: Props
           {group && <Members group={group} online={online} />}
           {live && !online ? (
             <span className="pill" data-tone="warn" role="status">
-              Reconnecting
+              {t.workspace.reconnecting}
             </span>
           ) : (
             <span
@@ -232,7 +237,7 @@ export function Workspace({ session, onFinish, onWithdrawn, live, group }: Props
               data-tone={upload === 'ok' ? 'ok' : upload === 'retrying' ? 'warn' : 'bad'}
               role="status"
             >
-              {UPLOAD_LABEL[upload]}
+              {t.workspace.upload[upload]}
             </span>
           )}
           <RecordedPanel
@@ -246,9 +251,9 @@ export function Workspace({ session, onFinish, onWithdrawn, live, group }: Props
               await onWithdrawn();
             }}
           />
-          <span className="participant-chip" title="Your participant code">
+          <span className="participant-chip" title={t.workspace.participantCode}>
             <Icon name="user" size={15} />
-            <span className="visually-hidden">You take part as </span>
+            <span className="visually-hidden">{t.workspace.takePartAs}</span>
             {start.participantCode}
           </span>
           <button
@@ -259,22 +264,21 @@ export function Workspace({ session, onFinish, onWithdrawn, live, group }: Props
             }}
           >
             <Icon name="flag" size={16} />
-            Finish
+            {t.workspace.finish}
           </button>
         </div>
       </header>
 
       {upload !== 'ok' && (
         <div className="study-banner">
-          <Alert tone={upload === 'retrying' ? 'warning' : 'error'}>{UPLOAD_TEXT[upload]}</Alert>
+          <Alert tone={upload === 'retrying' ? 'warning' : 'error'}>
+            {t.workspace.uploadText[upload]}
+          </Alert>
         </div>
       )}
       {blocked && (
         <div className="study-banner">
-          <Alert tone="warning">
-            The connection to your group is down; trying again. You can keep typing: your changes
-            are shared when it is back.
-          </Alert>
+          <Alert tone="warning">{t.workspace.groupDown}</Alert>
         </div>
       )}
 
@@ -284,11 +288,11 @@ export function Workspace({ session, onFinish, onWithdrawn, live, group }: Props
             <div className="brief-scroll">
               <TaskBrief
                 task={task}
-                kicker={`Task ${String(state.position + 1)} of ${String(tasks.length)}`}
+                kicker={t.workspace.taskOf(state.position + 1, tasks.length)}
                 badges={
                   solved && (
                     <span className="chip solved-chip">
-                      <Icon name="check" size={14} /> solved
+                      <Icon name="check" size={14} /> {t.workspace.solved}
                     </span>
                   )
                 }
@@ -337,7 +341,7 @@ export function Workspace({ session, onFinish, onWithdrawn, live, group }: Props
                   controller.open(state.position - 1);
                 }}
               >
-                <Icon name="arrow-left" size={16} /> Previous task
+                <Icon name="arrow-left" size={16} /> {t.workspace.previous}
               </button>
               <button
                 type="button"
@@ -348,7 +352,7 @@ export function Workspace({ session, onFinish, onWithdrawn, live, group }: Props
                   controller.open(state.position + 1);
                 }}
               >
-                Next task <Icon name="arrow-right" size={16} />
+                {t.workspace.next} <Icon name="arrow-right" size={16} />
               </button>
             </footer>
           </article>
@@ -358,14 +362,14 @@ export function Workspace({ session, onFinish, onWithdrawn, live, group }: Props
               state={liveState}
               taskId={task.id}
               taskName={(taskId) => {
-                const index = tasks.findIndex((t) => t.id === taskId);
-                return index < 0 ? 'Another task' : `Task ${String(index + 1)}`;
+                const index = tasks.findIndex((task) => task.id === taskId);
+                return index < 0 ? t.workspace.anotherTask : t.workspace.task(index + 1);
               }}
             />
           )}
         </div>
 
-        <section className="ide" aria-label="Code">
+        <section className="ide" aria-label={t.workspace.code}>
           <div className="ide-tabs">
             <span className="ide-tab">
               <PythonFileIcon /> main.py
@@ -380,7 +384,11 @@ export function Workspace({ session, onFinish, onWithdrawn, live, group }: Props
                 }}
               >
                 {state.running ? <Spinner /> : <Icon name="play" size={14} />}
-                {state.running ? 'Running…' : state.waitingRun ? 'Run now' : 'Run'}
+                {state.running
+                  ? t.workspace.running
+                  : state.waitingRun
+                    ? t.workspace.runNow
+                    : t.workspace.run}
               </button>
             </div>
           </div>
@@ -391,14 +399,15 @@ export function Workspace({ session, onFinish, onWithdrawn, live, group }: Props
             <span className="here">main.py</span>
             {state.runner === 'ready' && (
               <span className="ide-hint">
-                <kbd>Ctrl</kbd>+<kbd>Enter</kbd> or <kbd>⌘</kbd>+<kbd>Enter</kbd> also runs the code
+                <kbd>Ctrl</kbd>+<kbd>Enter</kbd> {t.workspace.or} <kbd>⌘</kbd>+<kbd>Enter</kbd>{' '}
+                {t.workspace.alsoRuns}
               </span>
             )}
           </div>
           {state.problem && (
             <div className="runner-problem">
               <Alert tone="warning">
-                {state.problem}{' '}
+                {t.workspace.offline}{' '}
                 <button
                   type="button"
                   className="link-button small"
@@ -406,15 +415,15 @@ export function Workspace({ session, onFinish, onWithdrawn, live, group }: Props
                     controller.dismissProblem();
                   }}
                 >
-                  OK
+                  {t.common.ok}
                 </button>
               </Alert>
             </div>
           )}
           {state.runner === 'failed' && (
             <div className="runner-problem">
-              <Alert tone="error" title="Python could not start in this browser">
-                Try reloading the page. ({state.runnerError ?? 'unknown error'})
+              <Alert tone="error" title={t.workspace.pythonFailedTitle}>
+                {t.workspace.pythonFailed(state.runnerError ?? null)}
               </Alert>
             </div>
           )}
@@ -438,7 +447,7 @@ export function Workspace({ session, onFinish, onWithdrawn, live, group }: Props
           />
           <RunOutput
             result={state.results[task.id]}
-            {...(runBy && { by: live?.labelOf(runBy) ?? 'another member' })}
+            {...(runBy && { by: memberName(live?.labelOf(runBy) ?? null) })}
           />
           <IdeStatus runner={state.runner} running={state.running} cursor={cursor} />
         </section>
@@ -446,11 +455,11 @@ export function Workspace({ session, onFinish, onWithdrawn, live, group }: Props
 
       <ConfirmDialog
         open={confirming}
-        title={allSolved ? 'Finish the session?' : 'Finish anyway?'}
+        title={t.workspace.finishTitle(allSolved)}
         icon="flag"
         tone={allSolved ? 'ok' : 'accent'}
-        confirmLabel="Finish the session"
-        cancelLabel="Keep working"
+        confirmLabel={t.workspace.finishConfirm}
+        cancelLabel={t.workspace.keepWorking}
         onConfirm={() => {
           setConfirming(false);
           onFinish(controller.finish());
@@ -461,12 +470,10 @@ export function Workspace({ session, onFinish, onWithdrawn, live, group }: Props
       >
         <p>
           {allSolved
-            ? live
-              ? 'Your group solved every task.'
-              : 'You solved every task.'
-            : `${live ? 'Your group has' : 'You have'} solved ${String(solvedCount)} of ${String(tasks.length)} tasks.`}{' '}
-          You can’t come back to the tasks afterwards.
-          {live && ' The others in your group can carry on without you.'}
+            ? t.workspace.solvedAll(Boolean(live))
+            : t.workspace.solvedSome(Boolean(live), solvedCount, tasks.length)}{' '}
+          {t.workspace.noReturn}
+          {live && ` ${t.workspace.othersCarryOn}`}
         </p>
         <div className="finish-meter" aria-hidden="true">
           <i style={{ width: `${String((solvedCount / tasks.length) * 100)}%` }} />

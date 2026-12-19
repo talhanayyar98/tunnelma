@@ -8,6 +8,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { useT } from '../../i18n/context';
+import type { Dictionary } from '../../i18n/language';
 import { FaceError, FaceSensor } from '../../lib/signals/face/sensor';
 import { Alert } from '../ui/alert';
 import { Icon } from '../ui/icons';
@@ -21,23 +23,9 @@ type Check =
   | { kind: 'failed'; code: string; message: string };
 
 /** What to do about each camera problem. */
-export function cameraAdvice(code: string, message: string): string {
-  switch (code) {
-    case 'permission-denied':
-      return 'The browser was not allowed to use the camera. Allow the camera for this site (in the address bar) and try again.';
-    case 'permission-denied-system':
-      return "Your computer's settings do not let this browser use the camera. Allow it in the system's privacy settings and try again.";
-    case 'not-found':
-      return 'No camera was found.';
-    case 'in-use':
-      return 'The camera is in use by another app, or shows no picture. Close the other app and try again.';
-    case 'insecure-context':
-      return 'The camera works only when this page is opened over https.';
-    case 'unsupported':
-      return 'This browser cannot run the face analysis. A current Chrome, Edge, Firefox or Safari can.';
-    default:
-      return `The face analysis could not start (${message}).`;
-  }
+function cameraAdvice(code: string, message: string, t: Dictionary): string {
+  const advice: Partial<Record<string, string>> = t.camera.advice;
+  return advice[code] ?? t.camera.otherProblem(message);
 }
 
 /** A frame darker than this makes the face hard to find. */
@@ -51,6 +39,7 @@ export function CameraCheck({
   /** With the running sensor, or null to go on without the camera. */
   onDone: (sensor: FaceSensor | null) => void;
 }): ReactNode {
+  const t = useT();
   const [check, setCheck] = useState<Check>({ kind: 'intro' });
   const [face, setFace] = useState<boolean | null>(null);
   const [dark, setDark] = useState(false);
@@ -107,19 +96,19 @@ export function CameraCheck({
 
   const withoutButton = (
     <button type="button" className="ghost" onClick={withoutCamera}>
-      <Icon name="camera-off" /> Continue without the camera
+      <Icon name="camera-off" /> {t.camera.without}
     </button>
   );
 
   return (
     <StateCard
       icon="camera"
-      title="Camera check"
+      title={t.camera.title}
       actions={
         check.kind === 'intro' ? (
           <>
             <button type="button" className="primary" onClick={() => void start()}>
-              <Icon name="camera" /> Turn on the camera
+              <Icon name="camera" /> {t.camera.turnOn}
             </button>
             {withoutButton}
           </>
@@ -135,28 +124,24 @@ export function CameraCheck({
                 onDone(check.sensor);
               }}
             >
-              Continue <Icon name="arrow-right" />
+              {t.common.continue} <Icon name="arrow-right" />
             </button>
             {withoutButton}
           </>
         ) : (
           <>
             <button type="button" className="primary" onClick={() => void start()}>
-              <Icon name="refresh" /> Try again
+              <Icon name="refresh" /> {t.common.tryAgain}
             </button>
             {withoutButton}
           </>
         )
       }
     >
-      <p>
-        You agreed to webcam features in this study. While you work, this browser turns the camera
-        picture into numbers, such as how often you blink and which way your head points, every 5
-        seconds. The picture itself is never saved or sent.
-      </p>
+      <p>{t.camera.intro}</p>
       {check.kind === 'opening' && (
         <p className="saving" role="status">
-          <Spinner /> Starting the camera. The first time, the face analysis takes a moment to load.
+          <Spinner /> {t.camera.starting}
         </p>
       )}
       {check.kind === 'on' && (
@@ -166,21 +151,17 @@ export function CameraCheck({
             className="camera-preview"
             muted
             playsInline
-            aria-label="Your camera picture, shown only to you"
+            aria-label={t.camera.preview}
           />
           <p className="camera-face" role="status" data-face={face === true}>
-            {face === null
-              ? 'Looking for your face…'
-              : face
-                ? 'Your face is found. You can continue.'
-                : 'No face found. Sit facing the camera, with your whole face in the picture.'}
+            {face === null ? t.camera.looking : face ? t.camera.found : t.camera.notFound}
           </p>
-          {dark && <p className="subtle">The picture is dark: more light on your face helps.</p>}
+          {dark && <p className="subtle">{t.camera.dark}</p>}
         </>
       )}
       {check.kind === 'failed' && (
-        <Alert tone="error" title="The camera could not start">
-          {cameraAdvice(check.code, check.message)} You can also do the session without the camera.
+        <Alert tone="error" title={t.camera.failedTitle}>
+          {cameraAdvice(check.code, check.message, t)} {t.camera.alsoWithout}
         </Alert>
       )}
     </StateCard>

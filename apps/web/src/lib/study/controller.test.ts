@@ -411,7 +411,7 @@ describe('StudyController in a group', () => {
 
     g.goOffline();
     controller.open(0);
-    expect(controller.getState().problem).toMatch(/not connected/);
+    expect(controller.getState().problem).toBe('offline');
     controller.dismissProblem();
     expect(controller.getState().problem).toBeNull();
   });
@@ -446,7 +446,7 @@ describe('StudyController in a group', () => {
     expect(ran).toEqual([]);
     expect(types()).toEqual([]);
     expect(controller.getState().running).toBe(false);
-    expect(controller.getState().problem).toMatch(/not connected/);
+    expect(controller.getState().problem).toBe('offline');
   });
 
   it('shows another member’s run, and a full pass solves the task here too', () => {

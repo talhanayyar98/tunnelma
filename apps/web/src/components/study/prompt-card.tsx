@@ -1,16 +1,10 @@
 'use client';
 
-import type { ScriptKind } from '@tunnelma/shared';
 import type { ReactNode } from 'react';
 
+import { useT } from '../../i18n/context';
 import type { OpenPrompt } from '../../lib/study/work';
 import { Icon } from '../ui/icons';
-
-const TITLE: Record<ScriptKind, string> = {
-  role_swap: 'Roles',
-  explain_before_run: 'Before you run',
-  turn_taking: 'Take turns',
-};
 
 /**
  * A collaboration prompt in the task brief, shown to the whole group, with why it appeared. For
@@ -30,20 +24,22 @@ export function PromptCard({
   onAcknowledge: () => void;
   onDismiss: () => void;
 }): ReactNode {
+  const t = useT();
+  const title = t.prompt.title[prompt.script];
   return (
     <aside
       className="prompt-card"
-      aria-label={`Prompt: ${TITLE[prompt.script]}`}
+      aria-label={t.prompt.label(title)}
       data-script={prompt.script}
       data-testid="prompt"
     >
       <header>
         <Icon name="users" size={16} />
-        <strong>{TITLE[prompt.script]}</strong>
+        <strong>{title}</strong>
         <button
           type="button"
           className="ghost icon-only"
-          aria-label={waiting ? 'Close the prompt without running' : 'Close the prompt'}
+          aria-label={waiting ? t.prompt.closeWithoutRunning : t.prompt.close}
           onClick={onDismiss}
         >
           <Icon name="x" size={16} />
@@ -51,16 +47,16 @@ export function PromptCard({
       </header>
       <p className="prompt-text">{prompt.text}</p>
       <p className="hint-why">
-        <Icon name="info" size={14} /> Why am I seeing this? {prompt.why}.
+        <Icon name="info" size={14} /> {t.hint.why} {prompt.why}.
       </p>
       <div className="prompt-actions">
         {waiting ? (
           <button type="button" className="primary small" onClick={onRunNow}>
-            <Icon name="play" size={14} /> Run now
+            <Icon name="play" size={14} /> {t.workspace.runNow}
           </button>
         ) : (
           <button type="button" className="small" onClick={onAcknowledge}>
-            OK
+            {t.common.ok}
           </button>
         )}
       </div>

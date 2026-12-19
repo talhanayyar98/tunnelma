@@ -77,7 +77,7 @@ export function chatBlocks(entries: readonly ChatEntry[], gapMs = BLOCK_GAP_MS):
   return blocks;
 }
 
-/** A time of day such as 14:05, in this browser's time zone. */
-export function clockTime(ms: number): string {
-  return new Date(ms).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+/** A time of day such as 14:05 (14.05 in Finnish), in this browser's time zone. */
+export function clockTime(ms: number, locale?: string): string {
+  return new Date(ms).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
 }

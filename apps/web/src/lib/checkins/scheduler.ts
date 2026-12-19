@@ -11,18 +11,19 @@
  * a card may appear; the other two triggers are dropped if they come at the wrong moment, since
  * a late question would no longer be about that moment.
  */
-import type { CheckinConfig } from '@tunnelma/shared';
-import { formatSeconds } from '@tunnelma/shared';
+import type { CheckinConfig, StudyLanguage } from '@tunnelma/shared';
+import { checkinReason } from '@tunnelma/shared';
 
 export interface CheckinCue {
   trigger: 'timer' | 'failed_runs' | 'idle_after_error';
-  /** Plain-language reason, shown on the card and logged with it. */
+  /** Plain-language reason in the study's language, shown on the card and logged with it. */
   reason: string;
 }
 
 export class CheckinScheduler {
   readonly #config: CheckinConfig;
   readonly #random: () => number;
+  readonly #language: StudyLanguage;
   /** Task time in ms. */
   #t = 0;
   #nextTimerAt: number;
@@ -32,9 +33,14 @@ export class CheckinScheduler {
   /** Set while the latest run failed: when it failed, and whether the idle cue has been used. */
   #error: { at: number; lastEditAt: number; cued: boolean } | null = null;
 
-  constructor(config: CheckinConfig, random: () => number = Math.random) {
+  constructor(
+    config: CheckinConfig,
+    random: () => number = Math.random,
+    language: StudyLanguage = 'en',
+  ) {
     this.#config = config;
     this.#random = random;
+    this.#language = language;
     this.#nextTimerAt = this.#timerDelay();
   }
 
@@ -50,7 +56,7 @@ export class CheckinScheduler {
   /** Moves task time forward; returns a cue if a card should appear now. */
   advance(ms: number): CheckinCue | null {
     this.#t += Math.max(0, ms);
-    const { idleAfterError, intervalSec } = this.#config;
+    const { idleAfterError } = this.#config;
 
     const error = this.#error;
     if (idleAfterError.enabled && error && !error.cued) {
@@ -58,19 +64,13 @@ export class CheckinScheduler {
       if (this.#t - idleFrom >= idleAfterError.idleSec * 1000) {
         error.cued = true;
         if (this.#mayShow()) {
-          return {
-            trigger: 'idle_after_error',
-            reason: `No editing for ${formatSeconds(idleAfterError.idleSec)} after a failed run`,
-          };
+          return { trigger: 'idle_after_error', reason: this.#reason('idle_after_error') };
         }
       }
     }
 
     if (this.#t >= this.#nextTimerAt && this.#mayShow()) {
-      return {
-        trigger: 'timer',
-        reason: `Regular check-in, about every ${formatSeconds(intervalSec)} of task time`,
-      };
+      return { trigger: 'timer', reason: this.#reason('timer') };
     }
     return null;
   }
@@ -89,10 +89,11 @@ export class CheckinScheduler {
     this.#failures = [...this.#failures.filter((at) => at >= windowStart), this.#t];
     if (this.#failures.length < failedRuns.count || !this.#mayShow()) return null;
     this.#failures = [];
-    return {
-      trigger: 'failed_runs',
-      reason: `${String(failedRuns.count)} failed runs in ${formatSeconds(failedRuns.windowSec)}`,
-    };
+    return { trigger: 'failed_runs', reason: this.#reason('failed_runs') };
+  }
+
+  #reason(trigger: CheckinCue['trigger']): string {
+    return checkinReason(trigger, this.#config, this.#language);
   }
 
   /** The student edited the code. */

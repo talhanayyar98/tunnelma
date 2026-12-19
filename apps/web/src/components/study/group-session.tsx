@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 
+import { useT } from '../../i18n/context';
 import { endedReason, GroupLive } from '../../lib/live/group-live';
 import type { ActiveSession } from '../../lib/study/session';
 import { Icon } from '../ui/icons';
@@ -25,6 +26,7 @@ interface Props {
  * forms, then the shared task view. A member who starts alone gets the usual task view.
  */
 export function GroupSession({ study, session, onFinish, onWithdrawn }: Props): ReactNode {
+  const t = useT();
   const [live] = useState(
     () =>
       new GroupLive({
@@ -54,7 +56,7 @@ export function GroupSession({ study, session, onFinish, onWithdrawn }: Props): 
     case 'connecting':
       return (
         <Frame>
-          <Loading>Connecting to your group…</Loading>
+          <Loading>{t.group.connecting}</Loading>
         </Frame>
       );
     case 'waiting':
@@ -79,7 +81,7 @@ export function GroupSession({ study, session, onFinish, onWithdrawn }: Props): 
       if (!state.synced) {
         return (
           <Frame>
-            <Loading>Loading the shared code…</Loading>
+            <Loading>{t.group.loadingShared}</Loading>
           </Frame>
         );
       }
@@ -102,34 +104,32 @@ export function GroupSession({ study, session, onFinish, onWithdrawn }: Props): 
 }
 
 function Ended({ study, code }: { study: string; code: number }): ReactNode {
+  const t = useT();
   switch (endedReason(code)) {
     case 'session_ended':
       return (
         <StateCard
           icon="flag"
-          title="This session has ended"
+          title={t.group.endedTitle}
           actions={
             <Link className="button primary" href={`/study/${study}`}>
-              <Icon name="arrow-left" /> Your sessions
+              <Icon name="arrow-left" /> {t.study.yourSessions}
             </Link>
           }
         >
-          <p>It was ended on the server, for example after a long time without activity.</p>
+          <p>{t.group.endedText}</p>
         </StateCard>
       );
     case 'other_tab':
       return (
-        <StateCard icon="copy" tone="accent" title="Open in another tab">
-          <p>
-            This session was opened in another tab or window. Please continue there, or close it and
-            reload this page.
-          </p>
+        <StateCard icon="copy" tone="accent" title={t.study.lockedTitle}>
+          <p>{t.group.otherTabText}</p>
         </StateCard>
       );
     case 'withdrawn':
       return (
-        <StateCard icon="log-out" title="You have withdrawn">
-          <p>You have withdrawn from this study, so this session is closed.</p>
+        <StateCard icon="log-out" title={t.group.withdrawnTitle}>
+          <p>{t.group.withdrawnText}</p>
         </StateCard>
       );
     case 'refused':
@@ -137,7 +137,7 @@ function Ended({ study, code }: { study: string; code: number }): ReactNode {
         <StateCard
           icon="alert"
           tone="bad"
-          title="Could not join your group"
+          title={t.group.refusedTitle}
           actions={
             <button
               type="button"
@@ -146,11 +146,11 @@ function Ended({ study, code }: { study: string; code: number }): ReactNode {
                 window.location.reload();
               }}
             >
-              <Icon name="refresh" /> Try again
+              <Icon name="refresh" /> {t.common.tryAgain}
             </button>
           }
         >
-          <p>The server did not accept the connection to your group (code {String(code)}).</p>
+          <p>{t.group.refusedText(code)}</p>
         </StateCard>
       );
   }
