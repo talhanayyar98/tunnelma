@@ -8,7 +8,16 @@ import type {
   StudyStatus,
   StudyUpdate,
 } from '@tunnelma/shared';
-import { StudyResponse, TaskListResponse, TaskSetListResponse } from '@tunnelma/shared';
+import {
+  defaultConsentText,
+  LANGUAGE_NAMES,
+  rewordCheckins,
+  STUDY_LANGUAGES,
+  StudyLanguage,
+  StudyResponse,
+  TaskListResponse,
+  TaskSetListResponse,
+} from '@tunnelma/shared';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
@@ -31,6 +40,7 @@ interface Draft {
   title: string;
   description: string;
   mode: StudyMode;
+  language: StudyLanguage;
   status: StudyStatus;
   consentText: string;
   checkins: CheckinConfig;
@@ -45,6 +55,7 @@ function draftOf(study: Study): Draft {
     title: study.title,
     description: study.description,
     mode: study.mode,
+    language: study.language,
     status: study.status,
     consentText: study.consentVersions.at(-1)?.text ?? '',
     checkins: study.checkins,
@@ -88,6 +99,19 @@ export function StudySetup(): ReactNode {
   };
   const setCheckins = (value: Partial<CheckinConfig>): void => {
     set('checkins', { ...draft.checkins, ...value });
+  };
+  /** Template texts still as they came follow the language; the researcher's own stay. */
+  const setLanguage = (language: StudyLanguage): void => {
+    setDraft((d) => ({
+      ...d,
+      language,
+      consentText:
+        d.consentText === defaultConsentText(d.language)
+          ? defaultConsentText(language)
+          : d.consentText,
+      checkins: rewordCheckins(d.checkins, d.language, language),
+    }));
+    setProblem(null);
   };
   const setSignals = (value: Partial<Signals>): void => {
     const next = { ...draft.signals, ...value };
@@ -247,6 +271,22 @@ export function StudySetup(): ReactNode {
                   </select>
                 </label>
                 <label>
+                  Participants see
+                  <select
+                    value={draft.language}
+                    disabled={study.openedAt !== null}
+                    onChange={(e) => {
+                      setLanguage(StudyLanguage.parse(e.target.value));
+                    }}
+                  >
+                    {STUDY_LANGUAGES.map((l) => (
+                      <option key={l} value={l}>
+                        {LANGUAGE_NAMES[l]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
                   Keep data for (days after closing)
                   <input
                     type="number"
@@ -259,6 +299,12 @@ export function StudySetup(): ReactNode {
                   />
                 </label>
               </div>
+              <p className="field-hint">
+                The language of every page participants see and of the texts written for them, such
+                as why a hint appeared. Changing it also changes the consent text and check-in
+                wording where they are still the templates.{' '}
+                {study.openedAt !== null && 'It can’t change once the study has opened.'}
+              </p>
               {study.status !== 'draft' && (
                 <p className="field-hint">
                   The mode can only be changed while the study is a draft.

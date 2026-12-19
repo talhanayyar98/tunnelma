@@ -7,6 +7,7 @@ import {
   DEFAULT_CHECKIN_CONFIG,
   DEFAULT_CHECKIN_ITEMS,
   defaultCheckinConfig,
+  rewordCheckins,
 } from './checkins';
 import { defaultConsentText, generatedHintsConsent } from './consent';
 import { DISCLOSURE, generatedHintsDisclosure } from './disclosure';
@@ -66,5 +67,23 @@ describe('listOf', () => {
     expect(listOf(['a'])).toBe('a');
     expect(listOf(['a', 'b', 'c'])).toBe('a, b and c');
     expect(listOf(['a', 'b', 'c'], 'fi')).toBe('a, b ja c');
+  });
+});
+
+describe('rewordCheckins', () => {
+  it('rewords only what still has the default wording', () => {
+    const english = defaultCheckinConfig('en');
+    const edited = {
+      ...english,
+      items: english.items.map((item) =>
+        item.id === 'bored' ? { ...item, label: 'Restless' } : item,
+      ),
+    };
+    const finnish = rewordCheckins(edited, 'en', 'fi');
+    expect(finnish.prompt).toBe(CHECKIN_WORDING.fi.prompt);
+    expect(finnish.items.find((i) => i.id === 'confused')?.label).toBe('Hämmentynyt');
+    expect(finnish.items.find((i) => i.id === 'bored')?.label).toBe('Restless');
+    expect(finnish.intervalSec).toBe(english.intervalSec);
+    expect(rewordCheckins(defaultCheckinConfig('fi'), 'fi', 'en')).toEqual(english);
   });
 });

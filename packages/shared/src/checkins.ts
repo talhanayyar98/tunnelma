@@ -119,6 +119,28 @@ export function defaultCheckinConfig(language: StudyLanguage): CheckinConfig {
   };
 }
 
+/**
+ * Check-ins reworded for another language: the question and the answers that still have the
+ * default wording of `from` take that of `to`; ones the researcher wrote stay as they are.
+ */
+export function rewordCheckins(
+  config: CheckinConfig,
+  from: StudyLanguage,
+  to: StudyLanguage,
+): CheckinConfig {
+  const before = CHECKIN_WORDING[from];
+  const after = CHECKIN_WORDING[to];
+  return {
+    ...config,
+    prompt: config.prompt === before.prompt ? after.prompt : config.prompt,
+    items: config.items.map((item) =>
+      item.label === before.labels[item.id]
+        ? { ...item, label: after.labels[item.id] ?? item.label }
+        : item,
+    ),
+  };
+}
+
 /** Why a check-in appeared, in plain language: shown on the card as "Why now" and logged with it. */
 export function checkinReason(
   trigger: 'timer' | 'failed_runs' | 'idle_after_error',
