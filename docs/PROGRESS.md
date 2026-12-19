@@ -2,7 +2,7 @@
 
 ## Phase 5: Real-world readiness
 
-Status: in progress on branch `phase-5`. Plan approved on 2026-12-18 ([plans/phase-5.md](plans/phase-5.md)). Steps 1–4 of the plan's order of work, review point A (deploy and secure), are built, and step 5 (Finnish); steps 6–11 are open. Decisions in [ADR 0018](adr/0018-deployment.md) (deployment), [ADR 0019](adr/0019-security-baseline.md) (the security baseline), [ADR 0020](adr/0020-accounts.md) (accounts) and [ADR 0021](adr/0021-participant-language.md) (the language participants see), and in the [threat model](security/threat-model.md).
+Status: built on branch `phase-5` from 2026-12-18 to 2026-12-20, awaiting review. Plan approved on 2026-12-18 ([plans/phase-5.md](plans/phase-5.md)). Steps 1–5 of the plan's order of work are merged into `main` (PR #10); steps 6–11 are on the branch. Version 1.0.0 is tagged after your approval (decision 13). Decisions in [ADR 0018](adr/0018-deployment.md) (deployment), [ADR 0019](adr/0019-security-baseline.md) (the security baseline), [ADR 0020](adr/0020-accounts.md) (accounts), [ADR 0021](adr/0021-participant-language.md) (the language participants see) and [ADR 0022](adr/0022-embedding.md) (participant pages in a course platform's frame), and in the [threat model](security/threat-model.md).
 
 ### Done
 
@@ -11,7 +11,7 @@ Status: in progress on branch `phase-5`. Plan approved on 2026-12-18 ([plans/pha
 - **Logs:** on servers the API writes one JSON line per request and per error, with no tokens, cookies, bodies, codes, participant ids or addresses. Caddy logs errors only.
 - **Backups:** a nightly `mongodump`, compressed and encrypted with an age public key, kept 14 days. `setup.sh` can make the key pair and shows the private key once. `deploy/restore.sh` decrypts the whole file before it touches the database, then applies again the withdrawals and audit entries that came after the backup, and restarts the app even when the restore fails.
 - **CI deploy job:** builds the production stack, runs a study end to end against it (`pnpm --filter @tunnelma/web test:deploy`), backs it up, wipes it, restores it and checks the data is back.
-- **Headers on every page:** a Content Security Policy with `frame-ancestors 'none'`, `Permissions-Policy`, `Referrer-Policy: no-referrer` and `nosniff`; API responses are `no-store`.
+- **Headers on every page:** a Content Security Policy with `frame-ancestors 'none'` (participant pages: the platforms in `EMBED_ORIGINS`, see below), `Permissions-Policy`, `Referrer-Policy: no-referrer` and `nosniff`; API responses are `no-store`.
 - **Rate limits** with `Retry-After`, listed in `apps/api/src/limits.ts`: uploads, the support poll, live messages and chat per participant; exports and hint tries per researcher; joins and logins count failures per address, so a class of 100 behind one address still gets in.
 - **Route list:** `apps/api/src/route-list.ts` names every API route with who may call it and its limit. A test fails when the served routes differ, and checks each route's access. `pnpm routes` writes the list into the threat model, and a test checks it is current.
 - **Dependency scans:** `pnpm audit --prod`, `pip-audit` for the ML service (`pnpm ml:audit`) and a licence check (`pnpm licenses:check`: permissive licences in shipped code, no GPL or AGPL anywhere), in CI on every push and weekly. Monaco's DOMPurify is overridden to 3.5.1 past two advisories.
@@ -24,6 +24,30 @@ Status: in progress on branch `phase-5`. Plan approved on 2026-12-18 ([plans/pha
   - The texts the server writes for participants (why a hint, check-in or prompt appeared, and prompt texts) are worded in the study's language and logged as shown.
   - Researchers choose the language on the new-study page and the Setup tab. The template consent text and check-in wording, new session titles, generated hints and the consent paragraph for them follow it.
   - Tests: the dictionaries have the same keys and no empty texts; the study language in the API (default, locked once open, generated hints follow it); Finnish reasons and prompts in the support engine and live rooms; and end-to-end test `finnish.spec.ts`, a Finnish study from joining to finishing in a browser that asks for English.
+- **Accessibility** ([docs/accessibility/](accessibility/README.md)):
+  - axe (`@axe-core/playwright`) checks the WCAG 2.1 A and AA rules in end-to-end test `accessibility.spec.ts`: every page a participant goes through, with the check-in, hint and dialogs open, and the researcher's main pages. Serious and critical findings fail.
+  - End-to-end test `keyboard.spec.ts`: a student from joining to finishing with the keyboard alone.
+  - Fixes: text contrast in both themes (the subtle grey, the task view's dim grey and the editor's line numbers), scrolling panels (test results, terminal, event lists) as focusable regions, required questionnaire items named properly, and the editor's role description in the study's language.
+  - A polite live region in the task view reads out run results, new hints with their text, collaboration prompts, check-ins and the Tab switch, in the study's language.
+  - In the code editor, Ctrl+M (Ctrl+Shift+M on a Mac) switches Tab between indenting and moving the focus. The task view shows the keys, the editor's name says them and the status bar shows when Tab moves focus.
+  - The participant pages' accessibility tree was read through; `docs/accessibility/README.md` records what is checked, what was fixed and the manual screen reader check still to do. `statement.md` and `statement.fi.md` are templates for the accessibility statement a Finnish university publishes.
+- **Load test** (`pnpm load`, [scale-test.md](scale-test.md)): plays a class through the web server's `/api` and live connection, with the seed script's simulated students working alone and in pairs (every keystroke of a pair through the server), the support poll, check-ins, reloads, lost networks and closed tabs, and a researcher watching. It then exports both studies and checks that every accepted event is there exactly once and nothing else is. CI runs a 2-minute version with 10 students on every push.
+  - 100 students for 30 minutes on a laptop running the production builds: no errors, nothing lost or stored twice, uploads answered in 13 ms at the median and 76 ms at the 95th percentile, and the API at 14 % of one core. 200 students for 10 minutes: the same, with the API at 21 %.
+  - Found and fixed: lookups by token, personal code and slug did not use their partial indexes (`stringValue`), and the web server's forwarding could lose a request on a connection the API was closing (`ECONNRESET`, a 500); the API now keeps idle connections for 65 s, so the web server always closes them first.
+- **Researcher guide** ([docs/guide/](guide/README.md)): start here, deploying on a server (a university server, cPouta or ePouta), setting up a study, running a session in class (a checklist, what students see, what to do when something goes wrong), the export and its files, analysis, ethics, backups and upgrades, and troubleshooting. Sizes and network use come from the load test.
+  - Screenshots from the seeded demo, taken by `pnpm --filter @tunnelma/web guide:screenshots` against a running Tunnelma, so they can be taken again when the pages change.
+- **Sample notebook** ([guide/notebook/analysis.ipynb](guide/notebook/analysis.ipynb)): leaves out test participants, draws one session's timeline, shows the check-in answers per condition, joins the questionnaire scores and compares each condition with the first per participant (Mann–Whitney U and Hedges' g with its 95 % interval, no p-value below 5 participants per group, after the tutor's `ab_report.py`). Its packages are in a uv project with a lock file next to it; `demo-export.sh` downloads the demo study's export to try it on. A CI job runs it on the demo export on every push.
+- **Restore waits for the app:** `restore.sh` returns once the API and the web app pass their health checks. On GitHub, one run of the deploy job failed its check after the restore because the check began while the web app was still starting.
+- **Integrations** ([integrations.md](integrations.md)): links and embedding from TIM or Moodle are built; an LTI 1.3 launch from Moodle, a Lab Streaming Layer bridge and a runner for other languages such as C# are explored (what each would take, what it changes for pseudonymity, how to test it).
+  - `EMBED_ORIGINS` names the course platforms that may show the join and study pages in a frame; every other page, and every page when it is empty (the default), still refuses all frames. Entries must be https origins without a path or wildcard, or the build stops. Fixed when the web app is built, so Docker passes it as a build argument.
+  - A framed lab study with webcam or mouse features shows a link to open it in its own tab, on the consent page and when a returning participant starts a session; the frame then records nothing more, so only the new tab writes to the session.
+  - Tests: unit tests of the setting; end-to-end test `embed.spec.ts` with a stand-in course page served from an allowed origin (a course study joined in the frame, the headers per page, a lab study's consent and a returning lab participant's session).
+- **Open-source files:** [CONTRIBUTING.md](../CONTRIBUTING.md) (setting up, what the project will not give up, changing events and stored data, and versions), [CITATION.cff](../CITATION.cff) with Talha Bin Nayyar as the only author, [CODE_OF_CONDUCT.md](../CODE_OF_CONDUCT.md) (Contributor Covenant 2.1), and issue templates for bugs and ideas that send security problems to private reporting.
+- **Changelog** ([CHANGELOG.md](../CHANGELOG.md)) in the Keep a Changelog format: 0.1.0–0.4.0 for Phases 1–4 from these notes, and 1.0.0 for this phase, dated when it is tagged.
+- **Versions:** Tunnelma follows semantic versioning from 1.0.0. The event schema keeps its own version: minor for new event types and optional fields, major for removing, renaming or changing them. CONTRIBUTING.md and the data dictionary say so; the schema stays 1.3.0 in this phase.
+- **README:** "Getting started" points to the guide and shows how to try Tunnelma locally; Phases 1–4 are ticked on the roadmap (decision 12).
+- **Tests:** 850 unit and integration tests (shared 226, tasks 29, web 232, API 363), 101 pytest tests for the ML service and 20 Playwright tests, all passing. New in this phase's later steps: the API's keep-alive limits, the embed setting, and end-to-end test `embed.spec.ts`. CI jobs: checks and end-to-end tests, the ML service, the notebook, the Docker stack with a short load test, the production stack with backup and restore, and the weekly dependency scans.
+- **Privacy and ethics pack** ([docs/ethics/](ethics/README.md)): a privacy notice template and consent text templates for course and lab studies, in English and Finnish; course and lab mode explained for ethics boards (`modes.md`); inputs for a data management plan (`data-management.md`); and material for a DPIA (`dpia-summary.md`). Each says that it helps with ethics review and does not replace it or legal advice.
 
 ### Changes from the plan
 
@@ -33,18 +57,34 @@ Status: in progress on branch `phase-5`. Plan approved on 2026-12-18 ([plans/pha
 - The plan did not say which language pages use before a study is known: the browser's preferred language decides, Finnish if it comes first, else English.
 - Reasons the server and the browser write for participants (hints, check-ins, prompts) are logged in the study's language, as shown, rather than in English, so the data says what the participant read.
 - The licence check allows two exceptions in shipped code, both used unmodified: Pyodide (MPL-2.0) and the image library `sharp`'s libvips (LGPL-3.0), which Next.js uses on the server.
+- Tab leaves the editor through Monaco's `tabFocusMode` option and our own Ctrl+M binding, not Monaco's command, which was not loaded and announces only in English.
+- In the ethics pack, the participant-facing templates (privacy notice, consent texts) are in English and Finnish; `modes.md`, `data-management.md` and `dpia-summary.md` are for the research team and reviewers, and are in English.
+- Monaco's find box, command palette and context menu are not loaded at all, so they are not an English part of Finnish studies (step 5 noted them as one).
+- The load test ran on a laptop with the production builds outside Docker and MongoDB in Docker: the full Docker stack starved the laptop's Docker machine of memory (scale-test.md says why). No virtual machine like the planned server was available (decision 11).
+- The browser sends event batches every 2 s, not 5 s as the plan said; the load test does the same.
+- A 200-student class was also played, for 10 minutes, to see how the load grows.
+- The notebook is `docs/guide/notebook/analysis.ipynb`, in a folder with its uv project, not `docs/guide/analysis.ipynb`. It is saved with its results on the demo export, so it can be read before it is run.
+- The screenshots are taken against a running Tunnelma, not in CI: the pictures are checked by eye before they are committed.
+- The join link is the existing `/join/<code>`, not a new `/join?code=…`.
+- Only lab studies with webcam or mouse features open in their own tab; a lab study without them can run in a frame like a course study.
 
 ### Not done
 
-- Steps 6–11: accessibility, the ethics pack, the load test, the researcher guide and notebook, integrations, and the open-source files.
+- The load test on a virtual machine like the planned server.
+- The manual check of the participant pages with a screen reader (VoiceOver or NVDA). Its checklist is in [accessibility/README.md](accessibility/README.md#manual-check-with-a-screen-reader).
 - Finnish versions of the questionnaire templates (NASA-TLX, technology acceptance): they stay English until validated translations are supplied (decision 9).
 
 ### Known issues
 
-- The CI deploy job has run only locally so far, the same steps as in `.github/workflows/ci.yml`; its first run on GitHub comes with the first push of this branch.
+- The guide's notes for cPouta and ePouta have not been tried there (plan risk 2).
+- The CI notebook job has run only locally so far; its first run on GitHub comes with the next push.
+- Embedding is tested with a stand-in course page; a real check in TIM and Moodle needs someone with access to them (plan risk 7).
 - Rate limits and failed-login counts are kept in memory, so they start again when the API restarts (one API process, ADR 0013).
-- Monaco's own menus and messages (the command palette, the find box) stay English in Finnish studies. The landing page is English too.
-- The Finnish texts have not yet been read by a native speaker.
+- The landing page is English in Finnish studies.
+- The Finnish texts, including the Finnish templates in the ethics pack and the accessibility statement, have not yet been read by a native speaker.
+- The axe checks do not go through the group waiting room and chat or the lab camera check.
+- The load test's numbers come from a laptop, not a server; the CPU figures are reliable, the memory figures of the processes outside Docker are lower bounds.
+- The ethics pack's legal references (GDPR articles, the Data Protection Act's sections 4 and 31, the Act on the Provision of Digital Services) need the data protection officer's check before use.
 
 ## Phase 4: Adaptive support and optional ML
 

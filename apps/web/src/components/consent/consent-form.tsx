@@ -11,6 +11,7 @@ import { LanguageProvider, useDocumentTitle, useT } from '../../i18n/context';
 import { errorText } from '../../i18n/language';
 import { api, ApiRequestError } from '../../lib/api';
 import { downloadText } from '../../lib/download';
+import { useFramed } from '../../lib/framed';
 import { loadParticipant, saveParticipant, studyPath } from '../../lib/participant';
 import { Disclosure } from '../disclosure';
 import { Markdown } from '../markdown';
@@ -163,6 +164,7 @@ export function ConsentDecision({
   const t = useT();
   const router = useRouter();
   const [joinedBefore] = useState(() => loadParticipant(info.studyId));
+  const framed = useFramed();
   const [agreed, setAgreed] = useState(false);
   const [choices, setChoices] = useState<Partial<Record<'mouse' | 'face', boolean>>>(() =>
     Object.fromEntries(info.signals.map((s) => [s, false])),
@@ -250,45 +252,54 @@ export function ConsentDecision({
         <h2 id="in-short">{t.consent.inShort}</h2>
         <Disclosure group={info.groupWork} generatedHints={info.generatedHints} />
       </section>
-      <form
-        className="card consent-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (agreed && !submitting) void join();
-        }}
-      >
-        <h2>{t.consent.decision}</h2>
-        {info.signals.map((signal) => (
-          <label key={signal} className="option">
+      {framed && info.signals.length > 0 ? (
+        <Alert tone="info" title={t.ownTab.title}>
+          {t.ownTab.join}{' '}
+          <a href={window.location.href} target="_blank" rel="noopener noreferrer">
+            {t.ownTab.open}
+          </a>
+        </Alert>
+      ) : (
+        <form
+          className="card consent-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (agreed && !submitting) void join();
+          }}
+        >
+          <h2>{t.consent.decision}</h2>
+          {info.signals.map((signal) => (
+            <label key={signal} className="option">
+              <input
+                type="checkbox"
+                checked={choices[signal] ?? false}
+                onChange={(event) => {
+                  setChoices({ ...choices, [signal]: event.target.checked });
+                }}
+              />
+              <span>
+                {t.consent.signal[signal]} <em>{t.consent.optional}</em>
+              </span>
+            </label>
+          ))}
+          <label className="option" data-required="true">
             <input
               type="checkbox"
-              checked={choices[signal] ?? false}
+              checked={agreed}
               onChange={(event) => {
-                setChoices({ ...choices, [signal]: event.target.checked });
+                setAgreed(event.target.checked);
               }}
             />
-            <span>
-              {t.consent.signal[signal]} <em>{t.consent.optional}</em>
-            </span>
+            <span>{t.consent.agree}</span>
           </label>
-        ))}
-        <label className="option" data-required="true">
-          <input
-            type="checkbox"
-            checked={agreed}
-            onChange={(event) => {
-              setAgreed(event.target.checked);
-            }}
-          />
-          <span>{t.consent.agree}</span>
-        </label>
-        {problem && <Alert tone="error">{problem}</Alert>}
-        <button type="submit" className="primary large" disabled={!agreed || submitting}>
-          {submitting && <Spinner />}
-          {submitting ? t.consent.joining : t.consent.joinStudy}
-          {!submitting && <Icon name="arrow-right" />}
-        </button>
-      </form>
+          {problem && <Alert tone="error">{problem}</Alert>}
+          <button type="submit" className="primary large" disabled={!agreed || submitting}>
+            {submitting && <Spinner />}
+            {submitting ? t.consent.joining : t.consent.joinStudy}
+            {!submitting && <Icon name="arrow-right" />}
+          </button>
+        </form>
+      )}
     </>
   );
 }

@@ -46,6 +46,7 @@ export function TaskPreview({
   const [result, setResult] = useState<RunResult | undefined>();
   const [problem, setProblem] = useState<string | null>(null);
   const [cursor] = useState(() => new CursorStore());
+  const [tabMovesFocus, setTabMovesFocus] = useState(false);
   const modelId = `preview-${task.id || 'new-task'}`;
 
   useEffect(() => {
@@ -156,9 +157,15 @@ export function TaskPreview({
                 read.current = reader;
               }}
               onCursor={cursor.set}
+              onTabMovesFocus={setTabMovesFocus}
             />
             <RunOutput result={result} />
-            <IdeStatus runner={runner} running={running} cursor={cursor} />
+            <IdeStatus
+              runner={runner}
+              running={running}
+              cursor={cursor}
+              tabMovesFocus={tabMovesFocus}
+            />
           </section>
         </div>
       </div>

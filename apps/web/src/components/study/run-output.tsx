@@ -15,6 +15,15 @@ function shown(text: string, t: Dictionary): string {
   return text.length > SHOWN_CHARS ? `${text.slice(0, SHOWN_CHARS)}\n${t.run.outputCut}` : text;
 }
 
+/** What a run came to, in one sentence: how many tests passed, or why none ran. */
+export function runSummary(result: RunResult, t: Dictionary): string {
+  if (result.status === 'timeout') return t.run.timeoutNote;
+  if (result.status === 'error') return t.run.errorNote;
+  const passed = result.tests.filter((test) => test.passed).length;
+  const total = result.tests.length;
+  return total > 0 && passed === total ? t.run.allPassed(total) : t.run.somePassed(passed, total);
+}
+
 /** The last run: the test results beside what the program printed; `by`: another member ran it. */
 export function RunOutput({
   result,
@@ -24,17 +33,18 @@ export function RunOutput({
   by?: string;
 }): ReactNode {
   const t = useT();
+  // Each column's body scrolls on its own, so it is a region the keyboard can reach.
   return (
     <div className="panel" data-testid="output" data-signal-area="output">
-      <section className="panel-col" aria-label={t.run.testResults}>
+      <div className="panel-col">
         <h2 className="panel-head">
           <Icon name="beaker" size={14} /> {t.run.testResults}
         </h2>
-        <div className="panel-body">
+        <div className="panel-body" role="region" aria-label={t.run.testResults} tabIndex={0}>
           <Tests result={result} />
         </div>
-      </section>
-      <section className="panel-col" aria-label={t.run.terminal}>
+      </div>
+      <div className="panel-col">
         <h2 className="panel-head">
           <Icon name="terminal" size={14} /> {t.run.terminal}
           {result && (
@@ -44,7 +54,7 @@ export function RunOutput({
             </span>
           )}
         </h2>
-        <div className="panel-body terminal">
+        <div className="panel-body terminal" role="region" aria-label={t.run.terminal} tabIndex={0}>
           <p className="term-prompt">
             <span className="caret" aria-hidden="true">
               ❯
@@ -72,7 +82,7 @@ export function RunOutput({
             </>
           )}
         </div>
-      </section>
+      </div>
     </div>
   );
 }

@@ -2,7 +2,10 @@ import { z } from 'zod';
 
 import { Id, IsoDateTime } from '../ids';
 
-/** Version of the event schema. Bump the minor version when adding event types or fields. */
+/**
+ * Version of the event schema (CONTRIBUTING.md, "Versions"): minor for new event types and optional
+ * fields, major for removing, renaming or changing them, patch for descriptions only.
+ */
 export const SCHEMA_VERSION = '1.3.0';
 
 /** Fields every event carries, as sent by the browser. */

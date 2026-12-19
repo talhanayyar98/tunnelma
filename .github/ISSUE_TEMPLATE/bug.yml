@@ -1,0 +1,29 @@
+name: Something doesn't work
+description: A bug in Tunnelma or its documentation
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: If it is about security or participants' data, please [report it privately](https://github.com/talhanayyar98/tunnelma/security/advisories/new) instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what did you expect?
+      description: Include error messages. Please do not attach exports, logs with codes in them or any other participants' data.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it happen?
+      description: The steps, ideally with a demo study from `pnpm seed`.
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Tunnelma's release or commit, and the browser.
+      placeholder: v1.0.0, Firefox 159 on Windows 11
+    validations:
+      required: true

@@ -104,34 +104,47 @@ Tunnelma is a **research instrument**, and it is designed to stay on the right s
 
 **Phase 1: Core research tool**
 
-- [ ] Programming tasks in Monaco with detailed event logging
-- [ ] Emotion self-report check-ins (timed and event-triggered)
-- [ ] Consent flow, camera-optional mode, hint explanations
-- [ ] Researcher dashboard with session timelines and CSV/JSON export
+- [x] Programming tasks in Monaco with detailed event logging
+- [x] Emotion self-report check-ins (timed and event-triggered)
+- [x] Consent flow, camera-optional mode, hint explanations
+- [x] Researcher dashboard with session timelines and CSV/JSON export
 
 **Phase 2: Studies over time**
 
-- [ ] Study and condition builder (beyond A/B) with participant assignment
-- [ ] Persistent pseudonymous participant IDs across sessions and courses
-- [ ] Post-session questionnaires (learning gain, workload, technology acceptance)
+- [x] Study and condition builder (beyond A/B) with participant assignment
+- [x] Persistent pseudonymous participant IDs across sessions and courses
+- [x] Post-session questionnaires (learning gain, workload, technology acceptance)
 
 **Phase 3: Collaboration**
 
-- [ ] Pair/group mode: shared editor, chat, group timeline
-- [ ] Group-level prompts and collaboration scripts
-- [ ] Group-level emotion and engagement views on the dashboard
+- [x] Pair/group mode: shared editor, chat, group timeline
+- [x] Group-level prompts and collaboration scripts
+- [x] Group-level emotion and engagement views on the dashboard
 
 **Phase 4: Adaptive support and optional ML**
 
-- [ ] AI-generated hints with an output check, a scripted fallback and every prompt and reply logged
-- [ ] State estimation from task-level events in courses, and with webcam and mouse features in lab studies
-- [ ] Webcam and mouse features computed in the browser, with consent, in lab studies only
+- [x] AI-generated hints with an output check, a scripted fallback and every prompt and reply logged
+- [x] State estimation from task-level events in courses, and with webcam and mouse features in lab studies
+- [x] Webcam and mouse features computed in the browser, with consent, in lab studies only
 
 ---
 
 ## Getting started
 
-_Setup instructions will be added once Phase 1 is in place._
+- **To run a study:** the [researcher guide](docs/guide/README.md) covers deploying Tunnelma on a server, setting up a study, running a session in class, the export and analysis.
+- **To try it on your computer,** with Git, Docker and Node 24:
+
+  ```sh
+  git clone https://github.com/talhanayyar98/tunnelma.git && cd tunnelma
+  corepack enable && pnpm install
+  docker compose up -d mongo                 # MongoDB on 127.0.0.1:27018
+  RESEARCHER_PASSWORD=choose-one pnpm seed   # demo studies and admin@example.org
+  pnpm dev                                   # http://localhost:3000
+  ```
+
+  Log in at <http://localhost:3000/researcher>, or join a demo study at <http://localhost:3000/join> with the code `TRYME2`. The guide's [trying it on your computer](docs/guide/README.md#trying-it-on-your-computer) says more.
+
+- **To contribute:** [CONTRIBUTING.md](CONTRIBUTING.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md), and [CITATION.cff](CITATION.cff) says how to cite Tunnelma.
 
 ---
 

@@ -157,6 +157,14 @@ export const en = {
       'This browser has not joined this study, or has forgotten you after your last session. Come back with your personal code, or join with the study code from your teacher.',
   },
 
+  ownTab: {
+    title: 'Open this study in its own tab',
+    join: 'This study can record features from your camera or mouse, which works only in a tab of its own, not inside the course page.',
+    session:
+      'This session records features from your camera or mouse, which works only in a tab of its own, not inside the course page. Continue there with your personal code.',
+    open: 'Open in a new tab',
+  },
+
   withdraw: {
     button: 'Withdraw from the study',
     title: 'Withdraw from the study?',
@@ -243,6 +251,7 @@ export const en = {
     running: 'Running…',
     or: 'or',
     alsoRuns: 'also runs the code',
+    tabLeaves: 'lets Tab leave the editor',
     offline:
       'You are not connected to your group at the moment. Try again when the connection is back.',
     pythonFailedTitle: 'Python could not start in this browser',
@@ -260,6 +269,10 @@ export const en = {
     othersCarryOn: 'The others in your group can carry on without you.',
     anotherMember: 'another member',
     editor: 'Code editor',
+    /** What screen readers call the editor in place of its role. */
+    editorRole: 'editor',
+    editorHelp: (keys: string): string =>
+      `Tab indents. Press ${keys} so that Tab moves the focus out of the editor.`,
   },
 
   recorded: {
@@ -303,6 +316,7 @@ export const en = {
     pythonReady: 'Python ready',
     position: (line: number, column: number): string => `Ln ${String(line)}, Col ${String(column)}`,
     spaces: 'Spaces: 4',
+    tabMovesFocus: 'Tab moves focus',
   },
 
   hint: {
@@ -405,6 +419,15 @@ export const en = {
       not_an_option: 'Choose from the options.',
       too_long: (max: number): string => `Use at most ${String(max)} characters.`,
     },
+  },
+
+  /** Read out by screen readers in the task view, after what they are reading. */
+  announce: {
+    hint: (text: string): string => `New hint: ${text}`,
+    checkin: (prompt: string): string => `Check-in: ${prompt}`,
+    prompt: (title: string): string => `New prompt: ${title}`,
+    tabMovesFocus: 'Tab now moves the focus out of the editor.',
+    tabIndents: 'Tab now indents in the editor.',
   },
 
   camera: {

@@ -14,6 +14,7 @@ import { api, ApiRequestError } from '../../lib/api';
 import { Logger } from '../../lib/logger/logger';
 import type { StoredParticipant } from '../../lib/participant';
 import { clearParticipant, loadParticipant, withdrawnPath } from '../../lib/participant';
+import { isFramed } from '../../lib/framed';
 import { disposeSharedRunner } from '../../lib/runner/shared';
 import type { LabSignals } from '../../lib/signals';
 import type { FaceSensor } from '../../lib/signals/face/sensor';
@@ -34,6 +35,7 @@ import { SiteHeader } from '../ui/site-header';
 import { Loading, Spinner } from '../ui/spinner';
 import { StateCard } from '../ui/state-card';
 import { GroupSession } from './group-session';
+import { OwnTabCard } from './own-tab-card';
 import { Workspace } from './workspace';
 
 /** Lab code, loaded only for a session that records webcam features. */
@@ -55,6 +57,8 @@ type Phase =
   | { kind: 'before'; session: ActiveSession }
   /** Webcam features are on: the camera check comes before the tasks. */
   | { kind: 'camera'; session: ActiveSession }
+  /** Lab signals are on, but the page is in a course platform's frame: it continues in a tab. */
+  | { kind: 'ownTab' }
   /** The tasks; `face` is the running face sensor if the camera check turned it on. */
   | { kind: 'ready'; session: ActiveSession; face: FaceSensor | null }
   /** The session has ended; its questionnaires come before the thank-you page. */
@@ -121,7 +125,12 @@ function Session({
   const router = useRouter();
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
   // Work is kept in this browser either way, but closing the tab ends nothing cleanly: ask first.
-  useBeforeUnload(phase.kind !== 'loading' && phase.kind !== 'locked' && phase.kind !== 'error');
+  useBeforeUnload(
+    phase.kind !== 'loading' &&
+      phase.kind !== 'locked' &&
+      phase.kind !== 'error' &&
+      phase.kind !== 'ownTab',
+  );
 
   useEffect(() => {
     let active = true;
@@ -129,7 +138,10 @@ function Session({
       (outcome) => {
         if (!active) return;
         if (outcome.kind === 'locked') setPhase(outcome);
-        else if (outcome.session.start.questionnaires.length > 0) {
+        else if (needsOwnTab(outcome.session)) {
+          void handOver(outcome.session);
+          setPhase({ kind: 'ownTab' });
+        } else if (outcome.session.start.questionnaires.length > 0) {
           setPhase({ kind: 'before', session: outcome.session });
         } else setPhase(tasksOrCamera(outcome.session));
       },
@@ -269,6 +281,12 @@ function Session({
           </StateCard>
         </Frame>
       );
+    case 'ownTab':
+      return (
+        <Frame>
+          <OwnTabCard text={t.ownTab.session} />
+        </Frame>
+      );
     case 'error':
       return (
         <Frame>
@@ -387,6 +405,25 @@ function tasksOrCamera(session: ActiveSession): Phase {
   return session.start.signals.face
     ? { kind: 'camera', session }
     : { kind: 'ready', session, face: null };
+}
+
+/**
+ * Webcam or mouse features need the study in a tab of its own, not in a course platform's frame
+ * (ADR 0022): the camera needs the platform's permission, and the mouse is seen only in the frame.
+ */
+function needsOwnTab(session: ActiveSession): boolean {
+  const { face, mouse } = session.start.signals;
+  return (face || mouse) && isFramed();
+}
+
+/**
+ * The session continues in the new tab: send what this page logged (its start), then record
+ * nothing more here, so the session has one page writing to it.
+ */
+async function handOver(session: ActiveSession): Promise<void> {
+  await session.logger.flush().catch(() => undefined);
+  session.logger.close();
+  forgetSession();
 }
 
 /**

@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: If you use Tunnelma in your research, please cite it.
+type: software
+title: Tunnelma
+abstract: >-
+  An open research platform for studying emotions in collaborative programming. Students solve
+  programming tasks alone or in groups in the browser, while coding events, self-reported emotions
+  and, in lab studies with consent, webcam and mouse features are recorded on one timeline.
+authors:
+  - given-names: Talha
+    family-names: Bin Nayyar
+version: 1.0.0
+# date-released: set when the release is tagged
+license: MIT
+repository-code: https://github.com/talhanayyar98/tunnelma
+keywords:
+  - computing education
+  - collaborative programming
+  - emotions
+  - learning analytics
+  - research software

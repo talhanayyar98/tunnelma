@@ -17,7 +17,8 @@ interface Props {
 }
 
 /**
- * A small card in the corner that never takes focus from the editor. Its buttons only work after
+ * A small card in the corner that never takes focus from the editor; the task view tells screen
+ * readers that it appeared. Its buttons only work after
  * a moment, so a click meant for the editor is not taken as an answer; a thin bar fills until then.
  * The wording, the answers, their order and the 1 to 9 scales are the study's instrument: the look
  * changes, they don't. Every answer looks and moves the same.
@@ -50,7 +51,6 @@ export function CheckinCard({ checkin, config, onAnswer, onDismiss }: Props): Re
     <section
       className="checkin"
       aria-label={t.checkin.label}
-      aria-live="polite"
       data-testid="checkin"
       data-armed={armed}
       style={{ '--arm': `${String(CHECKIN_ANSWER_DELAY_MS)}ms` } as CSSProperties}

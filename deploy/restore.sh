@@ -52,6 +52,11 @@ if "${compose[@]}" run --rm --no-deps -T \
 else
   outcome='The restore failed: see the messages above.'
 fi
-"${compose[@]}" start api web
-echo "$outcome The API and web app are starting again."
-[ "$outcome" = 'Restored.' ]
+# Wait for their health checks, so the app is usable again when this returns.
+if "${compose[@]}" start --wait --wait-timeout 300 api web; then
+  echo "$outcome The API and web app are running again."
+  [ "$outcome" = 'Restored.' ]
+else
+  echo "$outcome The API or the web app did not start: see docker compose -f deploy/compose.yml logs api web." >&2
+  exit 1
+fi

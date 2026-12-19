@@ -25,5 +25,6 @@ One short record per major decision: the context, what was decided and what foll
 | [0019](0019-security-baseline.md) | Security headers, rate limits, the route list and dependency scans | Accepted |
 | [0020](0020-accounts.md) | Accounts managed by admins | Accepted |
 | [0021](0021-participant-language.md) | The language participants see | Accepted |
+| [0022](0022-embedding.md) | Participant pages in a course platform's frame | Accepted |
 
 Template: copy an existing record, keep the headings (Context, Decision, Consequences) and give it the next number.

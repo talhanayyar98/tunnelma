@@ -4,6 +4,8 @@
 
 Event schema version: **1.3.0**. Every study export contains a copy of this file.
 
+Each event carries the version it was recorded under (`schemaVersion`), so a study that ran across an upgrade can be read event by event. A new minor version only adds event types or optional fields: analyses written for an earlier one keep working. A new major version removes, renames or changes types or fields, and Tunnelma’s changelog says how to read older data.
+
 ## Conventions
 
 - An empty cell means the value is missing or does not apply.

@@ -9,4 +9,6 @@ export const E2E = {
   password: 'e2e-only-password',
   joinCode: 'TRYME2',
   studyTitle: 'Demo: introductory Python',
+  /** A stand-in course platform that may frame participant pages (EMBED_ORIGINS, embed.spec.ts). */
+  embedOrigin: 'http://localhost:3999',
 };

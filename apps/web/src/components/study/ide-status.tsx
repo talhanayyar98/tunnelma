@@ -33,15 +33,20 @@ export class CursorStore {
   };
 }
 
-/** The bar along the bottom of the editor: whether Python is ready, and where the cursor is. */
+/**
+ * The bar along the bottom of the editor: whether Python is ready, where the cursor is, and
+ * whether Tab moves the focus out of the editor rather than indenting.
+ */
 export function IdeStatus({
   runner,
   running,
   cursor,
+  tabMovesFocus,
 }: {
   runner: StudyState['runner'];
   running: boolean;
   cursor: CursorStore;
+  tabMovesFocus: boolean;
 }): ReactNode {
   const t = useT();
   const { line, column } = useSyncExternalStore(cursor.subscribe, cursor.get, cursor.get);
@@ -67,6 +72,7 @@ export function IdeStatus({
         )}
       </span>
       <div className="end">
+        {tabMovesFocus && <span data-testid="tab-moves-focus">{t.ide.tabMovesFocus}</span>}
         <span>{t.ide.position(line, column)}</span>
         <span className="optional">{t.ide.spaces}</span>
         <span className="optional">UTF-8</span>

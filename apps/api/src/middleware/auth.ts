@@ -2,6 +2,7 @@ import type { ResearcherRole } from '@tunnelma/shared';
 import type { RequestHandler, Response } from 'express';
 
 import type { Collections, ParticipantDoc, ResearcherDoc } from '../db';
+import { stringValue } from '../db';
 import { HttpError } from '../http';
 import { hashToken } from '../services/tokens';
 
@@ -56,7 +57,7 @@ export function requireParticipant(c: Collections): RequestHandler {
     const header = req.headers.authorization ?? '';
     const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
     const participant = token
-      ? await c.participants.findOne({ tokenHashes: hashToken(token) })
+      ? await c.participants.findOne({ tokenHashes: stringValue(hashToken(token)) })
       : null;
     if (!participant)
       throw new HttpError(401, 'unknown_participant', 'Please join the study again.');

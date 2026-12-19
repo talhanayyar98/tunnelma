@@ -159,6 +159,14 @@ export const fi: Dictionary = {
       'Tämä selain ei ole liittynyt tähän tutkimukseen, tai se on unohtanut sinut edellisen istuntosi jälkeen. Palaa henkilökohtaisella koodillasi tai liity opettajaltasi saamallasi tutkimuskoodilla.',
   },
 
+  ownTab: {
+    title: 'Avaa tutkimus omaan välilehteensä',
+    join: 'Tämä tutkimus voi tallentaa piirteitä kamerastasi tai hiirestäsi. Se toimii vain omassa välilehdessään, ei kurssisivun sisällä.',
+    session:
+      'Tämä istunto tallentaa piirteitä kamerastasi tai hiirestäsi. Se toimii vain omassa välilehdessään, ei kurssisivun sisällä. Jatka siellä henkilökohtaisella koodillasi.',
+    open: 'Avaa uudessa välilehdessä',
+  },
+
   withdraw: {
     button: 'Vetäydy tutkimuksesta',
     title: 'Vetäydytkö tutkimuksesta?',
@@ -243,6 +251,7 @@ export const fi: Dictionary = {
     running: 'Suoritetaan…',
     or: 'tai',
     alsoRuns: 'suorittaa myös koodin',
+    tabLeaves: 'saa sarkaimen siirtymään pois editorista',
     offline: 'Sinulla ei ole nyt yhteyttä ryhmääsi. Yritä uudelleen, kun yhteys palaa.',
     pythonFailedTitle: 'Python ei käynnistynyt tässä selaimessa',
     pythonFailed: (error) => `Kokeile ladata sivu uudelleen. (${error ?? 'tuntematon virhe'})`,
@@ -257,6 +266,9 @@ export const fi: Dictionary = {
     othersCarryOn: 'Muut ryhmäsi jäsenet voivat jatkaa ilman sinua.',
     anotherMember: 'toinen jäsen',
     editor: 'Koodieditori',
+    editorRole: 'editori',
+    editorHelp: (keys) =>
+      `Sarkain sisentää. Paina ${keys}, niin sarkain siirtää kohdistuksen pois editorista.`,
   },
 
   recorded: {
@@ -299,6 +311,7 @@ export const fi: Dictionary = {
     pythonReady: 'Python valmis',
     position: (line, column) => `Rivi ${String(line)}, sarake ${String(column)}`,
     spaces: 'Välilyönnit: 4',
+    tabMovesFocus: 'Sarkain siirtää kohdistusta',
   },
 
   hint: {
@@ -405,6 +418,14 @@ export const fi: Dictionary = {
       not_an_option: 'Valitse vaihtoehdoista.',
       too_long: (max) => `Käytä enintään ${String(max)} merkkiä.`,
     },
+  },
+
+  announce: {
+    hint: (text) => `Uusi vihje: ${text}`,
+    checkin: (prompt) => `Pikakysely: ${prompt}`,
+    prompt: (title) => `Uusi kehote: ${title}`,
+    tabMovesFocus: 'Sarkain siirtää nyt kohdistuksen pois editorista.',
+    tabIndents: 'Sarkain sisentää nyt editorissa.',
   },
 
   camera: {

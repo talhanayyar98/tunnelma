@@ -40,6 +40,7 @@ pnpm check                   # format check, lint, type-check, unit tests
 pnpm test:e2e                # Playwright (needs MongoDB)
 pnpm build
 docker compose up --build    # the whole stack from production images
+pnpm load                    # load test against a running stack (docs/scale-test.md)
 ```
 
 Run `pnpm check` before every commit, and `pnpm test:e2e` after changes to the UI or the API.

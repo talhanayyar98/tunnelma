@@ -163,7 +163,8 @@ export function SessionView({ name }: { name: string }): ReactNode {
             </select>
           </label>
         </div>
-        <div className="event-list">
+        {/* Scrolls on its own, so the keyboard can reach it. */}
+        <div className="event-list" role="region" aria-label="Events" tabIndex={0}>
           <table className="data">
             <thead>
               <tr>
