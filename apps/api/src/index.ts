@@ -4,6 +4,7 @@ import { createApp } from './app';
 import { Background } from './background';
 import { LiveHub } from './live/hub';
 import { loadConfig } from './config';
+import { keepIdleConnections } from './keep-alive';
 import { createLogger } from './log';
 import { createDatabase } from './db';
 import { prepareDatabase } from './db/migrations';
@@ -116,6 +117,7 @@ const server = app.listen(config.PORT, config.HOST, (error) => {
   );
 });
 
+keepIdleConnections(server);
 server.on('upgrade', live.handleUpgrade);
 
 function shutdown(signal: string): void {
