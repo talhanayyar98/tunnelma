@@ -59,7 +59,7 @@ What Tunnelma protects, from whom, and how; what it leaves to the server's owner
 
 ### The browser
 
-- Every page sends a content security policy that allows only Tunnelma's own origin, for scripts, connections, frames and forms, and no framing by other sites. The camera is allowed only for Tunnelma itself, and the microphone, location and screen capture for nobody. Pages send `Referrer-Policy: no-referrer`; API answers send `Cache-Control: no-store` ([next.config.ts](../../apps/web/next.config.ts), tested in `e2e/hello.spec.ts`).
+- Every page sends a content security policy that allows only Tunnelma's own origin, for scripts, connections, frames and forms, and no framing by other sites, except participant pages (`/join` and `/study/…`) by the course platforms named in `EMBED_ORIGINS`, empty by default ([ADR 0022](../adr/0022-embedding.md)). The camera is allowed only for Tunnelma itself, and the microphone, location and screen capture for nobody. Pages send `Referrer-Policy: no-referrer`; API answers send `Cache-Control: no-store` ([next.config.ts](../../apps/web/next.config.ts), tested in `e2e/hello.spec.ts`).
 - In lab studies no image leaves the browser: the face model runs in a worker whose own policy and egress guard allow only its model files, and only computed features are sent. Course studies never load that code. `e2e/lab-signals.spec.ts` fails if a request goes to another origin or carries image data (ADR 0017).
 
 ### The server
