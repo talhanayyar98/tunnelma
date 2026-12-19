@@ -14,7 +14,8 @@
     "typecheck": "next typegen && tsc -p tsconfig.json",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "test:deploy": "playwright test -c playwright.deploy.config.ts"
+    "test:deploy": "playwright test -c playwright.deploy.config.ts",
+    "guide:screenshots": "playwright test -c playwright.guide.config.ts"
   },
   "dependencies": {
     "@tunnelma/shared": "workspace:*",
