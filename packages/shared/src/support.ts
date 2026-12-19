@@ -5,7 +5,10 @@
  */
 import { z } from 'zod';
 
+import { failedRunsReason, idleAfterErrorReason } from './checkins';
 import { Slug } from './ids';
+import { listOf } from './language';
+import type { StudyLanguage } from './language';
 
 export const SupportType = z
   .enum(['none', 'scripted', 'llm'])
@@ -111,36 +114,52 @@ export const TriggerOutcome = z
   );
 export type TriggerOutcome = z.infer<typeof TriggerOutcome>;
 
-/** A number of seconds for people: "2 min", or "45 s" if not whole minutes. */
-export function formatSeconds(sec: number): string {
-  return sec % 60 === 0 ? `${String(sec / 60)} min` : `${String(sec)} s`;
-}
+/** A signal an estimate also used, named in its reason. */
+export type EstimateSignal = 'camera' | 'mouse';
 
-/** "a", "a and b", "a, b and c". */
-function listOf(words: readonly string[]): string {
-  return words.length < 2
-    ? (words[0] ?? '')
-    : `${words.slice(0, -1).join(', ')} and ${words.at(-1) ?? ''}`;
-}
+const ESTIMATE_SOURCES: Record<
+  StudyLanguage,
+  Record<'runs' | 'checkins' | EstimateSignal, string>
+> = {
+  en: { runs: 'runs', checkins: 'check-ins', camera: 'camera', mouse: 'mouse' },
+  fi: {
+    runs: 'suorituksistasi',
+    checkins: 'pikakyselyistä',
+    camera: 'kamerasta',
+    mouse: 'hiirestä',
+  },
+};
 
 /**
- * Why a rule fired, in plain language: logged with the trigger and shown under a hint as "Why am
- * I seeing this?". `answer` is the label of the check-in answer, for that rule. `signals` names
- * the signals an estimate also used, such as "camera", for the estimate rule.
+ * Why a rule fired, in plain language and in the study's language: logged with the trigger and
+ * shown under a hint as "Why am I seeing this?". `answer` is the label of the check-in answer, for
+ * that rule. `signals` names the signals an estimate also used, for the estimate rule.
  */
 export function supportReason(
   rule: SupportRule,
   answer?: string,
-  signals: readonly string[] = [],
+  signals: readonly EstimateSignal[] = [],
+  language: StudyLanguage = 'en',
 ): string {
+  const fi = language === 'fi';
   switch (rule.kind) {
     case 'failed_runs':
-      return `${String(rule.count)} failed runs in ${formatSeconds(rule.windowSec)}`;
+      return failedRunsReason(rule.count, rule.windowSec, language);
     case 'idle_after_error':
-      return `No editing for ${formatSeconds(rule.idleSec)} after a failed run`;
+      return idleAfterErrorReason(rule.idleSec, language);
     case 'checkin_answer':
-      return `You answered “${answer ?? 'a chosen answer'}” in a check-in`;
-    case 'estimated_state':
-      return `An estimate from your recent ${listOf(['runs', 'check-ins', ...signals])} suggested you might be stuck`;
+      return fi
+        ? `Vastasit pikakyselyyn ”${answer ?? 'valitulla vastauksella'}”`
+        : `You answered “${answer ?? 'a chosen answer'}” in a check-in`;
+    case 'estimated_state': {
+      const words = ESTIMATE_SOURCES[language];
+      const sources = listOf(
+        [words.runs, words.checkins, ...signals.map((s) => words[s])],
+        language,
+      );
+      return fi
+        ? `Viimeaikaisista ${sources} tehty arvio viittasi siihen, että saatat olla jumissa`
+        : `An estimate from your recent ${sources} suggested you might be stuck`;
+    }
   }
 }

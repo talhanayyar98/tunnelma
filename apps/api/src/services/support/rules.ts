@@ -16,6 +16,7 @@
  *    since the hint is written afterwards and falls back to a scripted or a fixed one.
  */
 import type {
+  EstimateSignal,
   PayloadOf,
   SupportConfig,
   SupportRule,
@@ -79,7 +80,7 @@ export interface RuleInput {
   /** Label of a check-in answer, for the reason. */
   answerLabel: (itemId: string) => string;
   /** Signals the study's estimates also use, such as "camera", for the estimate rule's reason. */
-  estimateSignals?: readonly string[];
+  estimateSignals?: readonly EstimateSignal[];
 }
 
 /** The n-th hint (from 1) given on a task: its own hints first, then the general ones. */

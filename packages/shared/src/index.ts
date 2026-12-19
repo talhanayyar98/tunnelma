@@ -5,6 +5,7 @@ export * from './errors';
 export * from './events';
 export * from './health';
 export * from './ids';
+export * from './language';
 export * from './limits';
 export * from './tasks';
 export * from './dictionary';

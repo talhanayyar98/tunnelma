@@ -1,5 +1,5 @@
 import type { LlmProviderId } from '@tunnelma/shared';
-import { CORE_DISCLOSURE, generatedHintsDisclosure, GROUP_DISCLOSURE } from '@tunnelma/shared';
+import { DISCLOSURE, generatedHintsDisclosure } from '@tunnelma/shared';
 import type { ReactNode } from 'react';
 
 import { Icon } from './ui/icons';
@@ -16,14 +16,13 @@ export function Disclosure({
   group?: boolean;
   generatedHints?: LlmProviderId | null;
 }): ReactNode {
+  const text = DISCLOSURE.en;
   const recorded = [
-    ...CORE_DISCLOSURE.recorded,
-    ...(group ? GROUP_DISCLOSURE.recorded : []),
+    ...text.recorded,
+    ...(group ? text.group.recorded : []),
     ...(generatedHints ? [generatedHintsDisclosure(generatedHints)] : []),
   ];
-  const notRecorded = group
-    ? [...CORE_DISCLOSURE.notRecorded, ...GROUP_DISCLOSURE.notRecorded]
-    : CORE_DISCLOSURE.notRecorded;
+  const notRecorded = group ? [...text.notRecorded, ...text.group.notRecorded] : text.notRecorded;
   return (
     <div className="disclosure">
       <div className="disclosure-list" data-kind="recorded">
@@ -46,7 +45,7 @@ export function Disclosure({
           ))}
         </ul>
       </div>
-      {group && <p className="disclosure-note">{GROUP_DISCLOSURE.withdrawal}</p>}
+      {group && <p className="disclosure-note">{text.group.withdrawal}</p>}
     </div>
   );
 }

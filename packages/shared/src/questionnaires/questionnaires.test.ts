@@ -97,8 +97,8 @@ describe('checkAnswers', () => {
       { itemId: 'c', text: 'ok' },
     ]);
     expect(problems).toEqual([
-      { itemId: 'a', problem: 'Answered twice.' },
-      { itemId: 'zz', problem: 'Not an item of this questionnaire.' },
+      { itemId: 'a', code: 'answered_twice', problem: 'Answered twice.' },
+      { itemId: 'zz', code: 'unknown_item', problem: 'Not an item of this questionnaire.' },
     ]);
   });
 
