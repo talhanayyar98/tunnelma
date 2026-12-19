@@ -1,0 +1,21 @@
+[project]
+name = "tunnelma-analysis"
+version = "0.0.0"
+description = "The sample notebook for a Tunnelma study export."
+license = "MIT"
+authors = [{ name = "Talha Bin Nayyar" }]
+requires-python = ">=3.13,<3.14"
+dependencies = [
+  "jupyterlab>=4.7.0",
+  "matplotlib>=3.11.2",
+  "numpy>=2.5.5",
+  "pandas>=3.1.2",
+  "scipy>=1.18.1",
+]
+
+[tool.uv]
+# A notebook, not a package: it runs from this folder and is never installed.
+package = false
+required-version = ">=0.13"
+# The same rule as pnpm's release-age check (ADR 0001): nothing released in the last day.
+exclude-newer = "1 day"
