@@ -1,5 +1,51 @@
 # Progress
 
+## Phase 5: Real-world readiness
+
+Status: in progress on branch `phase-5`. Plan approved on 2026-12-18 ([plans/phase-5.md](plans/phase-5.md)). Steps 1–4 of the plan's order of work, review point A (deploy and secure), are built, and step 5 (Finnish); steps 6–11 are open. Decisions in [ADR 0018](adr/0018-deployment.md) (deployment), [ADR 0019](adr/0019-security-baseline.md) (the security baseline), [ADR 0020](adr/0020-accounts.md) (accounts) and [ADR 0021](adr/0021-participant-language.md) (the language participants see), and in the [threat model](security/threat-model.md).
+
+### Done
+
+- **Production stack** (`deploy/`): Caddy with HTTPS (automatic certificates, the university's own, or an internal CA for testing) and HSTS; the web app, the API, the ML service and MongoDB on internal networks, with only ports 80 and 443 published. `setup.sh` writes `deploy/.env` and the secrets once; MongoDB has an admin user and an app user limited to the Tunnelma database.
+- **Secrets from files:** `MONGODB_URI_FILE`, `GEMINI_API_KEY_FILE` and `OPENAI_COMPAT_API_KEY_FILE`, mounted as Docker secrets, so they do not show in `docker inspect`.
+- **Logs:** on servers the API writes one JSON line per request and per error, with no tokens, cookies, bodies, codes, participant ids or addresses. Caddy logs errors only.
+- **Backups:** a nightly `mongodump`, compressed and encrypted with an age public key, kept 14 days. `setup.sh` can make the key pair and shows the private key once. `deploy/restore.sh` decrypts the whole file before it touches the database, then applies again the withdrawals and audit entries that came after the backup, and restarts the app even when the restore fails.
+- **CI deploy job:** builds the production stack, runs a study end to end against it (`pnpm --filter @tunnelma/web test:deploy`), backs it up, wipes it, restores it and checks the data is back.
+- **Headers on every page:** a Content Security Policy with `frame-ancestors 'none'`, `Permissions-Policy`, `Referrer-Policy: no-referrer` and `nosniff`; API responses are `no-store`.
+- **Rate limits** with `Retry-After`, listed in `apps/api/src/limits.ts`: uploads, the support poll, live messages and chat per participant; exports and hint tries per researcher; joins and logins count failures per address, so a class of 100 behind one address still gets in.
+- **Route list:** `apps/api/src/route-list.ts` names every API route with who may call it and its limit. A test fails when the served routes differ, and checks each route's access. `pnpm routes` writes the list into the threat model, and a test checks it is current.
+- **Dependency scans:** `pnpm audit --prod`, `pip-audit` for the ML service (`pnpm ml:audit`) and a licence check (`pnpm licenses:check`: permissive licences in shipped code, no GPL or AGPL anywhere), in CI on every push and weekly. Monaco's DOMPurify is overridden to 3.5.1 past two advisories.
+- **Accounts:** researchers change their own password, which ends their other logins. Admins have an Accounts page: make an account with a one-time password, change a role, reset a password, deactivate and reactivate. Someone with a one-time password must choose their own before anything else opens, and `create-researcher`'s random password works the same way. Every change is in the activity log. Migration `2026-12-006-accounts`.
+- **Threat model** ([security/threat-model.md](security/threat-model.md)) and [SECURITY.md](../SECURITY.md), which asks for reports through GitHub's private vulnerability reporting.
+- **Finnish for participants** ([ADR 0021](adr/0021-participant-language.md)):
+  - A study chooses the language its participants see, English or Finnish, when it is made; it can change until the study first opens. Migration `2026-12-007-study-language` gives older studies English.
+  - Everything participants see is in it, from the consent page to the thank-you page: the task view, check-ins, hints, collaboration prompts, chat, the camera check, questionnaires' built-in parts, withdrawal and error messages. The join page follows the browser's language until the study is known.
+  - Typed dictionaries (`apps/web/src/i18n/en.ts` and `fi.ts`) with a `useT()` hook; a missing Finnish text fails the type-check. Dates and numbers through `Intl`; `<html lang>` and tab titles follow the language.
+  - The texts the server writes for participants (why a hint, check-in or prompt appeared, and prompt texts) are worded in the study's language and logged as shown.
+  - Researchers choose the language on the new-study page and the Setup tab. The template consent text and check-in wording, new session titles, generated hints and the consent paragraph for them follow it.
+  - Tests: the dictionaries have the same keys and no empty texts; the study language in the API (default, locked once open, generated hints follow it); Finnish reasons and prompts in the support engine and live rooms; and end-to-end test `finnish.spec.ts`, a Finnish study from joining to finishing in a browser that asks for English.
+
+### Changes from the plan
+
+- Deactivation uses the existing `disabledAt` instead of a new `active` field, so accounts gain only `mustChangePassword`. Its migration is `2026-12-006-accounts`, so the study language's is `2026-12-007-study-language`.
+- `Permissions-Policy` allows the camera on every page of Tunnelma, not only study pages: a document keeps its first page's policy through in-app navigation, so a student who joined on `/join` could not turn on the camera on the study page. Other origins never get it, and the camera is still asked for only in lab studies with consent.
+- All API responses are `no-store`, not only research data and exports.
+- The plan did not say which language pages use before a study is known: the browser's preferred language decides, Finnish if it comes first, else English.
+- Reasons the server and the browser write for participants (hints, check-ins, prompts) are logged in the study's language, as shown, rather than in English, so the data says what the participant read.
+- The licence check allows two exceptions in shipped code, both used unmodified: Pyodide (MPL-2.0) and the image library `sharp`'s libvips (LGPL-3.0), which Next.js uses on the server.
+
+### Not done
+
+- Steps 6–11: accessibility, the ethics pack, the load test, the researcher guide and notebook, integrations, and the open-source files.
+- Finnish versions of the questionnaire templates (NASA-TLX, technology acceptance): they stay English until validated translations are supplied (decision 9).
+
+### Known issues
+
+- The CI deploy job has run only locally so far, the same steps as in `.github/workflows/ci.yml`; its first run on GitHub comes with the first push of this branch.
+- Rate limits and failed-login counts are kept in memory, so they start again when the API restarts (one API process, ADR 0013).
+- Monaco's own menus and messages (the command palette, the find box) stay English in Finnish studies. The landing page is English too.
+- The Finnish texts have not yet been read by a native speaker.
+
 ## Phase 4: Adaptive support and optional ML
 
 Status: built on branch `phase-4` on 2026-12-18, awaiting review. Plan approved on 2026-12-18 ([plans/phase-4.md](plans/phase-4.md)). Steps 1–3 of the plan's order of work, review point A (generated hints end to end), are merged into `main` (PR #8); steps 4–7 are on the branch. Decisions in [ADR 0015](adr/0015-generated-hints.md) (generated hints), [ADR 0016](adr/0016-state-estimation.md) (state estimation and the ML service) and [ADR 0017](adr/0017-webcam-and-mouse-features.md) (webcam and mouse features), and in the ethics notes: [biometrics.md](ethics/biometrics.md), with two new questions for the data protection officer, and the new [generated-hints.md](ethics/generated-hints.md).

@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef } from 'react';
 import type { ReactNode, RefObject } from 'react';
 
+import { useT } from '../../i18n/context';
 import { Icon } from './icons';
 import type { IconName } from './icons';
 import { Spinner } from './spinner';
@@ -46,6 +47,7 @@ function OpenDialog({
   actions,
   children,
 }: DialogProps): ReactNode {
+  const t = useT();
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const latest = useRef({ onClose, busy });
@@ -107,7 +109,7 @@ function OpenDialog({
           <button
             type="button"
             className="ghost icon-only close"
-            aria-label="Close"
+            aria-label={t.common.close}
             disabled={busy}
             onClick={close}
           >
@@ -146,13 +148,14 @@ export function ConfirmDialog({
   tone = 'accent',
   confirmLabel,
   busyLabel,
-  cancelLabel = 'Cancel',
+  cancelLabel,
   kind = 'primary',
   busy = false,
   onConfirm,
   onCancel,
   children,
 }: ConfirmProps): ReactNode {
+  const t = useT();
   const cancel = useRef<HTMLButtonElement>(null);
   return (
     <Dialog
@@ -167,7 +170,7 @@ export function ConfirmDialog({
       actions={
         <>
           <button ref={cancel} type="button" disabled={busy} onClick={onCancel}>
-            {cancelLabel}
+            {cancelLabel ?? t.common.cancel}
           </button>
           <button type="button" className={kind} disabled={busy} onClick={onConfirm}>
             {busy && <Spinner />}

@@ -9,6 +9,7 @@ import {
   DEFAULT_CONSENT_TEXT,
   DEFAULT_LLM_SETTINGS,
   DEFAULT_SUPPORT,
+  defaultCheckinConfig,
   JoinCode,
   StudyListResponse,
   StudyResponse,
@@ -115,6 +116,32 @@ describe('studies', () => {
     expect([mode.status, code(mode.body)]).toEqual([409, 'mode_locked']);
     const assignment = await patch(study.id, { assignment: { method: 'random', blockSize: null } });
     expect([assignment.status, code(assignment.body)]).toEqual([409, 'assignment_locked']);
+  });
+
+  it('starts in the language participants will see, English unless chosen', async () => {
+    expect((await create()).language).toBe('en');
+    const { schedule: _schedule, ...plain } = newStudy();
+    const finnish = await create({ ...plain, language: 'fi' });
+    expect(finnish.language).toBe('fi');
+    expect(finnish.checkins).toEqual(defaultCheckinConfig('fi'));
+    expect(finnish.schedule[0]?.title).toBe('Istunto 1');
+  });
+
+  it('changes the language only before opening, taking generated hints along', async () => {
+    const study = await create();
+    const llm = { ...DEFAULT_LLM_SETTINGS, provider: 'fake' as const };
+    await patch(study.id, { llm });
+    const finnish = StudyResponse.parse((await patch(study.id, { language: 'fi' })).body).study;
+    expect([finnish.language, finnish.llm?.language]).toEqual(['fi', 'fi']);
+    // Hints set in the same change keep the language they were given.
+    await patch(study.id, { language: 'en', llm: { ...llm, language: 'fi' } });
+    const english = StudyResponse.parse((await patch(study.id, { language: 'en' })).body).study;
+    expect([english.language, english.llm?.language]).toEqual(['en', 'fi']);
+
+    await patch(study.id, { status: 'active' });
+    const locked = await patch(study.id, { language: 'fi' });
+    expect([locked.status, code(locked.body)]).toEqual([409, 'language_locked']);
+    expect((await patch(study.id, { language: 'en' })).status).toBe(200);
   });
 
   it('opens only with tasks in every session, and fixes their versions then', async () => {

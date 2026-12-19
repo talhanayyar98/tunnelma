@@ -91,6 +91,7 @@ export function StudySchedule(): ReactNode {
             value={draft}
             saved={study.schedule}
             opened={study.openedAt !== null}
+            language={study.language}
             taskSets={taskSets.data?.taskSets ?? []}
             tasks={tasks.data?.tasks ?? []}
             onChange={(next) => {

@@ -5,9 +5,11 @@ import type { AddressInfo } from 'node:net';
 
 import type { ResearcherRole } from '@tunnelma/shared';
 import { loadTasks } from '@tunnelma/tasks';
+import type { Express } from 'express';
 
 import { createApp } from '../app';
 import { Background } from '../background';
+import { createLogger } from '../log';
 import { LiveHub } from '../live/hub';
 import type { Database, ResearcherDoc } from '../db';
 import { createDatabase } from '../db';
@@ -36,6 +38,8 @@ export interface RequestOptions {
 
 export interface TestApp {
   base: string;
+  /** The Express app, to list its routes. */
+  app: Express;
   database: Database;
   request(method: string, path: string, options?: RequestOptions): Promise<TestResponse>;
   /** Creates a researcher with the role and logs in; returns the cookie to send. */
@@ -79,7 +83,9 @@ export async function startTestApp(
       log: () => undefined,
     });
   let live = options.live ? makeLive() : null;
-  const background = new Background(() => undefined);
+  const background = new Background(
+    createLogger({ format: 'text', level: 'error', write: () => undefined }),
+  );
   const app = createApp({
     llm: options.llm ?? { fake: new FakeProvider() },
     ...(options.ml && { ml: options.ml }),
@@ -125,6 +131,7 @@ export async function startTestApp(
   let counter = 0;
   return {
     base,
+    app,
     database,
     request,
     async login(role = 'researcher') {

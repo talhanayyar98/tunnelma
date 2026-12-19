@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 
+import { useT } from '../../i18n/context';
 import type { EditorChange } from '../../lib/editor/changes';
 import type { GroupLive } from '../../lib/live/group-live';
 import { monaco } from './monaco';
@@ -68,7 +69,6 @@ export default function CodeEditor(props: CodeEditorProps): ReactNode {
       model: null,
       minimap: { enabled: true, renderCharacters: false, showSlider: 'mouseover', maxColumn: 60 },
       padding: { top: 12, bottom: 12 },
-      ariaLabel: 'Code editor',
     });
     editor.current = instance;
     // The overview of the code at the side only where there is room for it.
@@ -126,6 +126,11 @@ export default function CodeEditor(props: CodeEditorProps): ReactNode {
       models.clear();
     };
   }, []);
+
+  const ariaLabel = useT().workspace.editor;
+  useEffect(() => {
+    editor.current?.updateOptions({ ariaLabel });
+  }, [ariaLabel]);
 
   const { taskId, initialCode } = props;
   useEffect(() => {

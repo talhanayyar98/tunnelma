@@ -9,6 +9,8 @@ import type { Database } from './db';
 import { errorHandler, notFound } from './errors';
 import type { LiveNotifier } from './live/hub';
 import { HttpError } from './http';
+import type { Logger } from './log';
+import { createLogger, requestLog } from './log';
 import type { LlmProviders } from './services/llm/provider';
 import type { MlService } from './services/ml/client';
 import { noMlService } from './services/ml/client';
@@ -20,6 +22,7 @@ import { mlRoutes } from './routes/ml';
 import { participantRoutes } from './routes/participants';
 import { questionnaireRoutes } from './routes/questionnaires';
 import { researchRoutes } from './routes/research';
+import { researcherRoutes } from './routes/researchers';
 import { studyRoutes } from './routes/studies';
 import { taskSetRoutes } from './routes/task-sets';
 import { taskRoutes } from './routes/tasks';
@@ -39,10 +42,13 @@ export interface AppDependencies {
   ml?: MlService;
   /** Tracks work that goes on after a response; tests wait for it. */
   background?: Background;
+  /** The log; by default warnings and errors as text, which is what tests want to see. */
+  log?: Logger;
 }
 
 /** Builds the Express app. Dependencies are passed in so tests can replace them. */
 export function createApp(deps: AppDependencies): Express {
+  const log = deps.log ?? createLogger({ format: 'text', level: 'warn' });
   const ctx: AppContext = {
     database: deps.database,
     c: deps.database.collections,
@@ -54,16 +60,19 @@ export function createApp(deps: AppDependencies): Express {
     },
     llm: deps.llm ?? {},
     ml: deps.ml ?? noMlService,
-    background: deps.background ?? new Background(),
+    background: deps.background ?? new Background(log),
+    log,
   };
 
   const app = express();
   app.disable('x-powered-by');
+  app.use(requestLog(log));
   // The web server forwards /api requests, so the client address comes from X-Forwarded-For.
   app.set('trust proxy', 'loopback, uniquelocal');
   app.use(express.json({ limit: '1mb' }));
+  // Responses hold research data: never cached, and never read as anything but what they say.
   app.use('/api', (_req, res, next) => {
-    res.set('cache-control', 'no-store');
+    res.set({ 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
     next();
   });
   app.use('/api', rejectCrossSite);
@@ -96,6 +105,7 @@ export function createApp(deps: AppDependencies): Express {
   });
 
   app.use('/api', authRoutes(ctx));
+  app.use('/api', researcherRoutes(ctx));
   app.use('/api', participantRoutes(ctx, deps.config.SESSION_TIMEOUT_MINUTES));
   app.use('/api', studyRoutes(ctx));
   app.use('/api', questionnaireRoutes(ctx));
@@ -107,6 +117,6 @@ export function createApp(deps: AppDependencies): Express {
   app.use('/api', mlRoutes(ctx));
 
   app.use(notFound);
-  app.use(errorHandler);
+  app.use(errorHandler(log));
   return app;
 }

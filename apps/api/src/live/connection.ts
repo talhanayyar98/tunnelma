@@ -2,13 +2,7 @@ import type { LiveServerMessage } from '@tunnelma/shared';
 import type { WebSocket } from 'ws';
 
 import type { ParticipantDoc, SessionDoc } from '../db';
-
-/** Messages a connection may send in RATE_WINDOW_MS before it is closed: typing makes many. */
-const RATE_LIMIT = 600;
-const RATE_WINDOW_MS = 10_000;
-
-/** Chat messages per minute; more are dropped. */
-const CHAT_LIMIT = 20;
+import { LIMITS } from '../limits';
 
 /** One browser's live connection, once its hello is accepted. */
 export class Connection {
@@ -61,20 +55,20 @@ export class Connection {
 
   /** Counts a message; false once the connection sends too many. */
   allow(now: number): boolean {
-    if (now - this.#windowStart >= RATE_WINDOW_MS) {
+    if (now - this.#windowStart >= LIMITS.live.windowMs) {
       this.#windowStart = now;
       this.#inWindow = 0;
     }
     this.#inWindow += 1;
-    return this.#inWindow <= RATE_LIMIT;
+    return this.#inWindow <= LIMITS.live.max;
   }
 
   /** Counts a chat message; false if the member has sent too many in the last minute. */
   allowChat(now: number): boolean {
-    while (this.#chatTimes.length > 0 && now - (this.#chatTimes[0] ?? 0) >= 60_000) {
+    while (this.#chatTimes.length > 0 && now - (this.#chatTimes[0] ?? 0) >= LIMITS.chat.windowMs) {
       this.#chatTimes.shift();
     }
-    if (this.#chatTimes.length >= CHAT_LIMIT) return false;
+    if (this.#chatTimes.length >= LIMITS.chat.max) return false;
     this.#chatTimes.push(now);
     return true;
   }

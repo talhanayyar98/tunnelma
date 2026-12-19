@@ -14,6 +14,8 @@ const env = { NEXT_TELEMETRY_DISABLED: '1' };
 
 export default defineConfig({
   testDir: './e2e',
+  // The deploy check runs against a deployed stack: playwright.deploy.config.ts.
+  testIgnore: 'deploy.spec.ts',
   globalSetup: './e2e/global-setup.ts',
   forbidOnly: isCI,
   // One test at a time: the dev servers compile each page on its first visit, and tests running

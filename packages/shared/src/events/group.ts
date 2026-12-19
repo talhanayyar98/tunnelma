@@ -56,7 +56,10 @@ export type ScriptOutcome = z.infer<typeof ScriptOutcome>;
 export const ScriptTriggerPayload = z.object({
   triggerId: Id.describe('Id of the trigger; the same in every member’s session.'),
   script: ScriptKind,
-  reason: z.string().max(300).describe('Plain-language reason, as in "Why am I seeing this?".'),
+  reason: z
+    .string()
+    .max(300)
+    .describe('Plain-language reason in the study’s language, as in "Why am I seeing this?".'),
   outcome: ScriptOutcome,
   taskId: TaskId.describe('Task on screen.'),
   driverId: Id.optional().describe('role_swap: the member who is driver from now on.'),

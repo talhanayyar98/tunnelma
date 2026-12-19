@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import type { Browser, Page } from '@playwright/test';
 import { expect } from '@playwright/test';
-import { GROUP_DISCLOSURE } from '@tunnelma/shared';
+import { DISCLOSURE } from '@tunnelma/shared';
 import { strFromU8, unzipSync } from 'fflate';
 
 import { E2E } from './env';
@@ -59,7 +59,7 @@ export async function student(browser: Browser, joinCode: string): Promise<Page>
   await page.getByLabel('Study code').fill(joinCode);
   await page.getByRole('button', { name: 'Continue' }).click();
   const inShort = page.getByRole('region', { name: 'In short' });
-  await expect(inShort.getByText(GROUP_DISCLOSURE.withdrawal)).toBeVisible();
+  await expect(inShort.getByText(DISCLOSURE.en.group.withdrawal)).toBeVisible();
   await page.getByLabel('I have read the text above and agree to take part.').check();
   await page.getByRole('button', { name: 'Join the study' }).click();
   await page.getByLabel('I have saved my code.').check();

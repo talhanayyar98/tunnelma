@@ -1,9 +1,14 @@
 // Bundles the API and its dependencies into one file, so the runtime image needs no node_modules.
+// The account script is bundled too, so a server can create its first admin from the image.
 import { build } from 'esbuild';
 
 await build({
-  entryPoints: ['src/index.ts'],
-  outfile: 'dist/index.cjs',
+  entryPoints: {
+    index: 'src/index.ts',
+    'create-researcher': 'scripts/create-researcher.ts',
+  },
+  outdir: 'dist',
+  outExtension: { '.js': '.cjs' },
   bundle: true,
   platform: 'node',
   target: 'node24',

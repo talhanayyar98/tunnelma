@@ -26,6 +26,43 @@ describe('loadConfig', () => {
     expect(config).toMatchObject({ HOST: '0.0.0.0', PORT: 4100 });
   });
 
+  it('reads secrets from files named in NAME_FILE, as Docker secrets give them', () => {
+    const files: Record<string, string> = {
+      '/run/secrets/mongodb_uri': 'mongodb://tunnelma:pw@mongo:27017/tunnelma\n',
+      '/run/secrets/gemini_api_key': 'key-123\n',
+      '/run/secrets/empty': '\n',
+    };
+    const read = (file: string): string => {
+      const text = files[file];
+      if (text === undefined) throw new Error('ENOENT');
+      return text;
+    };
+    const config = loadConfig(
+      {
+        MONGODB_URI_FILE: '/run/secrets/mongodb_uri',
+        GEMINI_API_KEY_FILE: '/run/secrets/gemini_api_key',
+        OPENAI_COMPAT_API_KEY_FILE: '/run/secrets/empty',
+      },
+      read,
+    );
+    expect(config).toMatchObject({
+      MONGODB_URI: 'mongodb://tunnelma:pw@mongo:27017/tunnelma',
+      GEMINI_API_KEY: 'key-123',
+    });
+    expect(config.OPENAI_COMPAT_API_KEY).toBeUndefined();
+    expect(() => loadConfig({ GEMINI_API_KEY_FILE: '/missing' }, read)).toThrow(
+      /GEMINI_API_KEY_FILE: cannot read \/missing/,
+    );
+    expect(() =>
+      loadConfig({ GEMINI_API_KEY: 'a', GEMINI_API_KEY_FILE: '/run/secrets/gemini_api_key' }, read),
+    ).toThrow(/Set GEMINI_API_KEY or GEMINI_API_KEY_FILE, not both/);
+  });
+
+  it('writes text logs unless told to write JSON', () => {
+    expect(loadConfig({}).LOG_FORMAT).toBe('text');
+    expect(loadConfig({ LOG_FORMAT: 'json' }).LOG_FORMAT).toBe('json');
+  });
+
   it('rejects invalid values with a readable message', () => {
     expect(() => loadConfig({ PORT: 'abc', MONGODB_URI: 'postgres://x' })).toThrow(
       /Invalid environment/,

@@ -12,7 +12,10 @@ export const CheckinTrigger = z
 export const CheckinShownPayload = z.object({
   checkinId: Id.describe('Id of this check-in; links it to its response.'),
   trigger: CheckinTrigger,
-  reason: z.string().max(300).describe('Plain-language reason, such as "3 failed runs in 2 min".'),
+  reason: z
+    .string()
+    .max(300)
+    .describe('Plain-language reason in the study’s language, such as "3 failed runs in 2 min".'),
   taskId: TaskId.optional().describe('Task on screen when the check-in appeared.'),
 });
 

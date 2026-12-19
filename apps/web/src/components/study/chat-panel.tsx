@@ -1,10 +1,11 @@
 'use client';
 
 import type { MemberLabel } from '@tunnelma/shared';
-import { CHAT_MESSAGE_LIMIT } from '@tunnelma/shared';
+import { CHAT_MESSAGE_LIMIT, listOf, MEMBER_LABEL_NAMES } from '@tunnelma/shared';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 
+import { useLanguage, useT } from '../../i18n/context';
 import { chatBlocks, chatEntries, clockTime } from '../../lib/live/chat';
 import type { GroupLive, LiveState } from '../../lib/live/group-live';
 import { Icon } from '../ui/icons';
@@ -13,6 +14,8 @@ import { Icon } from '../ui/icons';
 const COUNTER_FROM = CHAT_MESSAGE_LIMIT - 100;
 /** Scrolled within this distance of the end counts as at the end: new messages scroll into view. */
 const AT_END_PX = 48;
+
+type Note = 'notSentNow' | 'notConnectedKept' | 'notConnectedRetry';
 
 interface Props {
   live: GroupLive;
@@ -29,6 +32,8 @@ interface Props {
  * Shift+Enter starts a new line.
  */
 export function ChatPanel({ live, state, taskId, taskName }: Props): ReactNode {
+  const t = useT();
+  const language = useLanguage();
   const you = live.participantId;
   const blocks = useMemo(
     () => chatBlocks(chatEntries(state.chat, state.pending, you)),
@@ -36,7 +41,7 @@ export function ChatPanel({ live, state, taskId, taskName }: Props): ReactNode {
   );
   const count = state.chat.length + state.pending.length;
   const [text, setText] = useState('');
-  const [note, setNote] = useState<string | null>(null);
+  const [note, setNote] = useState<Note | null>(null);
   const [unseen, setUnseen] = useState(0);
   const list = useRef<HTMLOListElement>(null);
   const atEnd = useRef(true);
@@ -57,13 +62,16 @@ export function ChatPanel({ live, state, taskId, taskName }: Props): ReactNode {
     }
   }, [count, blocks, you]);
 
-  const nameOf = (participantId: string): string =>
-    participantId === you ? 'You' : (live.labelOf(participantId) ?? 'A former member');
+  const nameOf = (participantId: string): string => {
+    if (participantId === you) return t.chat.you;
+    const label = live.labelOf(participantId);
+    return label ? MEMBER_LABEL_NAMES[language][label] : t.chat.formerMember;
+  };
   const colourOf = (participantId: string): MemberLabel | null => live.labelOf(participantId);
   const others = live
     .members()
     .filter((m) => m.participantId !== you)
-    .map((m) => m.label);
+    .map((m) => MEMBER_LABEL_NAMES[language][m.label]);
 
   function send(): void {
     if (text.trim().length === 0) return;
@@ -71,11 +79,7 @@ export function ChatPanel({ live, state, taskId, taskName }: Props): ReactNode {
       setText('');
       setNote(null);
     } else {
-      setNote(
-        state.online
-          ? 'The message could not be sent.'
-          : 'Not connected to your group. Your message stays here until you send it.',
-      );
+      setNote(state.online ? 'notSentNow' : 'notConnectedKept');
     }
   }
 
@@ -94,14 +98,14 @@ export function ChatPanel({ live, state, taskId, taskName }: Props): ReactNode {
   return (
     <section className="chat" aria-labelledby="chat-title">
       <h2 className="chat-head" id="chat-title">
-        <Icon name="message" size={15} /> Group chat
+        <Icon name="message" size={15} /> {t.chat.title}
       </h2>
       <ol
         ref={list}
         className="chat-lines"
         role="log"
         aria-live="polite"
-        aria-label="Messages"
+        aria-label={t.chat.messages}
         onScroll={(event) => {
           const el = event.currentTarget;
           atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < AT_END_PX;
@@ -110,8 +114,7 @@ export function ChatPanel({ live, state, taskId, taskName }: Props): ReactNode {
       >
         {blocks.length === 0 && (
           <li className="chat-empty">
-            No messages yet.{' '}
-            {others.length > 0 && `Say hello to ${others.join(' and ')}, or plan your first step.`}
+            {t.chat.noMessages} {others.length > 0 && t.chat.sayHello(listOf(others, language))}
           </li>
         )}
         {blocks.map((block) => {
@@ -124,25 +127,29 @@ export function ChatPanel({ live, state, taskId, taskName }: Props): ReactNode {
               <p className="chat-who" data-colour={colour?.toLowerCase()}>
                 <span className="member-dot" aria-hidden="true" />
                 <strong>{nameOf(block.participantId)}</strong>
-                <time dateTime={new Date(first.at).toISOString()}>{clockTime(first.at)}</time>
+                <time dateTime={new Date(first.at).toISOString()}>
+                  {clockTime(first.at, t.locale)}
+                </time>
               </p>
               {block.entries.map((entry) => (
                 <div key={entry.messageId} className="chat-text" data-state={entry.state}>
                   <p>{entry.text}</p>
-                  {entry.state === 'sending' && <span className="chat-state">Sending…</span>}
+                  {entry.state === 'sending' && (
+                    <span className="chat-state">{t.common.sending}</span>
+                  )}
                   {entry.state === 'failed' && (
                     <span className="chat-state" role="status">
-                      Not sent.{' '}
+                      {t.chat.notSent}{' '}
                       <button
                         type="button"
                         className="link-button small"
                         onClick={() => {
                           if (!live.resendChat(entry.messageId)) {
-                            setNote('Not connected to your group. Try again in a moment.');
+                            setNote('notConnectedRetry');
                           }
                         }}
                       >
-                        Try again
+                        {t.common.tryAgain}
                       </button>{' '}
                       <button
                         type="button"
@@ -151,7 +158,7 @@ export function ChatPanel({ live, state, taskId, taskName }: Props): ReactNode {
                           live.discardChat(entry.messageId);
                         }}
                       >
-                        Remove
+                        {t.chat.remove}
                       </button>
                     </span>
                   )}
@@ -164,7 +171,7 @@ export function ChatPanel({ live, state, taskId, taskName }: Props): ReactNode {
       {unseen > 0 && (
         <button type="button" className="chat-unseen small" onClick={scrollToEnd}>
           <Icon name="arrow-down" size={14} />
-          {unseen === 1 ? '1 new message' : `${String(unseen)} new messages`}
+          {t.chat.newMessages(unseen)}
         </button>
       )}
       <form
@@ -175,8 +182,8 @@ export function ChatPanel({ live, state, taskId, taskName }: Props): ReactNode {
         }}
       >
         <textarea
-          aria-label="Message to your group"
-          placeholder="Message your group…"
+          aria-label={t.chat.messageLabel}
+          placeholder={t.chat.placeholder}
           rows={1}
           maxLength={CHAT_MESSAGE_LIMIT}
           value={text}
@@ -189,16 +196,18 @@ export function ChatPanel({ live, state, taskId, taskName }: Props): ReactNode {
         <button
           type="submit"
           className="icon-only primary"
-          aria-label="Send"
+          aria-label={t.common.send}
           disabled={text.trim().length === 0 || !state.online}
         >
           <Icon name="send" size={16} />
         </button>
       </form>
       <p className="chat-foot">
-        {note ?? (
+        {note ? (
+          t.chat[note]
+        ) : (
           <>
-            Messages are kept for the study as written: please leave out names and contact details.
+            {t.chat.foot}
             {text.length >= COUNTER_FROM && (
               <span className="chat-count">
                 {' '}

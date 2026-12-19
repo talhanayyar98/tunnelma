@@ -1,0 +1,206 @@
+# Tunnelma on a server: run `deploy/setup.sh` once, then
+#   docker compose -f deploy/compose.yml up -d --build
+# from a checkout of a release tag. See docs/guide/deploy.md.
+#
+# Only the proxy publishes ports. Each service is on the networks it needs and no more:
+#   edge    proxy                 the internet (ports 80 and 443, certificates)
+#   front   proxy, web            internal
+#   app     web, api              internal
+#   egress  api                   the internet, for the language model providers
+#   db      api, mongo, backup    internal
+#   ml      api, ml               internal
+
+name: tunnelma-server
+
+# Docker's local log driver rotates the logs: at most 5 files of 20 MB per service.
+x-logging: &logging
+  logging:
+    driver: local
+    options:
+      max-size: 20m
+      max-file: '5'
+
+services:
+  proxy:
+    image: caddy:2.11-alpine
+    restart: unless-stopped
+    <<: *logging
+    ports:
+      - '${TUNNELMA_HTTP_PORT:-80}:80'
+      - '${TUNNELMA_HTTPS_PORT:-443}:443'
+      - '${TUNNELMA_HTTPS_PORT:-443}:443/udp'
+    environment:
+      TUNNELMA_HOST: ${TUNNELMA_HOST:?run deploy/setup.sh first}
+      TUNNELMA_TLS: ${TUNNELMA_TLS:?run deploy/setup.sh first}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${TUNNELMA_CERTS_DIR:-./certs}:/certs:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      - edge
+      - front
+    depends_on:
+      web:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:8081/']
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  web:
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+      args:
+        API_INTERNAL_URL: http://api:4000
+    restart: unless-stopped
+    <<: *logging
+    networks:
+      - front
+      - app
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      # Through the web server's forwarding to the API, so it checks both.
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  api:
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    <<: *logging
+    environment:
+      MONGODB_URI_FILE: /run/secrets/mongodb_uri
+      COOKIE_SECURE: 'true'
+      ML_URL: http://ml:4100
+      GEMINI_API_KEY_FILE: /run/secrets/gemini_api_key
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
+      GEMINI_THINKING_LEVEL: ${GEMINI_THINKING_LEVEL:-}
+      OPENAI_COMPAT_BASE_URL: ${OPENAI_COMPAT_BASE_URL:-}
+      OPENAI_COMPAT_API_KEY_FILE: /run/secrets/openai_compat_api_key
+      OPENAI_COMPAT_MODEL: ${OPENAI_COMPAT_MODEL:-}
+      LOGIN_HOURS: ${LOGIN_HOURS:-12}
+      SESSION_TIMEOUT_MINUTES: ${SESSION_TIMEOUT_MINUTES:-120}
+    secrets:
+      - mongodb_uri
+      - gemini_api_key
+      - openai_compat_api_key
+    networks:
+      - app
+      - egress
+      - db
+      - ml
+    depends_on:
+      mongo:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:4000/api/health').then((r) => r.json()).then((b) => process.exit(b.database === 'up' ? 0 : 1), () => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  ml:
+    build:
+      context: ../services/ml
+    restart: unless-stopped
+    <<: *logging
+    networks:
+      - ml
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:4100/health', timeout=2)"
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  mongo:
+    image: mongo:8.3
+    restart: unless-stopped
+    <<: *logging
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD_FILE: /run/secrets/mongo_root_password
+    secrets:
+      - mongo_root_password
+      - mongo_app_password
+    volumes:
+      - mongo-data:/data/db
+      # Runs once, on an empty volume: creates the user the API logs in as.
+      - ./mongo/create-app-user.js:/docker-entrypoint-initdb.d/create-app-user.js:ro
+    networks:
+      - db
+    healthcheck:
+      test: ['CMD', 'mongosh', '--quiet', '--eval', 'db.adminCommand({ ping: 1 }).ok']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  # A nightly backup of the database, encrypted to an age public key whose private key is kept
+  # off the server. deploy/restore.sh brings one back.
+  backup:
+    build: ./backup
+    restart: unless-stopped
+    <<: *logging
+    environment:
+      BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:?run deploy/setup.sh first}
+      BACKUP_TIME: ${BACKUP_TIME:-02:00}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      MONGO_ROOT_PASSWORD_FILE: /run/secrets/mongo_root_password
+    secrets:
+      - mongo_root_password
+    volumes:
+      - ${BACKUP_DIR:-./backups}:/backups
+    networks:
+      - db
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+secrets:
+  # Files written by deploy/setup.sh; never in git or an image.
+  mongodb_uri:
+    file: ./secrets/mongodb_uri
+  mongo_root_password:
+    file: ./secrets/mongo_root_password
+  mongo_app_password:
+    file: ./secrets/mongo_app_password
+  gemini_api_key:
+    file: ./secrets/gemini_api_key
+  openai_compat_api_key:
+    file: ./secrets/openai_compat_api_key
+
+networks:
+  edge:
+  front:
+    internal: true
+  app:
+    internal: true
+  egress:
+  db:
+    internal: true
+  ml:
+    internal: true
+
+volumes:
+  mongo-data:
+  caddy-data:
+  caddy-config:

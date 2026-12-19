@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 
+import { useT } from '../../i18n/context';
 import { Icon } from './icons';
 import { Brand } from './logo';
 
@@ -30,23 +31,23 @@ export function SiteHeader({
   );
 }
 
-const PUBLIC_LINKS = [
-  {
-    href: '/researcher/login',
-    label: 'Researcher login',
-    short: 'Log in',
-    icon: 'log-in',
-    cta: false,
-  },
-  { href: '/join', label: 'Join a study', short: 'Join', icon: 'key', cta: true },
-] as const;
-
 /** Links on the pages anyone can open; joining, the main way in, is a button. */
 export function PublicNav(): ReactNode {
   const pathname = usePathname();
+  const t = useT();
+  const links = [
+    {
+      href: '/researcher/login',
+      label: t.site.researcherLogin,
+      short: t.site.logIn,
+      icon: 'log-in',
+      cta: false,
+    },
+    { href: '/join', label: t.site.joinStudy, short: t.site.join, icon: 'key', cta: true },
+  ] as const;
   return (
-    <nav className="site-nav header-end" aria-label="Main">
-      {PUBLIC_LINKS.map((link) => (
+    <nav className="site-nav header-end" aria-label={t.site.mainNav}>
+      {links.map((link) => (
         <Link
           key={link.href}
           href={link.href}
@@ -75,6 +76,7 @@ export function PublicPage({
   backdrop?: ReactNode;
   children: ReactNode;
 }): ReactNode {
+  const t = useT();
   return (
     <>
       {backdrop && (
@@ -87,8 +89,7 @@ export function PublicPage({
         {children}
       </main>
       <footer className="site-footer">
-        <Icon name="lock" size={14} /> Participants never give a name or email: they take part under
-        a code.
+        <Icon name="lock" size={14} /> {t.site.footer}
       </footer>
     </>
   );

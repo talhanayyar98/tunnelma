@@ -1,6 +1,7 @@
 'use client';
 
 import type {
+  AnswerProblem,
   ChoiceItem,
   LikertItem,
   QuestionnaireAnswer,
@@ -12,15 +13,25 @@ import { checkAnswers } from '@tunnelma/shared';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { useT } from '../../i18n/context';
+import type { Dictionary } from '../../i18n/language';
 import { scalePoints } from '../../lib/questionnaire';
 import { Markdown } from '../markdown';
 import { Alert } from '../ui/alert';
 import { Icon } from '../ui/icons';
 import { Spinner } from '../ui/spinner';
 
-export interface AnswerProblem {
-  itemId: string;
-  problem: string;
+/** A problem with an answer, in the page's language. */
+function problemText(
+  problem: AnswerProblem,
+  items: readonly QuestionnaireItem[],
+  t: Dictionary,
+): string {
+  if (problem.code !== 'too_long') return t.questionnaire.problems[problem.code];
+  const item = items.find((i) => i.id === problem.itemId);
+  return item?.type === 'text'
+    ? t.questionnaire.problems.too_long(item.maxLength)
+    : problem.problem;
 }
 
 /** Scales with more points than this show ticks instead of numbers, as NASA-TLX does. */
@@ -49,10 +60,14 @@ export function QuestionnaireView({
   preview?: boolean;
   onSubmit?: (answers: QuestionnaireAnswer[]) => void;
 }): ReactNode {
+  const t = useT();
   const [answers, setAnswers] = useState<Record<string, QuestionnaireAnswer>>({});
   const [local, setLocal] = useState<AnswerProblem[]>([]);
   const all = [...local, ...problems.filter((p) => !local.some((l) => l.itemId === p.itemId))];
-  const problemOf = (id: string): string | undefined => all.find((p) => p.itemId === id)?.problem;
+  const problemOf = (id: string): string | undefined => {
+    const found = all.find((p) => p.itemId === id);
+    return found && problemText(found, form.items, t);
+  };
 
   const answer = (value: QuestionnaireAnswer): void => {
     setAnswers((current) => ({ ...current, [value.itemId]: value }));
@@ -89,7 +104,8 @@ export function QuestionnaireView({
         )}
         {form.items.some((i) => i.required) && (
           <p className="muted small">
-            Questions marked <span className="required-mark">*</span> need an answer.
+            {t.questionnaire.requiredBefore} <span className="required-mark">*</span>{' '}
+            {t.questionnaire.requiredAfter}
           </p>
         )}
       </header>
@@ -105,16 +121,11 @@ export function QuestionnaireView({
           </li>
         ))}
       </ol>
-      {all.length > 0 && (
-        <Alert tone="error">
-          {all.length === 1 ? 'One question needs' : `${String(all.length)} questions need`} your
-          attention.
-        </Alert>
-      )}
+      {all.length > 0 && <Alert tone="error">{t.questionnaire.attention(all.length)}</Alert>}
       {error && <Alert tone="error">{error}</Alert>}
       {!preview && (
         <button type="submit" className="primary large block" disabled={busy}>
-          {busy ? <Spinner /> : null} {busy ? 'Sending…' : 'Send'}
+          {busy ? <Spinner /> : null} {busy ? t.common.sending : t.common.send}
           {!busy && <Icon name="arrow-right" />}
         </button>
       )}
@@ -133,12 +144,13 @@ function Item({
   problem: string | undefined;
   onAnswer: (answer: QuestionnaireAnswer) => void;
 }): ReactNode {
+  const t = useT();
   const id = `q-${item.id}`;
   const legend = (
     <legend id={`${id}-label`}>
       {item.text}
       {item.required && (
-        <span className="required-mark" aria-label="required">
+        <span className="required-mark" aria-label={t.questionnaire.required}>
           {' '}
           *
         </span>
@@ -251,6 +263,7 @@ function Choices({
   chosen: readonly string[];
   onChange: (choices: string[]) => void;
 }): ReactNode {
+  const t = useT();
   return (
     <div className="q-options">
       {item.options.map((option) => (
@@ -269,7 +282,7 @@ function Choices({
           {option.label}
         </label>
       ))}
-      {item.multiple && <p className="muted small">Choose all that apply.</p>}
+      {item.multiple && <p className="muted small">{t.questionnaire.chooseAll}</p>}
     </div>
   );
 }

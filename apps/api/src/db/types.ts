@@ -19,6 +19,7 @@ import type {
   SessionClient,
   Signals,
   SupportRuleKind,
+  StudyLanguage,
   StudyMode,
   StudyStatus,
   SupportConfig,
@@ -36,6 +37,8 @@ export interface ResearcherDoc {
   passwordHash: string;
   createdAt: Date;
   disabledAt: Date | null;
+  /** Set with a one-time password: everything but changing it is refused until then. */
+  mustChangePassword: boolean;
 }
 
 export interface LoginDoc {
@@ -53,6 +56,8 @@ export interface StudyDoc {
   title: string;
   description: string;
   mode: StudyMode;
+  /** The language participants see; fixed once the study opens. */
+  language: StudyLanguage;
   status: StudyStatus;
   joinCode: string;
   signals: Signals;

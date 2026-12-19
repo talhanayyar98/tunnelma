@@ -1,6 +1,9 @@
+'use client';
+
 import type { Task } from '@tunnelma/shared';
 import type { ReactNode } from 'react';
 
+import { useT } from '../../i18n/context';
 import { Markdown } from '../markdown';
 
 /** Prompts usually start with the task title as a heading; the page shows the title already. */
@@ -27,13 +30,14 @@ export function TaskBrief({
   /** Shown under the title, before the description, such as hints. */
   notes?: ReactNode;
 }): ReactNode {
+  const t = useT();
   return (
     <>
       <header className="brief-head">
         <div className="brief-meta">
           <span className="task-count">{kicker}</span>
           <span className="chip" data-difficulty={task.difficulty}>
-            {task.difficulty}
+            {t.brief.difficulty[task.difficulty]}
           </span>
           {badges}
         </div>
@@ -43,8 +47,8 @@ export function TaskBrief({
       <Markdown>{promptBody(task.prompt, task.title)}</Markdown>
       {task.exampleTests.trim() !== '' && (
         <section className="example-tests" aria-labelledby="example-tests-title">
-          <h2 id="example-tests-title">Example tests</h2>
-          <p>These run with your code each time, together with hidden tests.</p>
+          <h2 id="example-tests-title">{t.brief.exampleTests}</h2>
+          <p>{t.brief.exampleTestsText}</p>
           <pre>
             <code>{task.exampleTests.trim()}</code>
           </pre>

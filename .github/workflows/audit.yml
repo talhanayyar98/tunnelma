@@ -1,0 +1,51 @@
+name: Dependency scans
+
+# On every push, and every Monday as well: new advisories appear without any change here.
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: audit-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: 0
+
+jobs:
+  audit:
+    name: Vulnerabilities and licences
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Enable pnpm (version from package.json)
+        run: corepack enable
+      - name: Locate the pnpm store
+        id: pnpm-store
+        run: echo "dir=$(pnpm store path)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: ${{ steps.pnpm-store.outputs.dir }}
+          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-
+      - run: pnpm install --frozen-lockfile
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          working-directory: services/ml
+          enable-cache: true
+      - name: Known vulnerabilities in what the web app and the API ship
+        run: pnpm audit --prod
+      - name: Known vulnerabilities in what the ML service ships
+        run: pnpm ml:audit
+      - name: Licences
+        run: pnpm licenses:check

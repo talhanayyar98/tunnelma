@@ -37,6 +37,7 @@ Tunnelma is built to be that tool.
 ### What researchers get
 
 - **Study setup:** create studies, define conditions and assign participants
+- **English or Finnish:** each study chooses the language its participants see; the researchers' pages are in English
 - **Live and past sessions:** a per-student or per-group timeline of code events, check-ins, signals and hints
 - **Export:** one-click CSV/JSON export with pseudonymous IDs, ready for analysis
 - **Long-term tracking:** one pseudonymous ID per participant links sessions across weeks and courses

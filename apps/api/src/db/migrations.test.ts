@@ -62,6 +62,16 @@ beforeAll(async () => {
       startedAt: new Date(earlier.getTime() + index * 60_000),
     })) as never[],
   );
+  // An account as Phase 1 to 4 stored it.
+  await db.collection('researchers').insertOne({
+    _id: newId(),
+    email: 'early@example.org',
+    name: 'Early',
+    role: 'admin',
+    passwordHash: 'scrypt$x',
+    createdAt: earlier,
+    disabledAt: null,
+  } as never);
   await prepareDatabase(database.collections, BUNDLED, now);
 });
 afterAll(async () => {
@@ -163,6 +173,22 @@ describe('migration 2026-12-005', () => {
         estimation: null,
         signals: { mouse: false, face: false, faceBlendshapes: false },
       });
+    }
+  });
+});
+
+describe('migration 2026-12-006', () => {
+  it('keeps the passwords existing accounts chose', async () => {
+    const account = await database.collections.researchers.findOne({ email: 'early@example.org' });
+    expect(account?.mustChangePassword).toBe(false);
+  });
+});
+
+describe('migration 2026-12-007', () => {
+  it('shows existing studies to participants in English', async () => {
+    const c = database.collections;
+    for (const id of [ids.draft, ids.open, ids.copy]) {
+      expect((await c.studies.findOne({ _id: id }))?.language).toBe('en');
     }
   });
 });

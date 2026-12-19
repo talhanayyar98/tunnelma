@@ -80,8 +80,10 @@ export function GeneratedHints(): ReactNode {
   };
   const choose = (): void => {
     const first = configured[0];
+    // Hints are written in the language participants see, unless the researcher changes it.
     setDraft({
       ...DEFAULT_LLM_SETTINGS,
+      language: study.language,
       ...(first && { provider: first.id, model: first.defaultModel }),
     });
   };
@@ -172,16 +174,22 @@ export function GeneratedHints(): ReactNode {
               )}
             </>
           )}
-          {study.llm && !consent.includes(generatedHintsDisclosure(study.llm.provider)) && (
-            <Alert tone="info">
-              <p>
-                The consent text does not say yet that code is sent to the model’s provider. You can
-                add this to it:
-              </p>
-              <pre className="prompt-text">{generatedHintsConsent(study.llm.provider)}</pre>
-              <CopyButton text={generatedHintsConsent(study.llm.provider)} label="Copy" />
-            </Alert>
-          )}
+          {study.llm &&
+            !consent.includes(generatedHintsDisclosure(study.llm.provider, study.language)) && (
+              <Alert tone="info">
+                <p>
+                  The consent text does not say yet that code is sent to the model’s provider. You
+                  can add this to it:
+                </p>
+                <pre className="prompt-text">
+                  {generatedHintsConsent(study.llm.provider, study.language)}
+                </pre>
+                <CopyButton
+                  text={generatedHintsConsent(study.llm.provider, study.language)}
+                  label="Copy"
+                />
+              </Alert>
+            )}
           {prompt && (
             <details className="prompt-details">
               <summary>The prompt ({prompt.version})</summary>

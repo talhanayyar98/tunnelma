@@ -34,7 +34,7 @@ Event schema version: **1.3.0**. Every study export contains a copy of this file
 | `questionnaire_answers.csv` | One row per answer (long format); skipped items have no row. |
 | `questionnaire_scores.csv` | One row per questionnaire response and subscale: the subscale mean. |
 | `tasks/<id>@<version>.yaml` | The exact content of each task version in `task_versions.csv`, in the task file format, without the reference solution. |
-| `study.json` | The study settings: mode, consent texts, check-in settings, generated-hint settings and task list. |
+| `study.json` | The study settings: mode, the language participants see, consent texts, check-in settings, generated-hint settings and task list. |
 | `prompts/<version>.md` | The system prompts of the hint prompt version the study used, with their SHA-256 (studies with generated hints). |
 | `DATA_DICTIONARY.md` | This file. |
 | `README.txt` | When and by whom the export was made, and the schema version. |
@@ -195,7 +195,7 @@ A check-in card appeared, and why. File: `events_checkin_shown.csv`.
 | --- | --- | --- | --- | --- |
 | `checkinId` | id |  | yes | Id of this check-in; links it to its response. |
 | `trigger` | text |  | yes | timer: regular interval. failed_runs: several failed runs in a short time. idle_after_error: no editing for a while after a failed run. Values: `timer`, `failed_runs`, `idle_after_error`. |
-| `reason` | text |  | yes | Plain-language reason, such as "3 failed runs in 2 min". |
+| `reason` | text |  | yes | Plain-language reason in the study’s language, such as "3 failed runs in 2 min". |
 | `taskId` | text |  | no | Task on screen when the check-in appeared. |
 
 ### `checkin.response`
@@ -243,7 +243,7 @@ A support rule fired, and what followed. Made by the server, in every condition;
 | --- | --- | --- | --- | --- |
 | `triggerId` | id |  | yes | Id of this trigger; links it to the hint it led to. In group sessions, the same in every member’s session. |
 | `rule` | text |  | yes | failed_runs: several failed runs in a short time. idle_after_error: no editing for a while after a failed run. checkin_answer: a check-in answered with one of the chosen options. estimated_state: the study’s model estimated, several times in a row, that the participant is struggling. Values: `failed_runs`, `idle_after_error`, `checkin_answer`, `estimated_state`. |
-| `reason` | text |  | yes | Plain-language reason, such as "3 failed runs in 2 min". |
+| `reason` | text |  | yes | Plain-language reason in the study’s language, such as "3 failed runs in 2 min". |
 | `taskId` | text |  | yes | Task on screen when the rule fired. |
 | `outcome` | text |  | yes | delivered: a hint was given. logged_only: the condition gives no support. cooldown: too soon after the last hint. too_early: the task had only just opened. task_limit: the most hints for this task were given. no_hint_left: no scripted hint was left to give. Values: `delivered`, `logged_only`, `cooldown`, `too_early`, `task_limit`, `no_hint_left`. |
 | `hintId` | id |  | no | Hint given (see hint.shown); empty unless delivered. |
@@ -346,7 +346,7 @@ A collaboration script fired, and what followed. Made by the server, in each mem
 | --- | --- | --- | --- | --- |
 | `triggerId` | id |  | yes | Id of the trigger; the same in every member’s session. |
 | `script` | text |  | yes | role_swap: driver and navigator roles that rotate. explain_before_run: a prompt to explain the code before a run. turn_taking: a nudge when one member has done most of the typing. Values: `role_swap`, `explain_before_run`, `turn_taking`. |
-| `reason` | text |  | yes | Plain-language reason, as in "Why am I seeing this?". |
+| `reason` | text |  | yes | Plain-language reason in the study’s language, as in "Why am I seeing this?". |
 | `outcome` | text |  | yes | delivered: the group saw the prompt. logged_only: the condition only logs this script. cooldown: too soon after the last prompt of this script. Values: `delivered`, `logged_only`, `cooldown`. |
 | `taskId` | text |  | yes | Task on screen. |
 | `driverId` | id |  | no | role_swap: the member who is driver from now on. |

@@ -4,6 +4,7 @@ import type { CheckinConfig } from '@tunnelma/shared';
 import { useEffect, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 
+import { useT } from '../../i18n/context';
 import { CHECKIN_ANSWER_DELAY_MS } from '../../lib/study/controller';
 import type { CheckinAnswer, OpenCheckin } from '../../lib/study/controller';
 import { Icon } from '../ui/icons';
@@ -22,6 +23,7 @@ interface Props {
  * changes, they don't. Every answer looks and moves the same.
  */
 export function CheckinCard({ checkin, config, onAnswer, onDismiss }: Props): ReactNode {
+  const t = useT();
   const [armed, setArmed] = useState(false);
   const [chosen, setChosen] = useState<string | null>(null);
   const [valence, setValence] = useState<number | null>(null);
@@ -47,7 +49,7 @@ export function CheckinCard({ checkin, config, onAnswer, onDismiss }: Props): Re
   return (
     <section
       className="checkin"
-      aria-label="Check-in"
+      aria-label={t.checkin.label}
       aria-live="polite"
       data-testid="checkin"
       data-armed={armed}
@@ -62,7 +64,7 @@ export function CheckinCard({ checkin, config, onAnswer, onDismiss }: Props): Re
         <button
           type="button"
           className="ghost icon-only close"
-          aria-label="Close without answering"
+          aria-label={t.checkin.close}
           onClick={onDismiss}
         >
           <Icon name="x" />
@@ -86,20 +88,8 @@ export function CheckinCard({ checkin, config, onAnswer, onDismiss }: Props): Re
       </div>
       {config.sliders && (
         <div className="checkin-sliders">
-          <Scale
-            label="Unpleasant … pleasant"
-            low="Unpleasant"
-            high="Pleasant"
-            value={valence}
-            onChange={setValence}
-          />
-          <Scale
-            label="Calm … excited"
-            low="Calm"
-            high="Excited"
-            value={arousal}
-            onChange={setArousal}
-          />
+          <Scale {...t.checkin.valence} value={valence} onChange={setValence} />
+          <Scale {...t.checkin.arousal} value={arousal} onChange={setArousal} />
           <button
             type="button"
             className="checkin-send"
@@ -108,12 +98,12 @@ export function CheckinCard({ checkin, config, onAnswer, onDismiss }: Props): Re
               if (chosen) send(chosen);
             }}
           >
-            Send
+            {t.common.send}
           </button>
         </div>
       )}
       <p className="why">
-        <Icon name="info" size={14} /> Why now: {checkin.reason}.
+        <Icon name="info" size={14} /> {t.checkin.whyNow} {checkin.reason}.
       </p>
     </section>
   );

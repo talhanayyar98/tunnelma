@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react';
 
+import { useT } from '../../i18n/context';
 import type { OpenHint } from '../../lib/study/work';
 import { Markdown } from '../markdown';
 import { Icon } from '../ui/icons';
@@ -19,15 +20,16 @@ export function HintCard({
   onRate: (rating: 'helpful' | 'not_helpful') => void;
   onDismiss: () => void;
 }): ReactNode {
+  const t = useT();
   return (
-    <aside className="hint-card" aria-label="Hint" data-testid="hint">
+    <aside className="hint-card" aria-label={t.hint.title} data-testid="hint">
       <header>
         <Icon name="sparkles" size={16} />
-        <strong>Hint</strong>
+        <strong>{t.hint.title}</strong>
         <button
           type="button"
           className="ghost icon-only"
-          aria-label="Close the hint"
+          aria-label={t.hint.close}
           onClick={onDismiss}
         >
           <Icon name="x" size={16} />
@@ -37,15 +39,15 @@ export function HintCard({
         <Markdown>{hint.text}</Markdown>
       </div>
       <p className="hint-why">
-        <Icon name="info" size={14} /> Why am I seeing this? {hint.why}.
+        <Icon name="info" size={14} /> {t.hint.why} {hint.why}.
       </p>
       {hint.kind === 'llm' && (
         <p className="hint-source" data-testid="hint-source">
-          <Icon name="cpu" size={14} /> Written by AI
+          <Icon name="cpu" size={14} /> {t.hint.writtenByAi}
         </p>
       )}
-      <div className="hint-rating" role="group" aria-label="Was this hint helpful?">
-        <span>Was this helpful?</span>
+      <div className="hint-rating" role="group" aria-label={t.hint.helpfulGroup}>
+        <span>{t.hint.wasHelpful}</span>
         <button
           type="button"
           className="small"
@@ -54,7 +56,7 @@ export function HintCard({
             onRate('helpful');
           }}
         >
-          Helpful
+          {t.hint.helpful}
         </button>
         <button
           type="button"
@@ -64,7 +66,7 @@ export function HintCard({
             onRate('not_helpful');
           }}
         >
-          Not helpful
+          {t.hint.notHelpful}
         </button>
       </div>
     </aside>

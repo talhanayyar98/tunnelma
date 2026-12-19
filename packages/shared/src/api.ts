@@ -12,6 +12,7 @@ import {
   PersonalCode,
   PersonalCodeInput,
   Researcher,
+  ResearcherRole,
   Session,
   SessionClient,
   SessionEndReason,
@@ -32,6 +33,7 @@ import {
 } from './groups';
 import { HintShownPayload } from './events';
 import { Id, IsoDateTime, Slug } from './ids';
+import { StudyLanguage } from './language';
 import { BATCH_MAX_EVENTS } from './limits';
 import { LlmProviderId, LlmSettings } from './llm';
 import { EstimationSettings } from './ml';
@@ -51,6 +53,47 @@ export type LoginRequest = z.infer<typeof LoginRequest>;
 export const MeResponse = z.object({ researcher: Researcher });
 export type MeResponse = z.infer<typeof MeResponse>;
 
+/** Length is what makes a password hard to guess; there are no other rules (ADR 0020). */
+export const MIN_PASSWORD_LENGTH = 12;
+
+export const ChangePasswordRequest = z.object({
+  currentPassword: z.string().min(1).max(200),
+  newPassword: z
+    .string()
+    .min(MIN_PASSWORD_LENGTH, `Use at least ${String(MIN_PASSWORD_LENGTH)} characters.`)
+    .max(200),
+});
+export type ChangePasswordRequest = z.infer<typeof ChangePasswordRequest>;
+
+// Accounts (admins)
+
+export const ResearcherListResponse = z.object({ researchers: z.array(Researcher) });
+export type ResearcherListResponse = z.infer<typeof ResearcherListResponse>;
+
+export const CreateResearcherRequest = z.object({
+  email: z.email().max(254),
+  name: z.string().trim().min(1).max(100),
+  role: ResearcherRole,
+});
+export type CreateResearcherRequest = z.infer<typeof CreateResearcherRequest>;
+
+/** Any of: a new role, deactivating or reactivating, a password reset. */
+export const UpdateResearcherRequest = z
+  .object({
+    role: ResearcherRole.optional(),
+    disabled: z.boolean().optional(),
+    resetPassword: z.literal(true).optional(),
+  })
+  .refine((u) => Object.values(u).some((v) => v !== undefined), 'Nothing to change.');
+export type UpdateResearcherRequest = z.infer<typeof UpdateResearcherRequest>;
+
+/** An account, with the one-time password just made for it: shown once, never stored. */
+export const ResearcherAccountResponse = z.object({
+  researcher: Researcher,
+  oneTimePassword: z.string().nullable(),
+});
+export type ResearcherAccountResponse = z.infer<typeof ResearcherAccountResponse>;
+
 // Studies (researchers)
 
 const consentText = z.string().trim().min(1).max(20_000);
@@ -60,10 +103,16 @@ export const DEFAULT_SCHEDULE = [
   { title: 'Session 1', taskSetId: null, opensAt: null, minGapHours: null },
 ] as const;
 
+/** The title of a new scheduled session, which participants see, in the study's language. */
+export function sessionTitle(index: number, language: StudyLanguage): string {
+  return `${language === 'fi' ? 'Istunto' : 'Session'} ${String(index)}`;
+}
+
 export const StudyCreate = z.object({
   title: z.string().trim().min(1).max(200),
   description: z.string().max(5_000).default(''),
   mode: StudyMode,
+  language: StudyLanguage.default('en'),
   consentText,
   checkins: CheckinConfig.optional(),
   schedule: ScheduleInput.optional(),
@@ -81,6 +130,7 @@ export const StudyUpdate = z
     title: z.string().trim().min(1).max(200),
     description: z.string().max(5_000),
     mode: StudyMode,
+    language: StudyLanguage,
     status: StudyStatus,
     consentText,
     checkins: CheckinConfig,
@@ -214,6 +264,8 @@ export const JoinInfo = z.object({
   studySlug: Slug,
   title: z.string(),
   mode: StudyMode,
+  /** The language the participant's pages use from here on. */
+  language: StudyLanguage,
   consent: z.object({ version: z.number().int().min(1), text: z.string() }),
   /** Optional signals the participant can agree to (lab mode only). */
   signals: z.array(z.enum(['mouse', 'face'])),
@@ -243,6 +295,8 @@ export const JoinResponse = z.object({
   studySlug: Slug,
   participantId: Id,
   code: ParticipantCode,
+  /** The study's language, which this browser keeps with the participant. */
+  language: StudyLanguage,
   /** Secret for the participant's later requests in this browser; only its hash is stored. */
   token: z.string().min(32),
   /** The code to come back with, shown once. Empty when the participant joined with it. */
@@ -271,7 +325,13 @@ export type ScheduledSessionState = z.infer<typeof ScheduledSessionState>;
 
 /** Answer of `GET /participants/me`: where the participant is in the study's schedule. */
 export const ProgressResponse = z.object({
-  study: z.object({ id: Id, title: z.string(), mode: StudyMode, status: StudyStatus }),
+  study: z.object({
+    id: Id,
+    title: z.string(),
+    mode: StudyMode,
+    language: StudyLanguage,
+    status: StudyStatus,
+  }),
   participantCode: ParticipantCode,
   isTest: z.boolean(),
   sessions: z.array(
@@ -304,7 +364,7 @@ export type StartSessionRequest = z.infer<typeof StartSessionRequest>;
 export const StartSessionResponse = z.object({
   session: Session,
   resumed: z.boolean().describe('True if an active session was continued instead of a new one.'),
-  study: z.object({ id: Id, title: z.string(), mode: StudyMode }),
+  study: z.object({ id: Id, title: z.string(), mode: StudyMode, language: StudyLanguage }),
   /** The scheduled session: its title, and how many sessions the study has. */
   scheduled: z.object({ title: z.string(), count: z.number().int().min(1) }),
   participantCode: ParticipantCode,

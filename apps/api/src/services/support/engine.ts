@@ -8,7 +8,7 @@
  */
 import { createHash } from 'node:crypto';
 
-import type { PayloadOf, Signals, SupportPollResponse } from '@tunnelma/shared';
+import type { EstimateSignal, PayloadOf, Signals, SupportPollResponse } from '@tunnelma/shared';
 import { ClientEvent, idFromBytes, modelMode, SCHEMA_VERSION } from '@tunnelma/shared';
 import type { WriteError } from 'mongodb';
 import { MongoBulkWriteError } from 'mongodb';
@@ -63,9 +63,12 @@ const FIELDS = {
 function estimateSignals(study: {
   estimation: { model: string } | null;
   signals: Signals;
-}): string[] {
+}): EstimateSignal[] {
   if (!study.estimation || modelMode(study.estimation.model) !== 'lab') return [];
-  return [...(study.signals.face ? ['camera'] : []), ...(study.signals.mouse ? ['mouse'] : [])];
+  return [
+    ...(study.signals.face ? (['camera'] as const) : []),
+    ...(study.signals.mouse ? (['mouse'] as const) : []),
+  ];
 }
 
 /** Stores events the server made; those already stored by an earlier poll are skipped. */
@@ -212,6 +215,7 @@ export async function pollSupport(
     taskHints: (id) => hintsOf(id).length,
     answerLabel: (id) => labels.get(id) ?? id,
     estimateSignals: estimateSignals(study),
+    language: study.language,
   });
 
   const nowDate = ctx.now();

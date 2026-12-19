@@ -1,0 +1,24 @@
+# The proxy in front of Tunnelma: HTTPS for the site, forwarded to the web server.
+# TUNNELMA_HOST and TUNNELMA_TLS come from deploy/.env (written by deploy/setup.sh). TUNNELMA_TLS
+# is what follows `tls`: an email address for automatic certificates, the paths of the
+# university's certificate and key under /certs, or `internal` for a test machine.
+
+{
+	# Nothing changes Caddy's settings while it runs.
+	admin off
+}
+
+{$TUNNELMA_HOST} {
+	tls {$TUNNELMA_TLS}
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
+	# Caddy sets X-Forwarded-For to the client's address; the API uses it for login and join limits.
+	reverse_proxy web:3000
+	# No access log: client addresses are personal data. Errors still go to the container log.
+}
+
+# For the container's health check only.
+http://:8081 {
+	bind 127.0.0.1
+	respond "ok" 200
+}

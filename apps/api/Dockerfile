@@ -19,7 +19,7 @@ RUN pnpm --filter @tunnelma/api build
 # The bundle has every dependency inlined, so the runtime image needs only Node, dist/ and the
 # task files (read at start).
 FROM node:24-slim
-ENV NODE_ENV=production HOST=0.0.0.0 PORT=4000 TASKS_DIR=/app/tasks
+ENV NODE_ENV=production HOST=0.0.0.0 PORT=4000 TASKS_DIR=/app/tasks LOG_FORMAT=json
 WORKDIR /app
 COPY --from=build /repo/apps/api/dist ./dist
 COPY --from=build /repo/packages/tasks/tasks ./tasks

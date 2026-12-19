@@ -26,9 +26,12 @@
     "ml:features:check": "pnpm --filter @tunnelma/shared ml:features:check",
     "ml:dev": "uv run --directory services/ml uvicorn --factory app.main:create_app --host 127.0.0.1 --port 4100 --reload --reload-dir app",
     "ml:check": "cd services/ml && uv run --locked ruff check . && uv run --locked ruff format --check . && uv run --locked pytest",
+    "ml:audit": "cd services/ml && uv export --locked --no-default-groups --no-emit-project --quiet | uv run --locked --only-group audit pip-audit --requirement /dev/stdin --disable-pip --strict",
+    "licenses:check": "node scripts/licenses.mjs",
     "ml:dataset": "pnpm --filter @tunnelma/api ml:dataset",
     "ml:train": "uv run --directory services/ml python -m training.train",
-    "seed": "pnpm --filter @tunnelma/api seed"
+    "seed": "pnpm --filter @tunnelma/api seed",
+    "routes": "pnpm --filter @tunnelma/api routes"
   },
   "devDependencies": {
     "@eslint/js": "catalog:",

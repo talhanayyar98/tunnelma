@@ -13,6 +13,7 @@ import type {
   PayloadOf,
   ScriptKind,
   SharedRun,
+  StudyLanguage,
 } from '@tunnelma/shared';
 import { CODE_LIMIT, LIVE_CLOSE, newId, scriptPromptText, scriptReason } from '@tunnelma/shared';
 import { Binary, MongoBulkWriteError } from 'mongodb';
@@ -91,6 +92,8 @@ export class Room {
   readonly #snapshotVersion = new Map<string, number>();
   readonly #timer: ReturnType<typeof setInterval>;
   readonly #config: CollaborationConfig;
+  /** The study's language, in which prompts and their reasons are worded. */
+  readonly #language: StudyLanguage;
   #memory: ScriptMemory;
   #typed: Typed[];
   /** Time with at least one member connected since roles last changed. */
@@ -110,6 +113,7 @@ export class Room {
     deps: RoomDeps,
     group: GroupDoc,
     condition: ConditionDoc,
+    language: StudyLanguage,
     sessions: SessionDoc[],
     chat: ChatLine[],
     state: Uint8Array | null,
@@ -121,6 +125,7 @@ export class Room {
     this.#group = group;
     this.#condition = condition;
     this.#config = condition.collaboration;
+    this.#language = language;
     this.#memory = history.memory;
     this.#typed = history.typed;
     this.#lastTick = deps.now().getTime();
@@ -194,7 +199,7 @@ export class Room {
           {
             script: 'role_swap',
             outcome: 'delivered',
-            reason: scriptReason('role_swap', this.#config, { first: true }),
+            reason: scriptReason('role_swap', this.#config, { first: true }, this.#language),
           },
           { driverId, first: true },
         );
@@ -208,8 +213,9 @@ export class Room {
     const group = await c.groups.findOne({ _id: groupId });
     if (!group) throw new Error(`No group ${groupId}.`);
     const sessionIds = group.members.map((m) => m.sessionId);
-    const [condition, sessions, shared, chat, history] = await Promise.all([
+    const [condition, study, sessions, shared, chat, history] = await Promise.all([
       c.conditions.findOne({ _id: group.conditionId }),
+      c.studies.findOne({ _id: group.studyId }, { projection: { language: 1 } }),
       c.sessions.find({ _id: { $in: sessionIds } }).toArray(),
       c.groupDocs.findOne({ _id: groupId }),
       c.events
@@ -236,6 +242,7 @@ export class Room {
       deps,
       group,
       condition,
+      study?.language ?? 'en',
       sessions,
       lines,
       shared ? new Uint8Array(shared.state.buffer) : null,
@@ -473,6 +480,7 @@ export class Room {
       this.#typed,
       this.#activeMembers().map((m) => m.participantId),
       at,
+      this.#language,
     );
     if (decision) this.#trigger(decision, {});
   }
@@ -568,7 +576,12 @@ export class Room {
   #runRequest(conn: Connection, runId: string, taskId: string, confirmed: boolean): void {
     if (!this.#taskIds.includes(taskId)) return;
     if (!confirmed) {
-      const decision = explainBeforeRun(this.#config, this.#memory, this.#deps.now().getTime());
+      const decision = explainBeforeRun(
+        this.#config,
+        this.#memory,
+        this.#deps.now().getTime(),
+        this.#language,
+      );
       this.#trigger(decision, { runId, by: conn.participantId });
       if (decision.outcome === 'delivered') return;
     }
@@ -595,7 +608,7 @@ export class Room {
       {
         script: 'role_swap',
         outcome: 'delivered',
-        reason: scriptReason('role_swap', this.#config, { driverFinished }),
+        reason: scriptReason('role_swap', this.#config, { driverFinished }, this.#language),
       },
       { driverId },
     );
@@ -650,22 +663,20 @@ export class Room {
       participantId: m.participantId,
       label: m.label,
     }));
-    const byLabel = prompt.by === null ? null : this.#members.get(prompt.by)?.label;
+    // A run's reason names who pressed Run, as this member sees them.
+    const by = prompt.by === you ? 'you' : prompt.by && this.#members.get(prompt.by)?.label;
     const why =
       prompt.script === 'explain_before_run' && prompt.by !== null
-        ? prompt.by === you
-          ? 'You pressed Run'
-          : `${byLabel ?? 'A member'} pressed Run`
+        ? scriptReason('explain_before_run', this.#config, by ? { by } : {}, this.#language)
         : prompt.reason;
     return {
       triggerId: prompt.triggerId,
       script: prompt.script,
-      text: scriptPromptText(prompt.script, {
-        you,
-        members,
-        driverId: this.#group.driverId,
-        first: prompt.first,
-      }),
+      text: scriptPromptText(
+        prompt.script,
+        { you, members, driverId: this.#group.driverId, first: prompt.first },
+        this.#language,
+      ),
       why,
       runId: prompt.runId,
       by: prompt.by,

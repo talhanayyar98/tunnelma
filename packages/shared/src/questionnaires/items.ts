@@ -140,19 +140,40 @@ export const QuestionnaireAnswer = z.object({
 });
 export type QuestionnaireAnswer = z.infer<typeof QuestionnaireAnswer>;
 
+/** What is wrong with an answer; the participant's page words it in the study's language. */
+export const ANSWER_PROBLEM_CODES = [
+  'unknown_item',
+  'answered_twice',
+  'required',
+  'not_on_scale',
+  'not_an_option',
+  'too_long',
+] as const;
+export type AnswerProblemCode = (typeof ANSWER_PROBLEM_CODES)[number];
+
+export interface AnswerProblem {
+  itemId: string;
+  code: AnswerProblemCode;
+  /** The problem in English, for researchers and the API's error details. */
+  problem: string;
+}
+
 /** Problems with a set of answers, one per item; empty if the answers are complete and valid. */
 export function checkAnswers(
   list: readonly QuestionnaireItem[],
   answers: readonly QuestionnaireAnswer[],
-): { itemId: string; problem: string }[] {
+): AnswerProblem[] {
   const byId = new Map(answers.map((a) => [a.itemId, a]));
-  const problems: { itemId: string; problem: string }[] = [];
+  const problems: AnswerProblem[] = [];
+  const add = (itemId: string, code: AnswerProblemCode, problem: string): void => {
+    problems.push({ itemId, code, problem });
+  };
   const known = new Set(list.map((i) => i.id));
   for (const [i, answer] of answers.entries()) {
     if (!known.has(answer.itemId)) {
-      problems.push({ itemId: answer.itemId, problem: 'Not an item of this questionnaire.' });
+      add(answer.itemId, 'unknown_item', 'Not an item of this questionnaire.');
     } else if (answers.findIndex((a) => a.itemId === answer.itemId) !== i) {
-      problems.push({ itemId: answer.itemId, problem: 'Answered twice.' });
+      add(answer.itemId, 'answered_twice', 'Answered twice.');
     }
   }
   for (const item of list) {
@@ -163,25 +184,22 @@ export function checkAnswers(
       (item.type === 'choice' && (answer.choices ?? []).length === 0) ||
       (item.type === 'text' && (answer.text ?? '').trim() === '');
     if (empty) {
-      if (item.required) problems.push({ itemId: item.id, problem: 'Please answer this.' });
+      if (item.required) add(item.id, 'required', 'Please answer this.');
       continue;
     }
     if (item.type === 'likert') {
       const v = answer.value ?? Number.NaN;
       if (!(v >= item.min && v <= item.max && (v - item.min) % item.step === 0)) {
-        problems.push({ itemId: item.id, problem: 'Choose a point on the scale.' });
+        add(item.id, 'not_on_scale', 'Choose a point on the scale.');
       }
     } else if (item.type === 'choice') {
       const chosen = answer.choices ?? [];
       const valid = new Set(item.options.map((o) => o.id));
       if (chosen.some((c) => !valid.has(c)) || (!item.multiple && chosen.length > 1)) {
-        problems.push({ itemId: item.id, problem: 'Choose from the options.' });
+        add(item.id, 'not_an_option', 'Choose from the options.');
       }
     } else if ((answer.text ?? '').length > item.maxLength) {
-      problems.push({
-        itemId: item.id,
-        problem: `Use at most ${String(item.maxLength)} characters.`,
-      });
+      add(item.id, 'too_long', `Use at most ${String(item.maxLength)} characters.`);
     }
   }
   return problems;

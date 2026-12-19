@@ -15,6 +15,7 @@ describe('GET /api/health', () => {
     const res = await app.request('GET', '/api/health');
     expect(res.status).toBe(200);
     expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
     expect(HealthResponse.parse(res.body)).toMatchObject({ status: 'ok', database: 'up' });
   });
 

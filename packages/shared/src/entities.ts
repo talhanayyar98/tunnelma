@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { CheckinConfig } from './checkins';
 import { CollaborationConfig, GROUP_SIZE_MAX, GroupState, Grouping } from './groups';
 import { Id, IsoDateTime, Slug } from './ids';
+import { StudyLanguage } from './language';
 import { LlmSettings } from './llm';
 import { EstimationSettings } from './ml';
 import { Schedule } from './schedule';
@@ -80,6 +81,7 @@ export const Study = z.object({
   title: z.string().min(1).max(200).describe('Study title.'),
   description: z.string().max(5_000).describe('Description for researchers.'),
   mode: StudyMode,
+  language: StudyLanguage,
   status: StudyStatus,
   joinCode: JoinCode,
   signals: Signals.describe('Optional signals the study collects (lab mode only).'),
@@ -308,5 +310,7 @@ export const Researcher = z.object({
   role: ResearcherRole,
   createdAt: IsoDateTime,
   disabledAt: IsoDateTime.nullable(),
+  /** Logged in with a one-time password: must choose their own before anything else. */
+  mustChangePassword: z.boolean(),
 });
 export type Researcher = z.infer<typeof Researcher>;

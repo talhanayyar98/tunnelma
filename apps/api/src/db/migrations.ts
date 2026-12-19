@@ -74,6 +74,23 @@ export const MIGRATIONS: Migration[] = [
       ]);
     },
   },
+  {
+    // Phase 5: accounts managed by admins (ADR 0020). Existing passwords were chosen already.
+    id: '2026-12-006-accounts',
+    async run({ c }: MigrationContext): Promise<void> {
+      await c.researchers.updateMany(
+        { mustChangePassword: { $exists: false } },
+        { $set: { mustChangePassword: false } },
+      );
+    },
+  },
+  {
+    // Phase 5: the language participants see (ADR 0021). Every study so far was in English.
+    id: '2026-12-007-study-language',
+    async run({ c }: MigrationContext): Promise<void> {
+      await c.studies.updateMany({ language: { $exists: false } }, { $set: { language: 'en' } });
+    },
+  },
 ];
 
 /** Runs the migrations that have not run yet; returns their ids. */

@@ -9,12 +9,12 @@ const apiUrl = process.env.API_INTERNAL_URL ?? 'http://127.0.0.1:4000';
 const dev = process.env.NODE_ENV === 'development';
 
 /**
- * The study pages, where participants work and lab signals run, may connect only to this server:
- * whatever the page's code does, nothing goes to another origin. Next's inline scripts need
- * 'unsafe-inline', Pyodide and MediaPipe need 'wasm-unsafe-eval', and the dev server's refresh
- * needs 'unsafe-eval'.
+ * Every page may load from and connect to this server only: whatever a page's code does, nothing
+ * goes to another origin, and no other site may show Tunnelma in a frame. Monaco, Pyodide and
+ * MediaPipe are served from here. Next's inline scripts need 'unsafe-inline', Pyodide and
+ * MediaPipe need 'wasm-unsafe-eval', and the dev server's refresh needs 'unsafe-eval'.
  */
-const STUDY_CSP = [
+const PAGE_CSP = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${dev ? " 'unsafe-eval'" : ''}`,
   "style-src 'self' 'unsafe-inline'",
@@ -32,6 +32,21 @@ const STUDY_CSP = [
 /** The face worker runs under the policy of its own script: its files only, from this server. */
 const FACE_CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'";
 
+/**
+ * Lab studies ask for the camera; nothing may use the microphone, location or screen, and no
+ * other site's frame the camera. Every page allows it, not only study pages: Next moves between
+ * pages without loading a new document, so a participant who opened /join keeps its policy.
+ */
+const PERMISSIONS = 'camera=(self), microphone=(), geolocation=(), display-capture=()';
+
+const PAGE_HEADERS = [
+  { key: 'Content-Security-Policy', value: PAGE_CSP },
+  { key: 'Permissions-Policy', value: PERMISSIONS },
+  // Links to other sites do not tell them which page, such as a study's, they came from.
+  { key: 'Referrer-Policy', value: 'no-referrer' },
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+];
+
 const config: NextConfig = {
   // Docker builds a self-contained server; local `next start` uses the normal output.
   ...(process.env.NEXT_OUTPUT === 'standalone' && { output: 'standalone' }),
@@ -42,16 +57,12 @@ const config: NextConfig = {
   // Stop `next dev` and `next build` from writing an AGENTS.md into the project.
   agentRules: false,
   experimental: { agentUpgrade: false },
+  // A later rule's header replaces an earlier one's for the paths both match.
   headers() {
     return Promise.resolve([
-      { source: '/study/:path*', headers: [{ key: 'Content-Security-Policy', value: STUDY_CSP }] },
-      {
-        source: '/face/:path*',
-        headers: [
-          { key: 'Content-Security-Policy', value: FACE_CSP },
-          { key: 'X-Content-Type-Options', value: 'nosniff' },
-        ],
-      },
+      // Every path but /api, whose headers the API sets.
+      { source: '/:path((?!api/).*)', headers: PAGE_HEADERS },
+      { source: '/face/:path*', headers: [{ key: 'Content-Security-Policy', value: FACE_CSP }] },
     ]);
   },
   rewrites() {

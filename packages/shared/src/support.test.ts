@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { ScheduleInput } from './schedule';
-import { DEFAULT_SUPPORT, formatSeconds, SupportConfig, supportReason } from './support';
+import { formatSeconds } from './language';
+import { DEFAULT_SUPPORT, SupportConfig, supportReason } from './support';
 import { TaskSetInput } from './task-sets';
 
 describe('SupportConfig', () => {
@@ -43,6 +44,25 @@ describe('supportReason', () => {
     );
     expect(supportReason({ kind: 'checkin_answer', itemIds: ['confused'] }, 'Confused')).toBe(
       'You answered “Confused” in a check-in',
+    );
+  });
+
+  it('words reasons in Finnish for Finnish studies', () => {
+    expect(
+      supportReason({ kind: 'failed_runs', count: 3, windowSec: 120 }, undefined, [], 'fi'),
+    ).toBe('3 epäonnistunutta suoritusta 2 min sisällä');
+    expect(supportReason({ kind: 'idle_after_error', idleSec: 90 }, undefined, [], 'fi')).toBe(
+      'Ei muokkauksia 90 s aikana epäonnistuneen suorituksen jälkeen',
+    );
+    expect(
+      supportReason({ kind: 'checkin_answer', itemIds: ['confused'] }, 'Hämmentynyt', [], 'fi'),
+    ).toBe('Vastasit pikakyselyyn ”Hämmentynyt”');
+    const estimate = { kind: 'estimated_state', minProbability: 0.7, inARow: 2 } as const;
+    expect(supportReason(estimate, undefined, ['camera', 'mouse'])).toBe(
+      'An estimate from your recent runs, check-ins, camera and mouse suggested you might be stuck',
+    );
+    expect(supportReason(estimate, undefined, ['camera'], 'fi')).toBe(
+      'Viimeaikaisista suorituksistasi, pikakyselyistä ja kamerasta tehty arvio viittasi siihen, että saatat olla jumissa',
     );
   });
 

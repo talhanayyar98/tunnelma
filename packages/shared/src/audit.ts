@@ -37,6 +37,12 @@ export const AuditAction = z.enum([
   'task_set.archive',
   'task_set.restore',
   'task_set.import',
+  'researcher.create',
+  'researcher.role',
+  'researcher.password_reset',
+  'researcher.disable',
+  'researcher.enable',
+  'researcher.password_change',
 ]);
 export type AuditAction = z.infer<typeof AuditAction>;
 
@@ -49,6 +55,7 @@ export const AuditTargetKind = z.enum([
   'group',
   'task',
   'task_set',
+  'researcher',
 ]);
 export type AuditTargetKind = z.infer<typeof AuditTargetKind>;
 

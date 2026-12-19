@@ -36,6 +36,7 @@ export function toResearcher(doc: ResearcherDoc): Researcher {
     role: doc.role,
     createdAt: iso(doc.createdAt),
     disabledAt: isoOrNull(doc.disabledAt),
+    mustChangePassword: doc.mustChangePassword,
   };
 }
 
@@ -46,6 +47,7 @@ export function toStudy(doc: StudyDoc): Study {
     title: doc.title,
     description: doc.description,
     mode: doc.mode,
+    language: doc.language,
     status: doc.status,
     joinCode: doc.joinCode,
     signals: doc.signals,

@@ -32,6 +32,11 @@ export default defineConfig([
     languageOptions: { globals: globals.node },
   },
   {
+    // Run by mongosh in the MongoDB container, which provides `db`.
+    files: ['deploy/mongo/**/*.js'],
+    languageOptions: { globals: { ...globals.node, db: 'readonly' } },
+  },
+  {
     // Served as is to the browser as a module worker.
     files: ['apps/web/public/runner/**/*.mjs'],
     languageOptions: { globals: globals.worker },

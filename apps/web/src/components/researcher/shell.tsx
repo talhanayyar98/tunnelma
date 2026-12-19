@@ -31,13 +31,13 @@ export function useCanEdit(): boolean {
   return useResearcher().role !== 'viewer';
 }
 
-const ROLE_LABEL: Record<ResearcherRole, string> = {
+export const ROLE_LABEL: Record<ResearcherRole, string> = {
   admin: 'Admin',
   researcher: 'Researcher',
   viewer: 'Viewer',
 };
 
-const ROLE_TEXT: Record<ResearcherRole, string> = {
+export const ROLE_TEXT: Record<ResearcherRole, string> = {
   admin: 'You can change everything, including accounts.',
   researcher: 'You can manage studies and download exports.',
   viewer: 'You can look at everything but change nothing.',
@@ -79,7 +79,17 @@ const NAV: {
     section: (path) => path === '/researcher/activity',
     adminOnly: true,
   },
+  {
+    href: '/researcher/accounts',
+    label: 'Accounts',
+    icon: 'users',
+    section: (path) => path === '/researcher/accounts',
+    adminOnly: true,
+  },
 ];
+
+/** Where someone with a one-time password must go first (ADR 0020). */
+const ACCOUNT_PAGE = '/researcher/account';
 
 type State =
   | { kind: 'loading' }
@@ -96,6 +106,11 @@ export function ResearcherShell({ children }: { children: ReactNode }): ReactNod
     const abort = new AbortController();
     api('/auth/me', { schema: MeResponse, signal: abort.signal }).then(
       ({ researcher }) => {
+        // A one-time password opens only the page that replaces it.
+        if (researcher.mustChangePassword && pathname !== ACCOUNT_PAGE) {
+          router.replace(ACCOUNT_PAGE);
+          return;
+        }
         setState({ kind: 'ready', researcher });
       },
       (error: unknown) => {
@@ -196,6 +211,15 @@ function UserMenu({ researcher }: { researcher: Researcher }): ReactNode {
             <strong>{ROLE_LABEL[researcher.role]}.</strong> {ROLE_TEXT[researcher.role]}
           </span>
         </p>
+        <Link
+          href={ACCOUNT_PAGE}
+          className="button menu-item"
+          onClick={() => {
+            menu.current?.hidePopover();
+          }}
+        >
+          <Icon name="key" /> Change password
+        </Link>
         <button
           type="button"
           className="menu-item danger-text"

@@ -8,9 +8,12 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { api, ApiRequestError, errorMessage } from '../../lib/api';
+import { LanguageProvider, useDocumentTitle, useT } from '../../i18n/context';
+import { browserLanguage, errorText } from '../../i18n/language';
+import { api, ApiRequestError } from '../../lib/api';
 import { Logger } from '../../lib/logger/logger';
-import { clearParticipant, loadParticipant } from '../../lib/participant';
+import type { StoredParticipant } from '../../lib/participant';
+import { clearParticipant, loadParticipant, withdrawnPath } from '../../lib/participant';
 import { disposeSharedRunner } from '../../lib/runner/shared';
 import type { LabSignals } from '../../lib/signals';
 import type { FaceSensor } from '../../lib/signals/face/sensor';
@@ -36,14 +39,18 @@ import { Workspace } from './workspace';
 /** Lab code, loaded only for a session that records webcam features. */
 const CameraCheck = dynamic(() => import('../lab/camera-check').then((m) => m.CameraCheck), {
   ssr: false,
-  loading: () => <Loading>Preparing the camera check…</Loading>,
+  loading: () => <PreparingCamera />,
 });
+
+function PreparingCamera(): ReactNode {
+  return <Loading>{useT().study.preparingCamera}</Loading>;
+}
 
 type Phase =
   | { kind: 'loading' }
   | { kind: 'locked' }
   /** rejoin: the token is unknown. back: the schedule says no (not open yet, or all done). */
-  | { kind: 'error'; message: string; rejoin: boolean; back: boolean }
+  | { kind: 'error'; error: unknown; rejoin: boolean; back: boolean }
   /** Questionnaires to answer before the tasks. */
   | { kind: 'before'; session: ActiveSession }
   /** Webcam features are on: the camera check comes before the tasks. */
@@ -64,16 +71,59 @@ type Phase =
       problem: string | null;
     };
 
-/** Rendered only in the browser: it reads the participant from localStorage. */
+/**
+ * Rendered only in the browser: it reads the participant from localStorage, with the study's
+ * language.
+ */
 export default function StudyPage({ study }: { study: string }): ReactNode {
-  const router = useRouter();
   const [participant] = useState(() => loadParticipant(study));
+  return (
+    <LanguageProvider language={participant?.language ?? browserLanguage()}>
+      {participant ? <Session study={study} participant={participant} /> : <NotJoined />}
+    </LanguageProvider>
+  );
+}
+
+function NotJoined(): ReactNode {
+  const t = useT();
+  useDocumentTitle('tasks');
+  return (
+    <Frame>
+      <StateCard
+        icon="key"
+        title={t.progress.notJoinedTitle}
+        actions={
+          <>
+            <Link className="button primary" href="/join?with=personal">
+              {t.join.havePersonalCode} <Icon name="arrow-right" />
+            </Link>
+            <Link className="button" href="/join">
+              {t.join.enterStudyCode}
+            </Link>
+          </>
+        }
+      >
+        <p>{t.study.notJoinedText}</p>
+      </StateCard>
+    </Frame>
+  );
+}
+
+function Session({
+  study,
+  participant,
+}: {
+  study: string;
+  participant: StoredParticipant;
+}): ReactNode {
+  const t = useT();
+  useDocumentTitle('tasks');
+  const router = useRouter();
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
   // Work is kept in this browser either way, but closing the tab ends nothing cleanly: ask first.
   useBeforeUnload(phase.kind !== 'loading' && phase.kind !== 'locked' && phase.kind !== 'error');
 
   useEffect(() => {
-    if (!participant) return;
     let active = true;
     acquireSession(participant).then(
       (outcome) => {
@@ -94,7 +144,7 @@ export default function StudyPage({ study }: { study: string }): ReactNode {
         const rejoin = error instanceof ApiRequestError && error.status === 401;
         const back = error instanceof ApiRequestError && error.status === 409;
         if (rejoin) clearParticipant();
-        setPhase({ kind: 'error', message: errorMessage(error), rejoin, back });
+        setPhase({ kind: 'error', error, rejoin, back });
       },
     );
     return () => {
@@ -147,8 +197,7 @@ export default function StudyPage({ study }: { study: string }): ReactNode {
         kind: 'finishing',
         session,
         reason,
-        problem:
-          'Some of your work has not reached the server yet. Check your internet connection and try again. Please keep this tab open until then.',
+        problem: t.study.notSent,
       });
       return;
     }
@@ -159,7 +208,7 @@ export default function StudyPage({ study }: { study: string }): ReactNode {
         body: { reason },
       });
     } catch (error) {
-      setPhase({ kind: 'finishing', session, reason, problem: errorMessage(error) });
+      setPhase({ kind: 'finishing', session, reason, problem: errorText(error, t) });
       return;
     }
     // What the thank-you page tells them: the next session, and the code to come back with.
@@ -183,13 +232,14 @@ export default function StudyPage({ study }: { study: string }): ReactNode {
     clearParticipant();
     forgetSession();
     disposeSharedRunner();
-    router.replace(`/study/${study}/withdrawn`);
+    router.replace(withdrawnPath(study, participant.language));
   };
 
   /** Forgets the participant in this browser and shows the thank-you page. */
   const thank = (session: ActiveSession, progress: ProgressResponse | null): void => {
     saveFinished({
       study,
+      language: participant.language,
       participantCode: session.start.participantCode,
       personalCode: session.participant.personalCode,
       sessions: progress?.sessions.length ?? session.start.scheduled.count,
@@ -204,46 +254,18 @@ export default function StudyPage({ study }: { study: string }): ReactNode {
     router.replace(`/study/${study}/done`);
   };
 
-  if (!participant) {
-    return (
-      <Frame>
-        <StateCard
-          icon="key"
-          title="Join the study first"
-          actions={
-            <>
-              <Link className="button primary" href="/join?with=personal">
-                I have a personal code <Icon name="arrow-right" />
-              </Link>
-              <Link className="button" href="/join">
-                Enter a study code
-              </Link>
-            </>
-          }
-        >
-          <p>
-            This browser has not joined this study, or has forgotten you after your last session.
-          </p>
-        </StateCard>
-      </Frame>
-    );
-  }
-
   switch (phase.kind) {
     case 'loading':
       return (
         <Frame>
-          <Loading>Starting your session…</Loading>
+          <Loading>{t.study.starting}</Loading>
         </Frame>
       );
     case 'locked':
       return (
         <Frame>
-          <StateCard icon="copy" tone="accent" title="Open in another tab">
-            <p>
-              This session is already open in another tab or window. Please continue there, or close
-              it and reload this page.
-            </p>
+          <StateCard icon="copy" tone="accent" title={t.study.lockedTitle}>
+            <p>{t.study.lockedText}</p>
           </StateCard>
         </Frame>
       );
@@ -253,15 +275,15 @@ export default function StudyPage({ study }: { study: string }): ReactNode {
           <StateCard
             icon="alert"
             tone="bad"
-            title="The session could not start"
+            title={t.study.startFailed}
             actions={
               phase.rejoin ? (
                 <Link className="button primary" href="/join?with=personal">
-                  Join again
+                  {t.study.joinAgain}
                 </Link>
               ) : phase.back ? (
                 <Link className="button primary" href={`/study/${study}`}>
-                  <Icon name="arrow-left" /> Your sessions
+                  <Icon name="arrow-left" /> {t.study.yourSessions}
                 </Link>
               ) : (
                 <button
@@ -271,35 +293,26 @@ export default function StudyPage({ study }: { study: string }): ReactNode {
                     window.location.reload();
                   }}
                 >
-                  <Icon name="refresh" /> Try again
+                  <Icon name="refresh" /> {t.common.tryAgain}
                 </button>
               )
             }
           >
-            <p role="alert">{phase.message}</p>
+            <p role="alert">{errorText(phase.error, t)}</p>
           </StateCard>
         </Frame>
       );
     case 'before':
     case 'after': {
       const { start, participant: who } = phase.session;
-      const many = start.scheduled.count > 1;
-      const index = String(start.session.index);
+      const index = start.scheduled.count > 1 ? start.session.index : null;
       return (
         <Frame>
           <QuestionnaireRunner
             forms={phase.kind === 'before' ? start.questionnaires : phase.pending.questionnaires}
             sessionId={start.session.id}
             token={who.token}
-            context={
-              phase.kind === 'before'
-                ? many
-                  ? `Before session ${index}`
-                  : 'Before you start'
-                : many
-                  ? `After session ${index}`
-                  : 'After the session'
-            }
+            context={phase.kind === 'before' ? t.study.before(index) : t.study.after(index)}
             onDone={() => {
               if (phase.kind === 'before') setPhase(tasksOrCamera(phase.session));
               else thank(phase.session, phase.progress);
@@ -342,7 +355,7 @@ export default function StudyPage({ study }: { study: string }): ReactNode {
             <StateCard
               icon="cloud-off"
               tone="accent"
-              title="Finishing"
+              title={t.study.finishing}
               actions={
                 <button
                   type="button"
@@ -351,16 +364,16 @@ export default function StudyPage({ study }: { study: string }): ReactNode {
                     void complete(phase.session, phase.reason, true);
                   }}
                 >
-                  <Icon name="refresh" /> Try again
+                  <Icon name="refresh" /> {t.common.tryAgain}
                 </button>
               }
             >
               <Alert tone="error">{phase.problem}</Alert>
             </StateCard>
           ) : (
-            <StateCard icon="cloud" title="Finishing">
+            <StateCard icon="cloud" title={t.study.finishing}>
               <p className="saving" role="status">
-                <Spinner /> Saving your work…
+                <Spinner /> {t.study.saving}
               </p>
             </StateCard>
           )}

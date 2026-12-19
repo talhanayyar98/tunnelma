@@ -9,6 +9,7 @@ import type {
   LivePrompt,
   PayloadOf,
   SharedRun,
+  StudyLanguage,
   Task,
 } from '@tunnelma/shared';
 import { IDLE_THRESHOLD_MS, newId, testsOf } from '@tunnelma/shared';
@@ -65,8 +66,8 @@ export interface StudyState {
   results: Readonly<Record<string, RunResult | undefined>>;
   /** Group sessions: who made the run shown for a task (empty: this participant). */
   runBy: Readonly<Record<string, string | undefined>>;
-  /** Something the student tried that could not happen, such as a run without a connection. */
-  problem: string | null;
+  /** Something the student tried that could not happen: a run or a move without a connection. */
+  problem: 'offline' | null;
   running: boolean;
   runner: 'loading' | 'ready' | 'failed';
   /** Why the runner could not start. */
@@ -96,6 +97,8 @@ export interface StudyControllerOptions {
   sessionId: string;
   tasks: readonly Task[];
   checkins: CheckinConfig;
+  /** The study's language, in which check-in reasons are worded. */
+  language?: StudyLanguage;
   logger: EventLog;
   runner: CodeRunner;
   store: WorkStore;
@@ -107,9 +110,6 @@ export interface StudyControllerOptions {
    */
   group?: GroupStart;
 }
-
-const OFFLINE_PROBLEM =
-  'You are not connected to your group at the moment. Try again when the connection is back.';
 
 export class StudyController {
   readonly #o: StudyControllerOptions;
@@ -131,7 +131,7 @@ export class StudyController {
 
   constructor(options: StudyControllerOptions) {
     this.#o = options;
-    this.#scheduler = new CheckinScheduler(options.checkins, options.random);
+    this.#scheduler = new CheckinScheduler(options.checkins, options.random, options.language);
     const saved = options.store.load(options.sessionId);
     const solved: Record<string, boolean> = {};
     for (const task of options.tasks) {
@@ -275,7 +275,7 @@ export class StudyController {
       return;
     }
     if (this.#o.group) {
-      this.#set({ problem: this.#o.group.link.goto(position) ? null : OFFLINE_PROBLEM });
+      this.#set({ problem: this.#o.group.link.goto(position) ? null : 'offline' });
       return;
     }
     this.#move(position);
@@ -351,7 +351,7 @@ export class StudyController {
     this.#set({ running: true, problem: null });
     const answer = await group.link.requestRun(runId, task.id);
     if (answer === null || !this.#stillOn(task.id)) {
-      this.#set({ running: false, ...(answer === null && { problem: OFFLINE_PROBLEM }) });
+      this.#set({ running: false, ...(answer === null && { problem: 'offline' }) });
       return;
     }
     if (answer.kind === 'prompt') {
@@ -375,7 +375,7 @@ export class StudyController {
     this.#set({ waitingRun: null, running: true, problem: null });
     const answer = await group.link.requestRun(waiting.runId, waiting.taskId, true);
     if (answer?.kind !== 'allowed' || !this.#stillOn(waiting.taskId)) {
-      this.#set({ running: false, ...(answer === null && { problem: OFFLINE_PROBLEM }) });
+      this.#set({ running: false, ...(answer === null && { problem: 'offline' }) });
       return;
     }
     await this.#execute(task, waiting.runId, answer.docVersion);

@@ -8,6 +8,7 @@ const progress = (states: ProgressResponse['sessions'][number]['state'][]): Prog
     id: '01938f7e-8c1a-7b3e-9f2a-1c2d3e4f5a6b',
     title: 'S',
     mode: 'course',
+    language: 'en',
     status: 'active',
   },
   participantCode: 'P001',

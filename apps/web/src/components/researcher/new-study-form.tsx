@@ -1,7 +1,13 @@
 'use client';
 
 import type { StudyMode } from '@tunnelma/shared';
-import { DEFAULT_CONSENT_TEXT, StudyResponse } from '@tunnelma/shared';
+import {
+  defaultConsentText,
+  LANGUAGE_NAMES,
+  STUDY_LANGUAGES,
+  StudyLanguage,
+  StudyResponse,
+} from '@tunnelma/shared';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -33,6 +39,7 @@ export function NewStudyForm(): ReactNode {
   const router = useRouter();
   const [title, setTitle] = useState('');
   const [mode, setMode] = useState<StudyMode>('course');
+  const [language, setLanguage] = useState<StudyLanguage>('en');
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -58,7 +65,7 @@ export function NewStudyForm(): ReactNode {
           setProblem(null);
           api('/studies', {
             method: 'POST',
-            body: { title, mode, consentText: DEFAULT_CONSENT_TEXT },
+            body: { title, mode, language, consentText: defaultConsentText(language) },
             schema: StudyResponse,
           }).then(
             ({ study }) => {
@@ -107,9 +114,28 @@ export function NewStudyForm(): ReactNode {
             ))}
           </div>
         </fieldset>
+        <label>
+          Language participants see
+          <select
+            value={language}
+            onChange={(e) => {
+              setLanguage(StudyLanguage.parse(e.target.value));
+            }}
+          >
+            {STUDY_LANGUAGES.map((l) => (
+              <option key={l} value={l}>
+                {LANGUAGE_NAMES[l]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="field-hint">
+          Every page participants see, and the texts written for them, such as why a hint appeared.
+          It can’t change once the study opens. Your pages stay in English.
+        </p>
         <Alert tone="info">
-          The study starts as a draft with a template consent text, the default check-ins and no
-          tasks. Change them on the next page, then open the study.
+          The study starts as a draft with a template consent text and the default check-ins in that
+          language, and no tasks. Change them on the next page, then open the study.
         </Alert>
         {problem && <Alert tone="error">{problem}</Alert>}
         <div className="actions">

@@ -16,7 +16,9 @@
  *    since the hint is written afterwards and falls back to a scripted or a fixed one.
  */
 import type {
+  EstimateSignal,
   PayloadOf,
+  StudyLanguage,
   SupportConfig,
   SupportRule,
   SupportRuleKind,
@@ -79,7 +81,9 @@ export interface RuleInput {
   /** Label of a check-in answer, for the reason. */
   answerLabel: (itemId: string) => string;
   /** Signals the study's estimates also use, such as "camera", for the estimate rule's reason. */
-  estimateSignals?: readonly string[];
+  estimateSignals?: readonly EstimateSignal[];
+  /** The study's language, in which reasons are worded; English if not given. */
+  language?: StudyLanguage;
 }
 
 /** The n-th hint (from 1) given on a task: its own hints first, then the general ones. */
@@ -237,7 +241,7 @@ export function evaluate(input: RuleInput): Trigger[] {
       rule: c.rule.kind,
       at: c.at,
       taskId,
-      reason: supportReason(c.rule, c.answer, input.estimateSignals),
+      reason: supportReason(c.rule, c.answer, input.estimateSignals, input.language),
       outcome,
       hint,
     });

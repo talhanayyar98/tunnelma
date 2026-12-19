@@ -118,3 +118,68 @@ jobs:
       - name: Stop
         if: always()
         run: docker compose down --volumes
+
+  # The deployment guide's steps on this machine: setup.sh, the production stack in deploy/
+  # behind Caddy, the first admin; then a pair study through the proxy, a backup, a lost
+  # database and a restore.
+  deploy:
+    name: Production stack, backup and restore
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      DEPLOY_URL: https://localhost
+      DEPLOY_EMAIL: admin@example.org
+      DEPLOY_PASSWORD: ci-only-password
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Enable pnpm (version from package.json)
+        run: corepack enable
+      - name: Locate the pnpm store
+        id: pnpm-store
+        run: echo "dir=$(pnpm store path)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: ${{ steps.pnpm-store.outputs.dir }}
+          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-
+      - run: pnpm install --frozen-lockfile
+      - name: Install Chromium for Playwright
+        run: pnpm --filter @tunnelma/web exec playwright install --with-deps chromium
+      - name: Make a backup key pair (the private key stays off the server)
+        run: |
+          image="$(docker build -q deploy/backup)"
+          docker run --rm --entrypoint age-keygen "$image" > "$RUNNER_TEMP/backup.key" 2>/dev/null
+          echo "BACKUP_PUBLIC_KEY=$(sed -n 's/^# public key: //p' "$RUNNER_TEMP/backup.key")" >> "$GITHUB_ENV"
+      - name: Settings and secrets
+        run: sudo deploy/setup.sh --host localhost --tls internal --backup-key "$BACKUP_PUBLIC_KEY" < /dev/null
+      - name: Start the stack
+        run: sudo docker compose -f deploy/compose.yml up --detach --build --wait
+      - name: Create the first admin
+        run: >-
+          sudo docker compose -f deploy/compose.yml exec -T -e RESEARCHER_PASSWORD="$DEPLOY_PASSWORD"
+          api node dist/create-researcher.cjs --email "$DEPLOY_EMAIL" --name "CI admin" --role admin
+      - name: A pair study from start to export, through the proxy
+        run: pnpm --filter @tunnelma/web test:deploy --grep @deploy
+      - name: Back up, lose the database, restore
+        run: |
+          sudo docker compose -f deploy/compose.yml exec -T backup backup.sh now
+          sudo docker compose -f deploy/compose.yml down --volumes
+          sudo docker compose -f deploy/compose.yml up --detach --wait
+          sudo deploy/restore.sh --yes deploy/backups/tunnelma-*.archive.gz.age "$RUNNER_TEMP/backup.key"
+      - name: The study and its data are back
+        run: pnpm --filter @tunnelma/web test:deploy --grep @restored
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: deploy-playwright-report
+          path: apps/web/playwright-report/
+          retention-days: 7
+      - name: Logs
+        if: failure()
+        run: sudo docker compose -f deploy/compose.yml logs
+      - name: Stop
+        if: always()
+        run: sudo docker compose -f deploy/compose.yml down --volumes
