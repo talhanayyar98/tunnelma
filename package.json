@@ -31,6 +31,7 @@
     "ml:dataset": "pnpm --filter @tunnelma/api ml:dataset",
     "ml:train": "uv run --directory services/ml python -m training.train",
     "seed": "pnpm --filter @tunnelma/api seed",
+    "load": "pnpm --filter @tunnelma/api load",
     "routes": "pnpm --filter @tunnelma/api routes"
   },
   "devDependencies": {
