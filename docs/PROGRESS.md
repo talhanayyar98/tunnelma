@@ -2,7 +2,7 @@
 
 ## Phase 5: Real-world readiness
 
-Status: in progress on branch `phase-5`. Plan approved on 2026-12-18 ([plans/phase-5.md](plans/phase-5.md)). Steps 1–7 of the plan's order of work are built: review point A (deploy and secure) and review point B (participants: Finnish, accessibility and the privacy and ethics pack). Steps 8–11 are open. Decisions in [ADR 0018](adr/0018-deployment.md) (deployment), [ADR 0019](adr/0019-security-baseline.md) (the security baseline), [ADR 0020](adr/0020-accounts.md) (accounts) and [ADR 0021](adr/0021-participant-language.md) (the language participants see), and in the [threat model](security/threat-model.md).
+Status: in progress on branch `phase-5`. Plan approved on 2026-12-18 ([plans/phase-5.md](plans/phase-5.md)). Steps 1–8 of the plan's order of work are built: review point A (deploy and secure), review point B (participants: Finnish, accessibility and the privacy and ethics pack) and the load test. Steps 9–11 are open. Decisions in [ADR 0018](adr/0018-deployment.md) (deployment), [ADR 0019](adr/0019-security-baseline.md) (the security baseline), [ADR 0020](adr/0020-accounts.md) (accounts) and [ADR 0021](adr/0021-participant-language.md) (the language participants see), and in the [threat model](security/threat-model.md).
 
 ### Done
 
@@ -31,6 +31,9 @@ Status: in progress on branch `phase-5`. Plan approved on 2026-12-18 ([plans/pha
   - A polite live region in the task view reads out run results, new hints with their text, collaboration prompts, check-ins and the Tab switch, in the study's language.
   - In the code editor, Ctrl+M (Ctrl+Shift+M on a Mac) switches Tab between indenting and moving the focus. The task view shows the keys, the editor's name says them and the status bar shows when Tab moves focus.
   - The participant pages' accessibility tree was read through; `docs/accessibility/README.md` records what is checked, what was fixed and the manual screen reader check still to do. `statement.md` and `statement.fi.md` are templates for the accessibility statement a Finnish university publishes.
+- **Load test** (`pnpm load`, [scale-test.md](scale-test.md)): plays a class through the web server's `/api` and live connection, with the seed script's simulated students working alone and in pairs (every keystroke of a pair through the server), the support poll, check-ins, reloads, lost networks and closed tabs, and a researcher watching. It then exports both studies and checks that every accepted event is there exactly once and nothing else is. CI runs a 2-minute version with 10 students on every push.
+  - 100 students for 30 minutes on a laptop running the production builds: no errors, nothing lost or stored twice, uploads answered in 13 ms at the median and 76 ms at the 95th percentile, and the API at 14 % of one core. 200 students for 10 minutes: the same, with the API at 21 %.
+  - Found and fixed: lookups by token, personal code and slug did not use their partial indexes (`stringValue`), and the web server's forwarding could lose a request on a connection the API was closing (`ECONNRESET`, a 500); the API now keeps idle connections for 65 s, so the web server always closes them first.
 - **Privacy and ethics pack** ([docs/ethics/](ethics/README.md)): a privacy notice template and consent text templates for course and lab studies, in English and Finnish; course and lab mode explained for ethics boards (`modes.md`); inputs for a data management plan (`data-management.md`); and material for a DPIA (`dpia-summary.md`). Each says that it helps with ethics review and does not replace it or legal advice.
 
 ### Changes from the plan
@@ -44,10 +47,14 @@ Status: in progress on branch `phase-5`. Plan approved on 2026-12-18 ([plans/pha
 - Tab leaves the editor through Monaco's `tabFocusMode` option and our own Ctrl+M binding, not Monaco's command, which was not loaded and announces only in English.
 - In the ethics pack, the participant-facing templates (privacy notice, consent texts) are in English and Finnish; `modes.md`, `data-management.md` and `dpia-summary.md` are for the research team and reviewers, and are in English.
 - Monaco's find box, command palette and context menu are not loaded at all, so they are not an English part of Finnish studies (step 5 noted them as one).
+- The load test ran on a laptop with the production builds outside Docker and MongoDB in Docker: the full Docker stack starved the laptop's Docker machine of memory (scale-test.md says why). No virtual machine like the planned server was available (decision 11).
+- The browser sends event batches every 2 s, not 5 s as the plan said; the load test does the same.
+- A 200-student class was also played, for 10 minutes, to see how the load grows.
 
 ### Not done
 
-- Steps 8–11: the load test, the researcher guide and notebook, integrations, and the open-source files.
+- Steps 9–11: the researcher guide and notebook, integrations, and the open-source files.
+- The load test on a virtual machine like the planned server.
 - The manual check of the participant pages with a screen reader (VoiceOver or NVDA). Its checklist is in [accessibility/README.md](accessibility/README.md#manual-check-with-a-screen-reader).
 - Finnish versions of the questionnaire templates (NASA-TLX, technology acceptance): they stay English until validated translations are supplied (decision 9).
 
@@ -58,7 +65,7 @@ Status: in progress on branch `phase-5`. Plan approved on 2026-12-18 ([plans/pha
 - The landing page is English in Finnish studies.
 - The Finnish texts, including the Finnish templates in the ethics pack and the accessibility statement, have not yet been read by a native speaker.
 - The axe checks do not go through the group waiting room and chat or the lab camera check.
-- In one full end-to-end run, the web server's forwarding to the API lost a connection (`ECONNRESET`) and answered 500, which failed `estimates.spec.ts`; the test passed when run again. The load test counts such errors.
+- The load test's numbers come from a laptop, not a server; the CPU figures are reliable, the memory figures of the processes outside Docker are lower bounds.
 - The ethics pack's legal references (GDPR articles, the Data Protection Act's sections 4 and 31, the Act on the Provision of Digital Services) need the data protection officer's check before use.
 
 ## Phase 4: Adaptive support and optional ML

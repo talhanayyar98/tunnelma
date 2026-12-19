@@ -26,7 +26,7 @@ Names, email addresses, student numbers, IP addresses, video, audio, screen reco
 | `study.json` | JSON |
 | `prompts/<version>.md`, `DATA_DICTIONARY.md` | Markdown |
 
-**Volume.** [Number] participants × [number] sessions. Measured volumes per session are in the [scale test](../scale-test.md); a whole study export is typically [size] compressed.
+**Volume.** [Number] participants × [number] sessions. In the [scale test](../scale-test.md), a study export took about 3 KiB per participant-minute compressed (a zip file), and the database about 7.5 KB: for example, 100 participants × 10 sessions × 60 minutes gives an export of about 180 MB and a database of about 450 MB.
 
 ## 2. Documentation and metadata
 
