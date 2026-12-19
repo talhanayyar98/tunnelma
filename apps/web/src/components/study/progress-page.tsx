@@ -7,9 +7,11 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { api, ApiRequestError, errorMessage } from '../../lib/api';
-import { readableDateTime } from '../../lib/dates';
-import { clearParticipant, loadParticipant } from '../../lib/participant';
+import { LanguageProvider, useDocumentTitle, useT } from '../../i18n/context';
+import { browserLanguage, dateTime, errorText } from '../../i18n/language';
+import { api, ApiRequestError } from '../../lib/api';
+import type { StoredParticipant } from '../../lib/participant';
+import { clearParticipant, loadParticipant, withdrawnPath } from '../../lib/participant';
 import { QuestionnaireRunner } from '../questionnaire/questionnaire-runner';
 import { WithdrawButton } from './withdraw-button';
 import { Alert } from '../ui/alert';
@@ -19,31 +21,49 @@ import type { IconName } from '../ui/icons';
 import { PublicPage } from '../ui/site-header';
 import { Loading } from '../ui/spinner';
 import { StateCard } from '../ui/state-card';
-import { JOIN_STEPS, Stepper } from '../ui/stepper';
+import { JOIN_STEP_COUNT, JoinStepper } from '../ui/stepper';
 
 type Load =
   | { kind: 'loading' }
-  | { kind: 'error'; message: string; rejoin: boolean }
+  | { kind: 'error'; error: unknown; rejoin: boolean }
   | { kind: 'ready'; progress: ProgressResponse };
 
-const STATE: Record<ScheduledSessionState, { icon: IconName; text: string }> = {
-  done: { icon: 'check-circle', text: 'Done' },
-  active: { icon: 'play', text: 'Started' },
-  open: { icon: 'arrow-right', text: 'Open now' },
-  waiting: { icon: 'clock', text: 'Not open yet' },
-  later: { icon: 'lock', text: 'After the session before it' },
+const STATE_ICON: Record<ScheduledSessionState, IconName> = {
+  done: 'check-circle',
+  active: 'play',
+  open: 'arrow-right',
+  waiting: 'clock',
+  later: 'lock',
 };
 
-/** Where the participant is in the study: the sessions done, and the next one. */
+/**
+ * Where the participant is in the study: the sessions done, and the next one. In the study's
+ * language, which this browser kept when the participant joined.
+ */
 export default function ProgressPage({ study }: { study: string }): ReactNode {
-  const router = useRouter();
   const [participant] = useState(() => loadParticipant(study));
+  return (
+    <LanguageProvider language={participant?.language ?? browserLanguage()}>
+      {participant ? <Progress study={study} participant={participant} /> : <NotJoined />}
+    </LanguageProvider>
+  );
+}
+
+function Progress({
+  study,
+  participant,
+}: {
+  study: string;
+  participant: StoredParticipant;
+}): ReactNode {
+  const t = useT();
+  useDocumentTitle('sessions');
+  const router = useRouter();
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   // Counts reloads: after the questionnaires, the progress is loaded again.
   const [loads, setLoads] = useState(0);
 
   useEffect(() => {
-    if (!participant) return;
     const abort = new AbortController();
     api('/participants/me', {
       token: participant.token,
@@ -58,7 +78,7 @@ export default function ProgressPage({ study }: { study: string }): ReactNode {
         // The server does not know this token (any more): joining again is the way back.
         const rejoin = error instanceof ApiRequestError && error.status === 401;
         if (rejoin) clearParticipant();
-        setLoad({ kind: 'error', message: errorMessage(error), rejoin });
+        setLoad({ kind: 'error', error, rejoin });
       },
     );
     return () => {
@@ -66,11 +86,10 @@ export default function ProgressPage({ study }: { study: string }): ReactNode {
     };
   }, [participant, loads]);
 
-  if (!participant) return <NotJoined />;
   if (load.kind === 'loading') {
     return (
       <PublicPage size="narrow">
-        <Loading>Loading your sessions…</Loading>
+        <Loading>{t.progress.loading}</Loading>
       </PublicPage>
     );
   }
@@ -82,7 +101,7 @@ export default function ProgressPage({ study }: { study: string }): ReactNode {
         <StateCard
           icon="alert"
           tone="bad"
-          title="Your sessions could not be loaded"
+          title={t.progress.loadFailed}
           actions={
             <button
               type="button"
@@ -91,11 +110,11 @@ export default function ProgressPage({ study }: { study: string }): ReactNode {
                 window.location.reload();
               }}
             >
-              <Icon name="refresh" /> Try again
+              <Icon name="refresh" /> {t.common.tryAgain}
             </button>
           }
         >
-          <p role="alert">{load.message}</p>
+          <p role="alert">{errorText(load.error, t)}</p>
         </StateCard>
       </PublicPage>
     );
@@ -110,11 +129,7 @@ export default function ProgressPage({ study }: { study: string }): ReactNode {
           forms={pending.questionnaires}
           sessionId={pending.sessionId}
           token={participant.token}
-          context={
-            sessions.length > 1
-              ? `After session ${String(pending.sessionIndex)}`
-              : 'After the session'
-          }
+          context={t.study.after(sessions.length > 1 ? pending.sessionIndex : null)}
           onDone={() => {
             setLoad({ kind: 'loading' });
             setLoads((n) => n + 1);
@@ -129,18 +144,18 @@ export default function ProgressPage({ study }: { study: string }): ReactNode {
 
   return (
     <PublicPage size="narrow">
-      <Stepper steps={JOIN_STEPS} current={next ? 2 : JOIN_STEPS.length} />
+      <JoinStepper current={next ? 2 : JOIN_STEP_COUNT} />
       <div className="card progress-card">
         <p className="eyebrow">{progress.study.title}</p>
         <h1>
           {next
             ? many
-              ? `Session ${String(next.index)} of ${String(sessions.length)}`
-              : 'Your session'
-            : 'All done, thank you!'}
+              ? t.progress.sessionOf(next.index, sessions.length)
+              : t.progress.yourSession
+            : t.progress.allDone}
         </h1>
         {many && (
-          <ol className="session-steps" aria-label="Sessions">
+          <ol className="session-steps" aria-label={t.progress.sessions}>
             {sessions.map((s) => (
               <li key={s.index} data-state={s.state}>
                 <span className="session-badge" aria-hidden="true">
@@ -148,39 +163,31 @@ export default function ProgressPage({ study }: { study: string }): ReactNode {
                 </span>
                 <span className="session-name">
                   <strong>{s.title}</strong>
-                  <span className="muted small">
-                    {s.tasks} {s.tasks === 1 ? 'task' : 'tasks'}
-                  </span>
+                  <span className="muted small">{t.progress.tasks(s.tasks)}</span>
                 </span>
                 <span className="session-state">
-                  <Icon name={STATE[s.state].icon} size={14} />{' '}
+                  <Icon name={STATE_ICON[s.state]} size={14} />{' '}
                   {s.state === 'waiting' && s.opensAt
-                    ? `Opens ${readableDateTime(s.opensAt)}`
-                    : STATE[s.state].text}
+                    ? t.progress.opens(dateTime(s.opensAt, t))
+                    : t.progress.state[s.state]}
                 </span>
               </li>
             ))}
           </ol>
         )}
 
-        {closed && next && (
-          <Alert tone="warning">
-            The study is not open at the moment, so sessions can’t start. Please ask the research
-            team.
-          </Alert>
-        )}
+        {closed && next && <Alert tone="warning">{t.progress.closed}</Alert>}
         {next && !closed && next.state === 'waiting' && (
           <p className="lead">
-            {next.title} opens {next.opensAt ? readableDateTime(next.opensAt) : 'later'}. Come back
-            then, with your personal code if this browser has forgotten you.
+            {t.progress.waiting(next.title, next.opensAt ? dateTime(next.opensAt, t) : null)}
           </p>
         )}
         {next && !closed && (next.state === 'open' || next.state === 'active') && (
           <>
             <p className="lead">
               {next.state === 'active'
-                ? 'You started this session already. Continue where you left off.'
-                : `${next.title}: ${String(next.tasks)} ${next.tasks === 1 ? 'task' : 'tasks'}. Take your time; your work is saved as you go.`}
+                ? t.progress.active
+                : t.progress.open(next.title, next.tasks)}
             </p>
             <button
               type="button"
@@ -189,27 +196,23 @@ export default function ProgressPage({ study }: { study: string }): ReactNode {
                 router.push(`/study/${study}/session`);
               }}
             >
-              {next.state === 'active' ? 'Continue' : 'Start'}
-              {many ? ` session ${String(next.index)}` : ' the session'}
+              {t.progress.start(next.state === 'active', many ? next.index : null)}
               <Icon name="arrow-right" />
             </button>
           </>
         )}
-        {!next && (
-          <p className="lead">
-            You have done every session of this study. Thank you for taking part.
-          </p>
-        )}
+        {!next && <p className="lead">{t.progress.everySession}</p>}
 
         <footer className="progress-foot">
           <span className="muted small">
-            You take part as <strong>{progress.participantCode}</strong>
-            {progress.isTest && ' (test participant)'}
+            {t.progress.takePartAs} <strong>{progress.participantCode}</strong>
+            {progress.isTest && ` ${t.progress.testParticipant}`}
           </span>
           {participant.personalCode && (
             <span className="muted small">
-              Personal code <code className="personal-code">{participant.personalCode}</code>{' '}
-              <CopyButton text={participant.personalCode} description="Copy your personal code" />
+              {t.progress.personalCode}{' '}
+              <code className="personal-code">{participant.personalCode}</code>{' '}
+              <CopyButton text={participant.personalCode} description={t.progress.copyPersonal} />
             </span>
           )}
           {participant.personalCode && (
@@ -221,14 +224,14 @@ export default function ProgressPage({ study }: { study: string }): ReactNode {
                 router.push('/join');
               }}
             >
-              Not you, or a shared computer? Leave this computer
+              {t.progress.leaveComputer}
             </button>
           )}
           <WithdrawButton
             token={participant.token}
             onWithdrawn={() => {
               clearParticipant();
-              router.replace(`/study/${study}/withdrawn`);
+              router.replace(withdrawnPath(study, participant.language));
             }}
           />
         </footer>
@@ -238,26 +241,25 @@ export default function ProgressPage({ study }: { study: string }): ReactNode {
 }
 
 function NotJoined(): ReactNode {
+  const t = useT();
+  useDocumentTitle('sessions');
   return (
     <PublicPage size="narrow">
       <StateCard
         icon="key"
-        title="Join the study first"
+        title={t.progress.notJoinedTitle}
         actions={
           <>
             <Link className="button primary" href="/join?with=personal">
-              I have a personal code <Icon name="arrow-right" />
+              {t.join.havePersonalCode} <Icon name="arrow-right" />
             </Link>
             <Link className="button" href="/join">
-              Enter a study code
+              {t.join.enterStudyCode}
             </Link>
           </>
         }
       >
-        <p>
-          This browser has not joined this study, or has forgotten you after your last session. Come
-          back with your personal code, or join with the study code from your teacher.
-        </p>
+        <p>{t.progress.notJoinedText}</p>
       </StateCard>
     </PublicPage>
   );

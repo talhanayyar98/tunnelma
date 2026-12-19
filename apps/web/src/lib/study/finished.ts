@@ -3,7 +3,7 @@
  * the browser forgets the participant when a session is finished.
  */
 import type { ProgressResponse } from '@tunnelma/shared';
-import { IsoDateTime, ParticipantCode, PersonalCode } from '@tunnelma/shared';
+import { IsoDateTime, ParticipantCode, PersonalCode, StudyLanguage } from '@tunnelma/shared';
 import { z } from 'zod';
 
 import { readJson, writeJson } from '../storage';
@@ -13,6 +13,8 @@ const KEY = 'tunnelma:finished';
 export const Finished = z.object({
   /** The study as the page's link names it: its slug, or its id in older links. */
   study: z.string().min(1).max(80),
+  /** The study's language, which the thank-you page uses. */
+  language: StudyLanguage.default('en'),
   participantCode: ParticipantCode,
   personalCode: PersonalCode.nullable(),
   sessions: z.number().int().min(1),
@@ -34,7 +36,7 @@ export function nextSession(progress: ProgressResponse): Finished['next'] {
   return next ? { index: next.index, title: next.title, opensAt: next.opensAt } : null;
 }
 
-export function saveFinished(finished: Finished): void {
+export function saveFinished(finished: z.input<typeof Finished>): void {
   writeJson('session', KEY, finished);
 }
 

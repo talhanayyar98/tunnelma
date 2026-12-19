@@ -5,12 +5,14 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { useT } from '../../i18n/context';
 import { Alert } from '../ui/alert';
 import { Icon } from '../ui/icons';
 import { Spinner } from '../ui/spinner';
 
 /** Asks for the six-character study code. */
 export function JoinForm(): ReactNode {
+  const t = useT();
   const router = useRouter();
   const [code, setCode] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
@@ -24,14 +26,14 @@ export function JoinForm(): ReactNode {
         event.preventDefault();
         const normalized = code.replace(/\s+/g, '').toUpperCase();
         if (!JoinCode.safeParse(normalized).success) {
-          setProblem('A study code has six letters and digits, such as K7QM2X.');
+          setProblem(t.join.studyCodeInvalid);
           return;
         }
         setGoing(true);
         router.push(`/join/${normalized}`);
       }}
     >
-      <label htmlFor="join-code">Study code</label>
+      <label htmlFor="join-code">{t.join.studyCode}</label>
       <input
         id="join-code"
         name="code"
@@ -58,7 +60,7 @@ export function JoinForm(): ReactNode {
       )}
       <button type="submit" className="primary large block" disabled={going}>
         {going && <Spinner />}
-        Continue
+        {t.common.continue}
         {!going && <Icon name="arrow-right" />}
       </button>
     </form>

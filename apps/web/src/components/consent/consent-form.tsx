@@ -1,35 +1,43 @@
 'use client';
 
-import type { JoinInfo, JoinRequest } from '@tunnelma/shared';
+import type { JoinInfo, JoinRequest, StudyLanguage } from '@tunnelma/shared';
 import { JoinInfo as JoinInfoSchema, JoinResponse } from '@tunnelma/shared';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { api, ApiRequestError, errorMessage } from '../../lib/api';
+import { LanguageProvider, useDocumentTitle, useT } from '../../i18n/context';
+import { errorText } from '../../i18n/language';
+import { api, ApiRequestError } from '../../lib/api';
 import { downloadText } from '../../lib/download';
 import { loadParticipant, saveParticipant, studyPath } from '../../lib/participant';
 import { Disclosure } from '../disclosure';
 import { Markdown } from '../markdown';
 import { Alert } from '../ui/alert';
 import { Icon } from '../ui/icons';
+import { PublicPage } from '../ui/site-header';
 import { Loading, Spinner } from '../ui/spinner';
 import { StateCard } from '../ui/state-card';
+import { JoinStepper } from '../ui/stepper';
 import { PersonalCodeCard } from './personal-code-card';
-
-const SIGNAL_TEXT: Record<'mouse' | 'face', string> = {
-  mouse: 'I agree that features of my mouse movements (not the movements themselves) are recorded.',
-  face: 'I agree that features computed from my webcam image are recorded. The video itself never leaves this computer.',
-};
 
 type Load =
   | { kind: 'loading' }
-  | { kind: 'error'; message: string; reason: 'unknown' | 'personal' | 'other' }
+  | { kind: 'error'; error: unknown; reason: 'unknown' | 'personal' | 'other' }
   | { kind: 'ready'; info: JoinInfo };
 
-/** The consent screen of the study with this join code. */
-export function ConsentForm({ code }: { code: string }): ReactNode {
+/**
+ * The consent page of the study with this join code, in the study's language once it has loaded;
+ * `language` is the browser's, for the moments before.
+ */
+export function ConsentForm({
+  code,
+  language,
+}: {
+  code: string;
+  language: StudyLanguage;
+}): ReactNode {
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [reloads, setReloads] = useState(0);
 
@@ -47,7 +55,7 @@ export function ConsentForm({ code }: { code: string }): ReactNode {
             : error instanceof ApiRequestError && error.code === 'personal_code_needed'
               ? 'personal'
               : 'other';
-        setLoad({ kind: 'error', message: errorMessage(error), reason });
+        setLoad({ kind: 'error', error, reason });
       },
     );
     return () => {
@@ -55,21 +63,51 @@ export function ConsentForm({ code }: { code: string }): ReactNode {
     };
   }, [code, reloads]);
 
-  if (load.kind === 'loading') return <Loading>Loading the study…</Loading>;
+  return (
+    <LanguageProvider language={load.kind === 'ready' ? load.info.language : language}>
+      <PublicPage>
+        <JoinStepper current={1} />
+        <ConsentLoad
+          code={code}
+          load={load}
+          updated={reloads > 0}
+          onConsentChanged={() => {
+            setReloads((n) => n + 1);
+          }}
+        />
+      </PublicPage>
+    </LanguageProvider>
+  );
+}
+
+function ConsentLoad({
+  code,
+  load,
+  updated,
+  onConsentChanged,
+}: {
+  code: string;
+  load: Load;
+  updated: boolean;
+  onConsentChanged: () => void;
+}): ReactNode {
+  const t = useT();
+  useDocumentTitle('consent');
+  if (load.kind === 'loading') return <Loading>{t.consent.loading}</Loading>;
   if (load.kind === 'error') {
     if (load.reason === 'personal') {
       return (
         <StateCard
           icon="key"
           tone="accent"
-          title="This study uses personal codes"
+          title={t.consent.personalTitle}
           actions={
             <Link className="button primary" href="/join?with=personal">
-              Enter your personal code <Icon name="arrow-right" />
+              {t.consent.enterPersonal} <Icon name="arrow-right" />
             </Link>
           }
         >
-          <p>Everyone taking part got a personal code from the research team. Join with that.</p>
+          <p>{t.consent.personalText}</p>
         </StateCard>
       );
     }
@@ -77,17 +115,15 @@ export function ConsentForm({ code }: { code: string }): ReactNode {
       <StateCard
         icon={load.reason === 'unknown' ? 'key' : 'alert'}
         tone="bad"
-        title={load.reason === 'unknown' ? 'No study with this code' : 'Something went wrong'}
+        title={load.reason === 'unknown' ? t.consent.unknownTitle : t.consent.problemTitle}
         actions={
           <Link className="button primary" href="/join">
-            <Icon name="arrow-left" /> Enter another code
+            <Icon name="arrow-left" /> {t.consent.anotherCode}
           </Link>
         }
       >
         <p role="alert">
-          {load.reason === 'unknown'
-            ? `No open study has the code ${code}. Check the code with your teacher; the study may also have closed.`
-            : load.message}
+          {load.reason === 'unknown' ? t.consent.unknownText(code) : errorText(load.error, t)}
         </p>
       </StateCard>
     );
@@ -96,12 +132,10 @@ export function ConsentForm({ code }: { code: string }): ReactNode {
     <ConsentDecision
       key={load.info.consent.version}
       info={load.info}
-      eyebrow={`Study · code ${code}`}
+      eyebrow={t.consent.eyebrow(code)}
       request={{ joinCode: code }}
-      updated={reloads > 0}
-      onConsentChanged={() => {
-        setReloads((n) => n + 1);
-      }}
+      updated={updated}
+      onConsentChanged={onConsentChanged}
     />
   );
 }
@@ -126,6 +160,7 @@ export function ConsentDecision({
   /** The text changed while it was being read: load it again. */
   onConsentChanged: () => void;
 }): ReactNode {
+  const t = useT();
   const router = useRouter();
   const [joinedBefore] = useState(() => loadParticipant(info.studyId));
   const [agreed, setAgreed] = useState(false);
@@ -147,6 +182,7 @@ export function ConsentDecision({
         studySlug: res.studySlug,
         participantId: res.participantId,
         code: res.code,
+        language: res.language,
         token: res.token,
         personalCode: res.personalCode ?? ('personalCode' in request ? request.personalCode : null),
       });
@@ -158,7 +194,7 @@ export function ConsentDecision({
         onConsentChanged();
         return;
       }
-      setProblem(errorMessage(error));
+      setProblem(errorText(error, t));
     }
   };
 
@@ -178,7 +214,7 @@ export function ConsentDecision({
   const saveCopy = (): void => {
     downloadText(
       `consent-v${String(info.consent.version)}.md`,
-      `# ${info.title}\n\nConsent text, version ${String(info.consent.version)}\n\n${info.consent.text}\n`,
+      t.consent.copyFile(info.title, info.consent.version, info.consent.text),
       'text/markdown',
     );
   };
@@ -188,30 +224,30 @@ export function ConsentDecision({
       <header className="consent-head">
         <p className="eyebrow">{eyebrow}</p>
         <h1>{info.title}</h1>
-        <p className="lead">Please read what taking part involves before you decide.</p>
+        <p className="lead">{t.consent.lead}</p>
       </header>
       {updated && (
-        <Alert tone="warning" title="The consent text was updated">
-          It changed while you were reading. Please read it again before joining.
+        <Alert tone="warning" title={t.consent.updatedTitle}>
+          {t.consent.updatedText}
         </Alert>
       )}
       {joinedBefore && (
-        <Alert tone="info" title="Welcome back">
-          You have already joined this study in this browser.{' '}
-          <Link href={studyPath(joinedBefore)}>Continue where you left off</Link>.
+        <Alert tone="info" title={t.consent.welcomeBackTitle}>
+          {t.consent.welcomeBackText}{' '}
+          <Link href={studyPath(joinedBefore)}>{t.consent.continueWhereLeft}</Link>.
         </Alert>
       )}
-      <section className="card consent-text" aria-label="Consent text">
+      <section className="card consent-text" aria-label={t.consent.textLabel}>
         <Markdown>{info.consent.text}</Markdown>
         <footer className="consent-meta">
-          <span>Consent text version {info.consent.version}</span>
+          <span>{t.consent.version(info.consent.version)}</span>
           <button type="button" className="link-button" onClick={saveCopy}>
-            <Icon name="download" size={16} /> Save a copy
+            <Icon name="download" size={16} /> {t.consent.saveCopy}
           </button>
         </footer>
       </section>
       <section className="consent-short" aria-labelledby="in-short">
-        <h2 id="in-short">In short</h2>
+        <h2 id="in-short">{t.consent.inShort}</h2>
         <Disclosure group={info.groupWork} generatedHints={info.generatedHints} />
       </section>
       <form
@@ -221,7 +257,7 @@ export function ConsentDecision({
           if (agreed && !submitting) void join();
         }}
       >
-        <h2>Your decision</h2>
+        <h2>{t.consent.decision}</h2>
         {info.signals.map((signal) => (
           <label key={signal} className="option">
             <input
@@ -232,7 +268,7 @@ export function ConsentDecision({
               }}
             />
             <span>
-              {SIGNAL_TEXT[signal]} <em>(optional)</em>
+              {t.consent.signal[signal]} <em>{t.consent.optional}</em>
             </span>
           </label>
         ))}
@@ -244,12 +280,12 @@ export function ConsentDecision({
               setAgreed(event.target.checked);
             }}
           />
-          <span>I have read the text above and agree to take part.</span>
+          <span>{t.consent.agree}</span>
         </label>
         {problem && <Alert tone="error">{problem}</Alert>}
         <button type="submit" className="primary large" disabled={!agreed || submitting}>
           {submitting && <Spinner />}
-          {submitting ? 'Joining…' : 'Join the study'}
+          {submitting ? t.consent.joining : t.consent.joinStudy}
           {!submitting && <Icon name="arrow-right" />}
         </button>
       </form>

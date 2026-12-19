@@ -1,20 +1,21 @@
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
 import type { ReactNode } from 'react';
 
 import { ConsentForm } from '../../../components/consent/consent-form';
-import { PublicPage } from '../../../components/ui/site-header';
-import { JOIN_STEPS, Stepper } from '../../../components/ui/stepper';
+import { languageFromHeader } from '../../../i18n/language';
 
 export const metadata: Metadata = { title: 'Consent · Tunnelma' };
 
+/** The study's language once it has loaded; the browser's until then (ADR 0021). */
 export default async function ConsentPage({
   params,
 }: PageProps<'/join/[code]'>): Promise<ReactNode> {
-  const { code } = await params;
+  const [{ code }, request] = await Promise.all([params, headers()]);
   return (
-    <PublicPage>
-      <Stepper steps={JOIN_STEPS} current={1} />
-      <ConsentForm code={code.toUpperCase()} />
-    </PublicPage>
+    <ConsentForm
+      code={code.toUpperCase()}
+      language={languageFromHeader(request.get('accept-language'))}
+    />
   );
 }

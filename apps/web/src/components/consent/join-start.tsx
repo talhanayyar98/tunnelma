@@ -1,18 +1,20 @@
 'use client';
 
-import type { JoinInfo } from '@tunnelma/shared';
+import type { JoinInfo, StudyLanguage } from '@tunnelma/shared';
 import { PersonalCodeInput, PersonalLoginResponse } from '@tunnelma/shared';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { api, errorMessage } from '../../lib/api';
+import { LanguageProvider, useDocumentTitle, useT } from '../../i18n/context';
+import { errorText } from '../../i18n/language';
+import { api } from '../../lib/api';
 import { saveParticipant } from '../../lib/participant';
 import { Alert } from '../ui/alert';
 import { Icon } from '../ui/icons';
 import { PublicPage } from '../ui/site-header';
 import { Spinner } from '../ui/spinner';
-import { JOIN_STEPS, Stepper } from '../ui/stepper';
+import { JoinStepper } from '../ui/stepper';
 import { ConsentDecision } from './consent-form';
 import { JoinForm } from './join-form';
 
@@ -25,12 +27,28 @@ type View =
 /**
  * The start of taking part: the study code for newcomers, or a personal code for coming back
  * (and for codes handed out in advance, which give consent here). A personal code never goes
- * into the address, so it stays out of the browser history.
+ * into the address, so it stays out of the browser history. `language`: the browser's, until a
+ * study is known.
  */
-export function JoinStart({ initial }: { initial: JoinMode }): ReactNode {
-  const router = useRouter();
+export function JoinStart({
+  initial,
+  language,
+}: {
+  initial: JoinMode;
+  language: StudyLanguage;
+}): ReactNode {
   const [view, setView] = useState<View>({ kind: 'code', mode: initial });
+  return (
+    <LanguageProvider language={view.kind === 'consent' ? view.info.language : language}>
+      <JoinView view={view} setView={setView} />
+    </LanguageProvider>
+  );
+}
 
+function JoinView({ view, setView }: { view: View; setView: (view: View) => void }): ReactNode {
+  const t = useT();
+  useDocumentTitle(view.kind === 'consent' ? 'consent' : 'join');
+  const router = useRouter();
   /** Logs in with a personal code: goes on to the study, or asks for consent first. */
   const login = async (personalCode: string, updated: boolean): Promise<void> => {
     const res = await api('/participants/login', {
@@ -47,6 +65,7 @@ export function JoinStart({ initial }: { initial: JoinMode }): ReactNode {
       studySlug: res.studySlug,
       participantId: res.participantId,
       code: res.code,
+      language: res.language,
       token: res.token,
       personalCode,
     });
@@ -56,11 +75,11 @@ export function JoinStart({ initial }: { initial: JoinMode }): ReactNode {
   if (view.kind === 'consent') {
     return (
       <PublicPage>
-        <Stepper steps={JOIN_STEPS} current={1} />
+        <JoinStepper current={1} />
         <ConsentDecision
           key={view.info.consent.version}
           info={view.info}
-          eyebrow="Study · personal code"
+          eyebrow={t.join.personalEyebrow}
           request={{ personalCode: view.personalCode }}
           updated={view.updated}
           onConsentChanged={() => {
@@ -76,17 +95,13 @@ export function JoinStart({ initial }: { initial: JoinMode }): ReactNode {
   const personal = view.mode === 'personal';
   return (
     <PublicPage size="narrow">
-      <Stepper steps={JOIN_STEPS} current={0} />
+      <JoinStepper current={0} />
       <div className="card join-card">
         <span className="icon-badge" data-size="large">
           <Icon name="key" size={26} />
         </span>
-        <h1>{personal ? 'Continue with your personal code' : 'Join a study'}</h1>
-        <p className="lead">
-          {personal
-            ? 'Enter the personal code you got when you joined, or from the research team.'
-            : 'Enter the code your teacher or the research team gave you. You will not be asked for your name or email.'}
-        </p>
+        <h1>{personal ? t.join.personalTitle : t.join.studyTitle}</h1>
+        <p className="lead">{personal ? t.join.personalLead : t.join.studyLead}</p>
         {personal ? (
           <PersonalCodeForm
             onSubmit={(code) => login(code, false)}
@@ -96,7 +111,7 @@ export function JoinStart({ initial }: { initial: JoinMode }): ReactNode {
           <JoinForm key="study" />
         )}
         <p className="join-switch">
-          {personal ? 'New to the study?' : 'Coming back, or got a personal code?'}{' '}
+          {personal ? t.join.newHere : t.join.comingBack}{' '}
           <button
             type="button"
             className="link-button"
@@ -104,7 +119,7 @@ export function JoinStart({ initial }: { initial: JoinMode }): ReactNode {
               setView({ kind: 'code', mode: personal ? 'study' : 'personal' });
             }}
           >
-            {personal ? 'Enter a study code' : 'I have a personal code'}
+            {personal ? t.join.enterStudyCode : t.join.havePersonalCode}
           </button>
         </p>
       </div>
@@ -113,6 +128,7 @@ export function JoinStart({ initial }: { initial: JoinMode }): ReactNode {
 }
 
 function PersonalCodeForm({ onSubmit }: { onSubmit: (code: string) => Promise<void> }): ReactNode {
+  const t = useT();
   const [code, setCode] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const [going, setGoing] = useState(false);
@@ -125,17 +141,17 @@ function PersonalCodeForm({ onSubmit }: { onSubmit: (code: string) => Promise<vo
         event.preventDefault();
         const parsed = PersonalCodeInput.safeParse(code);
         if (!parsed.success) {
-          setProblem(parsed.error.issues[0]?.message ?? 'This is not a personal code.');
+          setProblem(t.join.personalCodeInvalid);
           return;
         }
         setGoing(true);
         onSubmit(parsed.data).catch((error: unknown) => {
-          setProblem(errorMessage(error));
+          setProblem(errorText(error, t));
           setGoing(false);
         });
       }}
     >
-      <label htmlFor="personal-code">Personal code</label>
+      <label htmlFor="personal-code">{t.join.personalCode}</label>
       <input
         id="personal-code"
         name="personal-code"
@@ -162,7 +178,7 @@ function PersonalCodeForm({ onSubmit }: { onSubmit: (code: string) => Promise<vo
       )}
       <button type="submit" className="primary large block" disabled={going}>
         {going && <Spinner />}
-        Continue
+        {t.common.continue}
         {!going && <Icon name="arrow-right" />}
       </button>
     </form>

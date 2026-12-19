@@ -4,7 +4,9 @@ import { DISCLOSURE, WithdrawResponse } from '@tunnelma/shared';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { api, ApiRequestError, errorMessage } from '../../lib/api';
+import { useLanguage, useT } from '../../i18n/context';
+import { errorText } from '../../i18n/language';
+import { api, ApiRequestError } from '../../lib/api';
 import { Alert } from '../ui/alert';
 import { ConfirmDialog } from '../ui/dialog';
 import { Icon } from '../ui/icons';
@@ -22,6 +24,7 @@ export function WithdrawButton({
   className?: string;
   onWithdrawn: () => void | Promise<void>;
 }): ReactNode {
+  const t = useT();
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -32,7 +35,7 @@ export function WithdrawButton({
           setOpen(true);
         }}
       >
-        <Icon name="log-out" size={14} /> Withdraw from the study
+        <Icon name="log-out" size={14} /> {t.withdraw.button}
       </button>
       <WithdrawDialog
         open={open}
@@ -64,6 +67,8 @@ export function WithdrawDialog({
   onCancel: () => void;
   onWithdrawn: () => void | Promise<void>;
 }): ReactNode {
+  const t = useT();
+  const language = useLanguage();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -75,7 +80,7 @@ export function WithdrawDialog({
     } catch (error) {
       // Withdrawn already, such as from another tab: the outcome is the same.
       if (!(error instanceof ApiRequestError && error.status === 410)) {
-        setProblem(errorMessage(error));
+        setProblem(errorText(error, t));
         setBusy(false);
         return;
       }
@@ -86,13 +91,13 @@ export function WithdrawDialog({
   return (
     <ConfirmDialog
       open={open}
-      title="Withdraw from the study?"
+      title={t.withdraw.title}
       icon="log-out"
       tone="bad"
       kind="danger"
-      confirmLabel="Withdraw and delete my data"
-      busyLabel="Withdrawing…"
-      cancelLabel="Stay in the study"
+      confirmLabel={t.withdraw.confirm}
+      busyLabel={t.withdraw.busy}
+      cancelLabel={t.withdraw.stay}
       busy={busy}
       onConfirm={() => void confirm()}
       onCancel={() => {
@@ -100,15 +105,9 @@ export function WithdrawDialog({
         onCancel();
       }}
     >
-      <p>
-        Everything recorded about you in this study, your work and your answers, will be deleted
-        within 10 minutes, and you can’t take part again. This can’t be undone.
-      </p>
-      {group && <p>{DISCLOSURE.en.group.withdrawal}</p>}
-      <p>
-        The research team keeps only your participant code and the time you withdrew, so they know
-        you left. You don’t need to give a reason.
-      </p>
+      <p>{t.withdraw.deleted}</p>
+      {group && <p>{DISCLOSURE[language].group.withdrawal}</p>}
+      <p>{t.withdraw.kept}</p>
       {problem && <Alert tone="error">{problem}</Alert>}
     </ConfirmDialog>
   );

@@ -36,7 +36,14 @@ export function ProgressLoader({ study }: { study: string }): ReactNode {
   return <ProgressPage study={study} />;
 }
 
-const DoneCard = dynamic(() => import('./done-card'), { ssr: false, loading: () => <Loading /> });
+const DoneCard = dynamic(() => import('./done-card'), {
+  ssr: false,
+  loading: () => (
+    <PublicPage size="narrow">
+      <Loading />
+    </PublicPage>
+  ),
+});
 
 /** The thank-you card; it reads what to show from sessionStorage. */
 export function DoneLoader({ study }: { study: string }): ReactNode {

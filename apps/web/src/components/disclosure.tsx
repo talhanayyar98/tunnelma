@@ -1,13 +1,16 @@
+'use client';
+
 import type { LlmProviderId } from '@tunnelma/shared';
 import { DISCLOSURE, generatedHintsDisclosure } from '@tunnelma/shared';
 import type { ReactNode } from 'react';
 
+import { useLanguage, useT } from '../i18n/context';
 import { Icon } from './ui/icons';
 
 /**
- * What is and isn't recorded. The consent screen and the "What's being recorded" panel share it;
- * `group` adds what group sessions record and what withdrawing leaves of the group's work;
- * `generatedHints` adds what is sent to the provider that writes hints.
+ * What is and isn't recorded, in the page's language. The consent screen and the "What's being
+ * recorded" panel share it; `group` adds what group sessions record and what withdrawing leaves of
+ * the group's work; `generatedHints` adds what is sent to the provider that writes hints.
  */
 export function Disclosure({
   group = false,
@@ -16,18 +19,20 @@ export function Disclosure({
   group?: boolean;
   generatedHints?: LlmProviderId | null;
 }): ReactNode {
-  const text = DISCLOSURE.en;
+  const t = useT();
+  const language = useLanguage();
+  const text = DISCLOSURE[language];
   const recorded = [
     ...text.recorded,
     ...(group ? text.group.recorded : []),
-    ...(generatedHints ? [generatedHintsDisclosure(generatedHints)] : []),
+    ...(generatedHints ? [generatedHintsDisclosure(generatedHints, language)] : []),
   ];
   const notRecorded = group ? [...text.notRecorded, ...text.group.notRecorded] : text.notRecorded;
   return (
     <div className="disclosure">
       <div className="disclosure-list" data-kind="recorded">
         <h3>
-          <Icon name="check-circle" /> Recorded
+          <Icon name="check-circle" /> {t.disclosure.recorded}
         </h3>
         <ul>
           {recorded.map((item) => (
@@ -37,7 +42,7 @@ export function Disclosure({
       </div>
       <div className="disclosure-list" data-kind="never">
         <h3>
-          <Icon name="x-circle" /> Never recorded
+          <Icon name="x-circle" /> {t.disclosure.never}
         </h3>
         <ul>
           {notRecorded.map((item) => (

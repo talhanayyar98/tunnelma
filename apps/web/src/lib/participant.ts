@@ -4,7 +4,7 @@
  * code is kept too, to show it again until the participant finishes a session; after that the
  * browser forgets them, and the code is how they come back.
  */
-import { Id, ParticipantCode, PersonalCode, Slug } from '@tunnelma/shared';
+import { Id, ParticipantCode, PersonalCode, Slug, StudyLanguage } from '@tunnelma/shared';
 import { z } from 'zod';
 
 import { readJson, removeKey, writeJson } from './storage';
@@ -17,6 +17,8 @@ export const StoredParticipant = z.object({
   studySlug: Slug.nullable().default(null),
   participantId: Id,
   code: ParticipantCode,
+  /** The language of the study's pages; English for someone who joined before studies had one. */
+  language: StudyLanguage.default('en'),
   token: z.string().min(32),
   /** Empty if not known, such as for a participant who joined before personal codes existed. */
   personalCode: PersonalCode.nullable().default(null),
@@ -40,6 +42,14 @@ export function loadParticipant(study: string): StoredParticipant | null {
 /** The participant's own study page: by slug, or by id for someone who joined before slugs. */
 export function studyPath(participant: Pick<StoredParticipant, 'studyId' | 'studySlug'>): string {
   return `/study/${participant.studySlug ?? participant.studyId}`;
+}
+
+/**
+ * Where a participant lands after withdrawing. The browser has forgotten them by then, so the
+ * address carries the study's language.
+ */
+export function withdrawnPath(study: string, language: StudyLanguage): string {
+  return `/study/${study}/withdrawn${language === 'en' ? '' : `?lang=${language}`}`;
 }
 
 export function clearParticipant(): void {
