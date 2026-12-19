@@ -92,6 +92,71 @@ jobs:
       - run: uv run --locked ruff format --check .
       - run: uv run --locked pytest
 
+  notebook:
+    name: The guide's sample notebook on the demo export
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      RESEARCHER_PASSWORD: ci-only-password
+    services:
+      mongo:
+        image: mongo:8
+        ports:
+          - 27018:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ ping: 1 }).ok'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Enable pnpm (version from package.json)
+        run: corepack enable
+      - name: Locate the pnpm store
+        id: pnpm-store
+        run: echo "dir=$(pnpm store path)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: ${{ steps.pnpm-store.outputs.dir }}
+          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-
+      - run: pnpm install --frozen-lockfile
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          working-directory: docs/guide/notebook
+          enable-cache: true
+      - name: Install the notebook's packages
+        working-directory: docs/guide/notebook
+        run: uv sync --locked
+      - name: The demo data
+        run: pnpm seed
+      - name: Start the API
+        working-directory: apps/api
+        run: |
+          pnpm build
+          node dist/index.cjs > "$RUNNER_TEMP/api.log" 2>&1 &
+          curl --silent --fail --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:4000/api/health
+      - name: The demo study's export
+        run: >-
+          DEMO_PASSWORD="$RESEARCHER_PASSWORD" docs/guide/notebook/demo-export.sh
+          http://127.0.0.1:4000 > "$RUNNER_TEMP/demo-export.zip"
+      - name: Run the notebook
+        working-directory: docs/guide/notebook
+        run: >-
+          TUNNELMA_EXPORT="$RUNNER_TEMP/demo-export.zip" uv run --locked jupyter nbconvert
+          --to notebook --execute analysis.ipynb --output-dir "$RUNNER_TEMP"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: notebook
+          path: |
+            ${{ runner.temp }}/analysis.ipynb
+            ${{ runner.temp }}/api.log
+          retention-days: 7
+
   docker:
     name: Docker compose stack and a short load test
     runs-on: ubuntu-24.04
