@@ -22,7 +22,7 @@ export function defineEditorTheme(editor: typeof monaco.editor): void {
       'editor.inactiveSelectionBackground': '#4f46e533',
       'editor.selectionHighlightBackground': '#818cf826',
       'editorCursor.foreground': '#a5b4fc',
-      'editorLineNumber.foreground': '#4b5574',
+      'editorLineNumber.foreground': '#7d88a5',
       'editorLineNumber.activeForeground': '#c7d2fe',
       'editorIndentGuide.background1': '#ffffff10',
       'editorIndentGuide.activeBackground1': '#ffffff2e',
