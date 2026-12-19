@@ -24,17 +24,18 @@ export function RunOutput({
   by?: string;
 }): ReactNode {
   const t = useT();
+  // Each column's body scrolls on its own, so it is a region the keyboard can reach.
   return (
     <div className="panel" data-testid="output" data-signal-area="output">
-      <section className="panel-col" aria-label={t.run.testResults}>
+      <div className="panel-col">
         <h2 className="panel-head">
           <Icon name="beaker" size={14} /> {t.run.testResults}
         </h2>
-        <div className="panel-body">
+        <div className="panel-body" role="region" aria-label={t.run.testResults} tabIndex={0}>
           <Tests result={result} />
         </div>
-      </section>
-      <section className="panel-col" aria-label={t.run.terminal}>
+      </div>
+      <div className="panel-col">
         <h2 className="panel-head">
           <Icon name="terminal" size={14} /> {t.run.terminal}
           {result && (
@@ -44,7 +45,7 @@ export function RunOutput({
             </span>
           )}
         </h2>
-        <div className="panel-body terminal">
+        <div className="panel-body terminal" role="region" aria-label={t.run.terminal} tabIndex={0}>
           <p className="term-prompt">
             <span className="caret" aria-hidden="true">
               ❯
@@ -72,7 +73,7 @@ export function RunOutput({
             </>
           )}
         </div>
-      </section>
+      </div>
     </div>
   );
 }
