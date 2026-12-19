@@ -3,9 +3,11 @@
 import type {
   ScheduledSession,
   ScheduledSessionInput,
+  StudyLanguage,
   TaskListItem,
   TaskSetListItem,
 } from '@tunnelma/shared';
+import { sessionTitle } from '@tunnelma/shared';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
@@ -41,6 +43,7 @@ export function ScheduleEditor({
   value,
   saved,
   opened,
+  language,
   taskSets,
   tasks,
   onChange,
@@ -50,6 +53,8 @@ export function ScheduleEditor({
   /** The schedule as saved, with the fixed task versions. */
   saved: ScheduledSession[];
   opened: boolean;
+  /** Participants see session titles: new ones are named in their language. */
+  language: StudyLanguage;
   taskSets: TaskSetListItem[];
   tasks: TaskListItem[];
   onChange: (next: ScheduledSessionInput[]) => void;
@@ -227,7 +232,7 @@ export function ScheduleEditor({
             onChange([
               ...value,
               {
-                title: `Session ${String(value.length + 1)}`,
+                title: sessionTitle(value.length + 1, language),
                 taskSetId: value.at(-1)?.taskSetId ?? null,
                 opensAt: null,
                 minGapHours: null,
