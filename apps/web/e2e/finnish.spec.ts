@@ -91,7 +91,9 @@ test('a student takes part in a Finnish study from joining to finishing', async 
   await expect(page).toHaveTitle('Tehtävät · Tunnelma');
   const run = page.getByRole('button', { name: 'Suorita', exact: true });
   await expect(run).toBeEnabled({ timeout: 90_000 });
-  await expect(page.getByRole('textbox', { name: 'Koodieditori' })).toBeAttached();
+  // Monaco's own role description is said in Finnish too.
+  const editorInput = page.getByRole('textbox', { name: 'Koodieditori' });
+  await expect(editorInput).toHaveAttribute('aria-roledescription', 'editori');
 
   // Three failed runs bring a check-in, worded and explained in Finnish.
   const editor = page.locator('.monaco-editor');

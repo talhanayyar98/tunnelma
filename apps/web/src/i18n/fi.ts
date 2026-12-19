@@ -258,6 +258,7 @@ export const fi: Dictionary = {
     othersCarryOn: 'Muut ryhmäsi jäsenet voivat jatkaa ilman sinua.',
     anotherMember: 'toinen jäsen',
     editor: 'Koodieditori',
+    editorRole: 'editori',
     editorHelp: (keys) =>
       `Sarkain sisentää. Paina ${keys}, niin sarkain siirtää kohdistuksen pois editorista.`,
   },

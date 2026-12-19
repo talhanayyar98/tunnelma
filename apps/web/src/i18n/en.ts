@@ -261,6 +261,8 @@ export const en = {
     othersCarryOn: 'The others in your group can carry on without you.',
     anotherMember: 'another member',
     editor: 'Code editor',
+    /** What screen readers call the editor in place of its role. */
+    editorRole: 'editor',
     editorHelp: (keys: string): string =>
       `Tab indents. Press ${keys} so that Tab moves the focus out of the editor.`,
   },

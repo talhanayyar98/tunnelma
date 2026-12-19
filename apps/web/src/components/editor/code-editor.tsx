@@ -153,6 +153,29 @@ export default function CodeEditor(props: CodeEditorProps): ReactNode {
     editor.current?.updateOptions({ ariaLabel });
   }, [ariaLabel]);
 
+  // Monaco calls its input an "editor" in English, again on every change of options or model;
+  // screen readers say it in place of the role, so it is put back in the page's language.
+  const roleDescription = t.workspace.editorRole;
+  useEffect(() => {
+    const root = host.current;
+    if (!root) return;
+    const translate = (): void => {
+      for (const node of root.querySelectorAll('[aria-roledescription]')) {
+        if (node.getAttribute('aria-roledescription') !== roleDescription) {
+          node.setAttribute('aria-roledescription', roleDescription);
+        }
+      }
+    };
+    translate();
+    const observer = new MutationObserver(translate);
+    // The input exists from the start (the editor is made in the effect above), so only the
+    // attribute is watched, not every line Monaco draws.
+    observer.observe(root, { subtree: true, attributeFilter: ['aria-roledescription'] });
+    return () => {
+      observer.disconnect();
+    };
+  }, [roleDescription]);
+
   const { taskId, initialCode } = props;
   useEffect(() => {
     const instance = editor.current;
