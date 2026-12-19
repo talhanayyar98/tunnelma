@@ -407,6 +407,13 @@ export const en = {
     },
   },
 
+  /** Read out by screen readers in the task view, after what they are reading. */
+  announce: {
+    hint: (text: string): string => `New hint: ${text}`,
+    checkin: (prompt: string): string => `Check-in: ${prompt}`,
+    prompt: (title: string): string => `New prompt: ${title}`,
+  },
+
   camera: {
     title: 'Camera check',
     turnOn: 'Turn on the camera',

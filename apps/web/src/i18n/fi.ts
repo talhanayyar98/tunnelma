@@ -407,6 +407,12 @@ export const fi: Dictionary = {
     },
   },
 
+  announce: {
+    hint: (text) => `Uusi vihje: ${text}`,
+    checkin: (prompt) => `Pikakysely: ${prompt}`,
+    prompt: (title) => `Uusi kehote: ${title}`,
+  },
+
   camera: {
     title: 'Kameran tarkistus',
     turnOn: 'Käynnistä kamera',

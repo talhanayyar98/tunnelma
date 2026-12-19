@@ -3,7 +3,7 @@
 import type { LiveGroup, MemberLabel } from '@tunnelma/shared';
 import { MEMBER_LABEL_NAMES } from '@tunnelma/shared';
 import dynamic from 'next/dynamic';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 
 import { useLanguage, useT } from '../../i18n/context';
@@ -17,6 +17,7 @@ import { browserWorkStore } from '../../lib/study/work';
 import { CheckinCard } from '../checkin/checkin-card';
 import { HintCard } from '../support/hint-card';
 import { Alert } from '../ui/alert';
+import { useAnnouncer } from '../ui/announcer';
 import { ConfirmDialog } from '../ui/dialog';
 import { Icon, PythonFileIcon } from '../ui/icons';
 import { LogoMark } from '../ui/logo';
@@ -27,7 +28,7 @@ import { CursorStore, IdeStatus } from './ide-status';
 import { Members } from './members';
 import { PromptCard } from './prompt-card';
 import { RecordedPanel } from './recorded-panel';
-import { RunOutput } from './run-output';
+import { RunOutput, runSummary } from './run-output';
 import { TaskBrief } from './task-brief';
 
 const CodeEditor = dynamic(() => import('../editor/code-editor'), {
@@ -62,6 +63,17 @@ const SOLO_STATE: LiveState = {
 };
 const noSubscription = (): (() => void) => () => undefined;
 const solo = (): LiveState => SOLO_STATE;
+
+/**
+ * A hint's Markdown as a screen reader should read it: links as their text, without the marks
+ * around code and bold text. An asterisk inside code stays.
+ */
+function plainText(markdown: string): string {
+  return markdown
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\*\*(.+?)\*\*/g, '$1')
+    .replaceAll('`', '');
+}
 
 export function Workspace({ session, onFinish, onWithdrawn, live, group }: Props): ReactNode {
   const { start, logger } = session;
@@ -111,6 +123,43 @@ export function Workspace({ session, onFinish, onWithdrawn, live, group }: Props
   const [upload, setUpload] = useState<UploadState>(logger.uploadState);
   const [confirming, setConfirming] = useState(false);
   const [cursor] = useState(() => new CursorStore());
+  const { announce, region } = useAnnouncer();
+
+  // What appears away from the focus is read out: the result of a run on the task on screen,
+  // and each new hint, collaboration prompt and check-in.
+  const taskId = controller.tasks[state.position]?.id;
+  const result = taskId ? state.results[taskId] : undefined;
+  const lastRun = useRef({ taskId, result });
+  useEffect(() => {
+    const before = lastRun.current;
+    lastRun.current = { taskId, result };
+    if (result && before.taskId === taskId && before.result !== result) {
+      announce(runSummary(result, t));
+    }
+  }, [taskId, result, announce, t]);
+  const seen = useRef(
+    new Set([
+      ...state.hints.map((hint) => hint.hintId),
+      ...state.prompts.map((prompt) => prompt.triggerId),
+      ...(state.checkin ? [state.checkin.id] : []),
+    ]),
+  );
+  useEffect(() => {
+    const fresh = (id: string): boolean => {
+      if (seen.current.has(id)) return false;
+      seen.current.add(id);
+      return true;
+    };
+    for (const prompt of state.prompts) {
+      if (fresh(prompt.triggerId)) announce(t.announce.prompt(t.prompt.title[prompt.script]));
+    }
+    for (const hint of state.hints) {
+      if (fresh(hint.hintId)) announce(t.announce.hint(plainText(hint.text)));
+    }
+    if (state.checkin && fresh(state.checkin.id)) {
+      announce(t.announce.checkin(start.checkins.prompt));
+    }
+  }, [state.prompts, state.hints, state.checkin, start.checkins.prompt, announce, t]);
 
   useEffect(() => {
     controller.start();
@@ -178,6 +227,7 @@ export function Workspace({ session, onFinish, onWithdrawn, live, group }: Props
 
   return (
     <div className="workspace theme-focus">
+      {region}
       <header className="study-bar">
         <div className="study-id">
           <LogoMark size={30} />

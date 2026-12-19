@@ -15,6 +15,15 @@ function shown(text: string, t: Dictionary): string {
   return text.length > SHOWN_CHARS ? `${text.slice(0, SHOWN_CHARS)}\n${t.run.outputCut}` : text;
 }
 
+/** What a run came to, in one sentence: how many tests passed, or why none ran. */
+export function runSummary(result: RunResult, t: Dictionary): string {
+  if (result.status === 'timeout') return t.run.timeoutNote;
+  if (result.status === 'error') return t.run.errorNote;
+  const passed = result.tests.filter((test) => test.passed).length;
+  const total = result.tests.length;
+  return total > 0 && passed === total ? t.run.allPassed(total) : t.run.somePassed(passed, total);
+}
+
 /** The last run: the test results beside what the program printed; `by`: another member ran it. */
 export function RunOutput({
   result,
