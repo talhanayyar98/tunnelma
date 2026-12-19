@@ -105,6 +105,15 @@ export function collectionsOf(db: Db): Collections {
   };
 }
 
+/**
+ * Matches the string `value`, for fields with a partial index on their string values (tokens,
+ * personal codes, slugs). MongoDB uses such an index only when the query says the value is a
+ * string: `{ field: value }` alone reads the whole collection.
+ */
+export function stringValue(value: string): { $eq: string; $type: 'string' } {
+  return { $eq: value, $type: 'string' };
+}
+
 /** True for MongoDB's duplicate-key error (a unique index refused the write). */
 export function isDuplicateKey(error: unknown): boolean {
   return error instanceof MongoServerError && error.code === 11000;

@@ -18,6 +18,7 @@ import type { RawData } from 'ws';
 import { WebSocketServer } from 'ws';
 
 import type { Collections, SessionDoc } from '../db';
+import { stringValue } from '../db';
 import { endFinishedGroups, formGroup } from '../services/groups';
 import { hashToken } from '../services/tokens';
 import { Connection } from './connection';
@@ -214,7 +215,7 @@ export class LiveHub implements LiveNotifier {
     }
     try {
       const participant = await this.#c.participants.findOne({
-        tokenHashes: hashToken(message.token),
+        tokenHashes: stringValue(hashToken(message.token)),
       });
       const session = participant
         ? await this.#c.sessions.findOne({

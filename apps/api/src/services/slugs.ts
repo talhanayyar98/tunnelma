@@ -2,6 +2,7 @@ import type { Slug } from '@tunnelma/shared';
 import { freeSlug, Id, slugFrom } from '@tunnelma/shared';
 
 import type { Collections } from '../db';
+import { stringValue } from '../db';
 
 /**
  * A slug for `title` that no one has yet: the title's slug, or the first free numbered one.
@@ -29,8 +30,8 @@ export function taskSetSlug(c: Collections, title: string): Promise<Slug> {
 }
 
 /** How to find a document named in a link: by id, or else by slug (a slug never reads as an id). */
-export function byRef(ref: string): { _id: string } | { slug: string } {
-  return Id.safeParse(ref).success ? { _id: ref } : { slug: ref };
+export function byRef(ref: string): { _id: string } | { slug: { $eq: string; $type: 'string' } } {
+  return Id.safeParse(ref).success ? { _id: ref } : { slug: stringValue(ref) };
 }
 
 /** Gives every study and task set without a slug one, oldest first (migration 2026-12-003). */

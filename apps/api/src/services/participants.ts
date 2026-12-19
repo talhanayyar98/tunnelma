@@ -14,7 +14,7 @@ import type { z } from 'zod';
 
 import type { AppContext } from '../context';
 import type { ConsentDoc, ParticipantDoc, StudyDoc } from '../db';
-import { isDuplicateKey } from '../db';
+import { isDuplicateKey, stringValue } from '../db';
 import { toParticipant } from '../db/mappers';
 import { HttpError } from '../http';
 import { assign } from './assignment';
@@ -150,7 +150,7 @@ function checkConsent(
 
 async function findByPersonalCode(ctx: AppContext, code: string): Promise<ParticipantDoc> {
   const participant = await ctx.c.participants.findOne({
-    personalCodeHash: hashPersonalCode(code),
+    personalCodeHash: stringValue(hashPersonalCode(code)),
   });
   if (!participant) {
     throw new HttpError(
