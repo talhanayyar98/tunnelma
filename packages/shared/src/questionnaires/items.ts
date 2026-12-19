@@ -141,8 +141,15 @@ export const QuestionnaireAnswer = z.object({
 export type QuestionnaireAnswer = z.infer<typeof QuestionnaireAnswer>;
 
 /** What is wrong with an answer; the participant's page words it in the study's language. */
-export type AnswerProblemCode =
-  'unknown_item' | 'answered_twice' | 'required' | 'not_on_scale' | 'not_an_option' | 'too_long';
+export const ANSWER_PROBLEM_CODES = [
+  'unknown_item',
+  'answered_twice',
+  'required',
+  'not_on_scale',
+  'not_an_option',
+  'too_long',
+] as const;
+export type AnswerProblemCode = (typeof ANSWER_PROBLEM_CODES)[number];
 
 export interface AnswerProblem {
   itemId: string;

@@ -1,17 +1,20 @@
 'use client';
 
-import type { QuestionnaireAnswer, QuestionnaireForm } from '@tunnelma/shared';
-import { QuestionnaireSubmitResponse } from '@tunnelma/shared';
+import type { AnswerProblem, QuestionnaireAnswer, QuestionnaireForm } from '@tunnelma/shared';
+import { ANSWER_PROBLEM_CODES, QuestionnaireSubmitResponse } from '@tunnelma/shared';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { z } from 'zod';
 
-import { api, ApiRequestError, errorMessage } from '../../lib/api';
-import type { AnswerProblem } from './questionnaire-view';
+import { useT } from '../../i18n/context';
+import { errorText } from '../../i18n/language';
+import { api, ApiRequestError } from '../../lib/api';
 import { QuestionnaireView } from './questionnaire-view';
 
 const Problems = z.object({
-  problems: z.array(z.object({ itemId: z.string(), problem: z.string() })),
+  problems: z.array(
+    z.object({ itemId: z.string(), code: z.enum(ANSWER_PROBLEM_CODES), problem: z.string() }),
+  ),
 });
 
 /**
@@ -32,6 +35,7 @@ export function QuestionnaireRunner({
   context: string;
   onDone: () => void;
 }): ReactNode {
+  const t = useT();
   const [index, setIndex] = useState(0);
   const [shownAt, setShownAt] = useState(() => performance.now());
   const [busy, setBusy] = useState(false);
@@ -75,7 +79,7 @@ export function QuestionnaireRunner({
       }
       const found = e instanceof ApiRequestError ? Problems.safeParse(e.details) : null;
       if (found?.success) setProblems(found.data.problems);
-      else setError(`${errorMessage(e)} Your answers are still here; please try again.`);
+      else setError(t.questionnaire.retry(errorText(e, t)));
     } finally {
       setBusy(false);
     }
@@ -87,7 +91,7 @@ export function QuestionnaireRunner({
       key={form.questionnaireId}
       form={form}
       eyebrow={
-        forms.length > 1 ? `${context} · ${String(index + 1)} of ${String(forms.length)}` : context
+        forms.length > 1 ? t.questionnaire.eyebrow(context, index + 1, forms.length) : context
       }
       busy={busy}
       error={error}
