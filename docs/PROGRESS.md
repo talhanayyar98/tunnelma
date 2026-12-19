@@ -2,7 +2,7 @@
 
 ## Phase 5: Real-world readiness
 
-Status: in progress on branch `phase-5`. Plan approved on 2026-12-18 ([plans/phase-5.md](plans/phase-5.md)). Steps 1–8 of the plan's order of work are built: review point A (deploy and secure), review point B (participants: Finnish, accessibility and the privacy and ethics pack) and the load test. Steps 9–11 are open. Decisions in [ADR 0018](adr/0018-deployment.md) (deployment), [ADR 0019](adr/0019-security-baseline.md) (the security baseline), [ADR 0020](adr/0020-accounts.md) (accounts) and [ADR 0021](adr/0021-participant-language.md) (the language participants see), and in the [threat model](security/threat-model.md).
+Status: in progress on branch `phase-5`. Plan approved on 2026-12-18 ([plans/phase-5.md](plans/phase-5.md)). Steps 1–9 of the plan's order of work are built: review point A (deploy and secure), review point B (participants: Finnish, accessibility and the privacy and ethics pack), the load test and the researcher guide. Steps 10–11 are open. Decisions in [ADR 0018](adr/0018-deployment.md) (deployment), [ADR 0019](adr/0019-security-baseline.md) (the security baseline), [ADR 0020](adr/0020-accounts.md) (accounts) and [ADR 0021](adr/0021-participant-language.md) (the language participants see), and in the [threat model](security/threat-model.md).
 
 ### Done
 
@@ -34,6 +34,10 @@ Status: in progress on branch `phase-5`. Plan approved on 2026-12-18 ([plans/pha
 - **Load test** (`pnpm load`, [scale-test.md](scale-test.md)): plays a class through the web server's `/api` and live connection, with the seed script's simulated students working alone and in pairs (every keystroke of a pair through the server), the support poll, check-ins, reloads, lost networks and closed tabs, and a researcher watching. It then exports both studies and checks that every accepted event is there exactly once and nothing else is. CI runs a 2-minute version with 10 students on every push.
   - 100 students for 30 minutes on a laptop running the production builds: no errors, nothing lost or stored twice, uploads answered in 13 ms at the median and 76 ms at the 95th percentile, and the API at 14 % of one core. 200 students for 10 minutes: the same, with the API at 21 %.
   - Found and fixed: lookups by token, personal code and slug did not use their partial indexes (`stringValue`), and the web server's forwarding could lose a request on a connection the API was closing (`ECONNRESET`, a 500); the API now keeps idle connections for 65 s, so the web server always closes them first.
+- **Researcher guide** ([docs/guide/](guide/README.md)): start here, deploying on a server (a university server, cPouta or ePouta), setting up a study, running a session in class (a checklist, what students see, what to do when something goes wrong), the export and its files, analysis, ethics, backups and upgrades, and troubleshooting. Sizes and network use come from the load test.
+  - Screenshots from the seeded demo, taken by `pnpm --filter @tunnelma/web guide:screenshots` against a running Tunnelma, so they can be taken again when the pages change.
+- **Sample notebook** ([guide/notebook/analysis.ipynb](guide/notebook/analysis.ipynb)): leaves out test participants, draws one session's timeline, shows the check-in answers per condition, joins the questionnaire scores and compares each condition with the first per participant (Mann–Whitney U and Hedges' g with its 95 % interval, no p-value below 5 participants per group, after the tutor's `ab_report.py`). Its packages are in a uv project with a lock file next to it; `demo-export.sh` downloads the demo study's export to try it on. A CI job runs it on the demo export on every push.
+- **Restore waits for the app:** `restore.sh` returns once the API and the web app pass their health checks. On GitHub, one run of the deploy job failed its check after the restore because the check began while the web app was still starting.
 - **Privacy and ethics pack** ([docs/ethics/](ethics/README.md)): a privacy notice template and consent text templates for course and lab studies, in English and Finnish; course and lab mode explained for ethics boards (`modes.md`); inputs for a data management plan (`data-management.md`); and material for a DPIA (`dpia-summary.md`). Each says that it helps with ethics review and does not replace it or legal advice.
 
 ### Changes from the plan
@@ -50,17 +54,20 @@ Status: in progress on branch `phase-5`. Plan approved on 2026-12-18 ([plans/pha
 - The load test ran on a laptop with the production builds outside Docker and MongoDB in Docker: the full Docker stack starved the laptop's Docker machine of memory (scale-test.md says why). No virtual machine like the planned server was available (decision 11).
 - The browser sends event batches every 2 s, not 5 s as the plan said; the load test does the same.
 - A 200-student class was also played, for 10 minutes, to see how the load grows.
+- The notebook is `docs/guide/notebook/analysis.ipynb`, in a folder with its uv project, not `docs/guide/analysis.ipynb`. It is saved with its results on the demo export, so it can be read before it is run.
+- The screenshots are taken against a running Tunnelma, not in CI: the pictures are checked by eye before they are committed.
 
 ### Not done
 
-- Steps 9–11: the researcher guide and notebook, integrations, and the open-source files.
+- Steps 10–11: integrations, and the open-source files.
 - The load test on a virtual machine like the planned server.
 - The manual check of the participant pages with a screen reader (VoiceOver or NVDA). Its checklist is in [accessibility/README.md](accessibility/README.md#manual-check-with-a-screen-reader).
 - Finnish versions of the questionnaire templates (NASA-TLX, technology acceptance): they stay English until validated translations are supplied (decision 9).
 
 ### Known issues
 
-- The CI deploy job has run only locally so far, the same steps as in `.github/workflows/ci.yml`; its first run on GitHub comes with the first push of this branch.
+- The guide's notes for cPouta and ePouta have not been tried there (plan risk 2).
+- The CI notebook job has run only locally so far; its first run on GitHub comes with the next push.
 - Rate limits and failed-login counts are kept in memory, so they start again when the API restarts (one API process, ADR 0013).
 - The landing page is English in Finnish studies.
 - The Finnish texts, including the Finnish templates in the ethics pack and the accessibility statement, have not yet been read by a native speaker.
