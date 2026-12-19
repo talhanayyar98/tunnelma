@@ -343,6 +343,7 @@ export function buildDemo(options: {
     title: spec.title,
     description: spec.description,
     mode: lab ? 'lab' : 'course',
+    language: 'en',
     status: spec.status,
     joinCode: spec.joinCode,
     signals: { mouse: lab?.mouse ?? false, face: lab?.face ?? false, faceBlendshapes: false },

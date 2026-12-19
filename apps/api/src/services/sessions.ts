@@ -111,7 +111,7 @@ export async function startSession(
   return {
     session: toSession(session),
     resumed,
-    study: { id: study._id, title: study.title, mode: study.mode },
+    study: { id: study._id, title: study.title, mode: study.mode, language: study.language },
     scheduled: {
       title: study.schedule[session.index - 1]?.title ?? `Session ${String(session.index)}`,
       count: study.schedule.length,

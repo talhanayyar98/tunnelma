@@ -46,6 +46,7 @@ const code = (body: unknown) => ApiError.parse(body).error.code;
 interface StudyOptions {
   status?: 'active' | 'draft';
   mode?: 'course' | 'lab';
+  language?: 'en' | 'fi';
   signals?: { mouse: boolean; face: boolean; faceBlendshapes: boolean };
   sessions?: Partial<ScheduledSessionInput>[];
   assignment?: { method: 'random' | 'block' | 'manual'; blockSize: number | null };
@@ -59,6 +60,7 @@ async function openStudy(options: StudyOptions = {}) {
     body: {
       title: 'Study',
       mode: options.mode ?? 'course',
+      ...(options.language && { language: options.language }),
       ...(options.signals && { signals: options.signals }),
       consentText: DEFAULT_CONSENT_TEXT,
       schedule: (options.sessions ?? [{}]).map((s, i) => ({
@@ -142,12 +144,26 @@ describe('joining', () => {
       studySlug: study.slug,
       title: 'Study',
       mode: 'course',
+      language: 'en',
       consent: { version: 1, text: DEFAULT_CONSENT_TEXT },
       signals: [],
       sessions: 1,
       groupWork: false,
       generatedHints: null,
     });
+  });
+
+  it('tells the participant’s browser the study’s language, from joining to the session', async () => {
+    const study = await openStudy({ language: 'fi' });
+    const info = JoinInfo.parse((await app.request('GET', `/api/join/${study.joinCode}`)).body);
+    expect(info.language).toBe('fi');
+    const joined = await joinStudy(study.joinCode);
+    expect(joined.language).toBe('fi');
+    expect((await progress(joined.token)).study.language).toBe('fi');
+    expect((await start(joined.token)).body.study.language).toBe('fi');
+    if (!joined.personalCode) throw new Error('no personal code');
+    const again = PersonalLoginResponse.parse((await loginWith(joined.personalCode)).body);
+    expect(again).toMatchObject({ status: 'joined', language: 'fi' });
   });
 
   it('treats drafts like unknown codes', async () => {

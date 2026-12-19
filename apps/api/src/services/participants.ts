@@ -63,6 +63,7 @@ export async function joinInfo(ctx: AppContext, study: StudyDoc): Promise<JoinIn
     studySlug: study.slug,
     title: study.title,
     mode: study.mode,
+    language: study.language,
     consent: { version: consent.version, text: consent.text },
     signals: offeredSignals(study),
     sessions: study.schedule.length,
@@ -254,6 +255,7 @@ export async function join(
     studySlug: study.slug,
     participantId: participant._id,
     code: participant.code,
+    language: study.language,
     token,
     personalCode,
   };
@@ -275,6 +277,7 @@ export async function login(ctx: AppContext, personalCode: string): Promise<Pers
     studySlug: study.slug,
     participantId: participant._id,
     code: participant.code,
+    language: study.language,
     token,
   };
 }
@@ -404,7 +407,13 @@ export async function participantProgress(
   const progress = progressOf(study, sessions, { isTest: participant.isTest, now });
   const pending = await pendingAfter(ctx, study, sessions);
   return {
-    study: { id: study._id, title: study.title, mode: study.mode, status: study.status },
+    study: {
+      id: study._id,
+      title: study.title,
+      mode: study.mode,
+      language: study.language,
+      status: study.status,
+    },
     participantCode: participant.code,
     isTest: participant.isTest,
     sessions: progress.sessions.map((s) => ({

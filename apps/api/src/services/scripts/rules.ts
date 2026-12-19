@@ -10,7 +10,12 @@
  *
  * The scripts read runs and how much each member typed, never typing timing or mouse movement.
  */
-import type { CollaborationConfig, ScriptKind, ScriptOutcome } from '@tunnelma/shared';
+import type {
+  CollaborationConfig,
+  ScriptKind,
+  ScriptOutcome,
+  StudyLanguage,
+} from '@tunnelma/shared';
 import { scriptReason } from '@tunnelma/shared';
 
 export interface ScriptDecision {
@@ -72,12 +77,13 @@ export function explainBeforeRun(
   config: CollaborationConfig,
   memory: ScriptMemory,
   now: number,
+  language: StudyLanguage = 'en',
 ): ScriptDecision {
   const { show, cooldownSec } = config.explainBeforeRun;
   return {
     script: 'explain_before_run',
     outcome: outcome('explain_before_run', cooldownSec, show, memory, now),
-    reason: scriptReason('explain_before_run', config),
+    reason: scriptReason('explain_before_run', config, {}, language),
   };
 }
 
@@ -95,6 +101,7 @@ export function turnTaking(
   typed: readonly Typed[],
   members: readonly string[],
   now: number,
+  language: StudyLanguage = 'en',
 ): ScriptDecision | null {
   if (members.length < 2) return null;
   const rule = config.turnTaking;
@@ -116,7 +123,7 @@ export function turnTaking(
   return {
     script: 'turn_taking',
     outcome: outcome('turn_taking', rule.cooldownSec, rule.show, memory, now),
-    reason: scriptReason('turn_taking', config, { share: top }),
+    reason: scriptReason('turn_taking', config, { share: top }, language),
     shares,
   };
 }

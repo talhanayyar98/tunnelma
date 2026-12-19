@@ -12,7 +12,10 @@ export const SupportTriggerPayload = z.object({
     'Id of this trigger; links it to the hint it led to. In group sessions, the same in every member’s session.',
   ),
   rule: SupportRuleKind,
-  reason: z.string().max(300).describe('Plain-language reason, such as "3 failed runs in 2 min".'),
+  reason: z
+    .string()
+    .max(300)
+    .describe('Plain-language reason in the study’s language, such as "3 failed runs in 2 min".'),
   taskId: TaskId.describe('Task on screen when the rule fired.'),
   outcome: TriggerOutcome,
   hintId: Id.optional().describe('Hint given (see hint.shown); empty unless delivered.'),

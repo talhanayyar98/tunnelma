@@ -215,6 +215,7 @@ export async function pollSupport(
     taskHints: (id) => hintsOf(id).length,
     answerLabel: (id) => labels.get(id) ?? id,
     estimateSignals: estimateSignals(study),
+    language: study.language,
   });
 
   const nowDate = ctx.now();

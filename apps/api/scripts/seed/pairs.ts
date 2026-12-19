@@ -255,6 +255,7 @@ export function buildPairsDemo(options: {
     description:
       'Made-up pairs from the seed script, for trying the group pages. Join with the code in two browsers to try working in a pair.',
     mode: 'course',
+    language: 'en',
     status: 'active',
     joinCode: PAIRS_JOIN_CODE,
     signals: { mouse: false, face: false, faceBlendshapes: false },

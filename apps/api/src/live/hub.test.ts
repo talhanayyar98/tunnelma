@@ -46,12 +46,14 @@ const browser = {
 async function openStudy(
   groupSize: number,
   collaboration: CollaborationConfig = DEFAULT_COLLABORATION,
+  language: 'en' | 'fi' = 'en',
 ): Promise<{ id: string; joinCode: string }> {
   const created = await app.request('POST', '/api/studies', {
     cookie,
     body: {
       title: `Groups of ${String(groupSize)} ${newId()}`,
       mode: 'course',
+      language,
       consentText: DEFAULT_CONSENT_TEXT,
       schedule: [{ title: 'Session 1', taskSetId: setId, opensAt: null, minGapHours: null }],
     },
@@ -291,8 +293,8 @@ describe('collaboration scripts', () => {
     turnTaking: { show: true, windowSec: 60, share: 0.8, minChars: 10, cooldownSec: 300 },
   };
 
-  async function scriptedPair(collaboration: CollaborationConfig) {
-    const study = await openStudy(2, collaboration);
+  async function scriptedPair(collaboration: CollaborationConfig, language: 'en' | 'fi' = 'en') {
+    const study = await openStudy(2, collaboration, language);
     const a = await participant(study);
     const b = await participant(study);
     const ca = await connect(a);
@@ -304,6 +306,20 @@ describe('collaboration scripts', () => {
 
   const triggers = (groupId: string, script: string, count: number) =>
     eventsOf({ groupId, type: 'script.trigger', 'payload.script': script }, count);
+
+  it('words prompts and their reasons in the study’s language', async () => {
+    const { ca, cb, groupId } = await scriptedPair(scripted, 'fi');
+    ca.send({ type: 'run.request', runId: newId(), taskId: 'py-variables', confirmed: false });
+    expect((await ca.next('prompt')).prompt).toMatchObject({
+      text: 'Ennen kuin suoritatte koodin, kertokaa toisillenne, mitä odotatte tapahtuvan.',
+      why: 'Painoit Suorita',
+    });
+    expect((await cb.next('prompt')).prompt.why).toBe('Violetti painoi Suorita');
+    const [stored] = await triggers(groupId, 'explain_before_run', 2);
+    expect((stored?.payload as PayloadOf<'script.trigger'>).reason).toBe(
+      'Ryhmän jäsen painoi Suorita',
+    );
+  });
 
   it('asks the group to explain before a run, which waits for "Run now"', async () => {
     const { a, ca, cb, groupId } = await scriptedPair(scripted);

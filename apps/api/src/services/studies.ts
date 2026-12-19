@@ -13,13 +13,14 @@ import type {
 import {
   modelAllowed,
   DEFAULT_ASSIGNMENT,
-  DEFAULT_CHECKIN_CONFIG,
   DEFAULT_COLLABORATION,
   DEFAULT_GROUPING,
   DEFAULT_SCHEDULE,
   DEFAULT_SUPPORT,
+  defaultCheckinConfig,
   JOIN_CODE_ALPHABET,
   newId,
+  sessionTitle,
 } from '@tunnelma/shared';
 import type { z } from 'zod';
 
@@ -261,7 +262,9 @@ export async function createStudy(
   input: z.output<typeof StudyCreate>,
   options: { synthetic?: boolean } = {},
 ): Promise<StudyDoc> {
-  const schedule = input.schedule ?? DEFAULT_SCHEDULE;
+  const schedule = input.schedule ?? [
+    { ...DEFAULT_SCHEDULE[0], title: sessionTitle(1, input.language) },
+  ];
   const signals = input.signals ?? NO_SIGNALS;
   const estimation = input.estimation ?? null;
   checkModeSettings(input.mode, signals, estimation);
@@ -274,12 +277,13 @@ export async function createStudy(
     title: input.title,
     description: input.description,
     mode: input.mode,
+    language: input.language,
     status: 'draft',
     signals,
     consentVersions: [
       { version: 1, text: input.consentText, sha256: sha256(input.consentText), publishedAt: now },
     ],
-    checkins: input.checkins ?? DEFAULT_CHECKIN_CONFIG,
+    checkins: input.checkins ?? defaultCheckinConfig(input.language),
     schedule: schedule.map((s) => sessionDoc(s)),
     assignment: input.assignment ?? { ...DEFAULT_ASSIGNMENT },
     grouping: input.grouping ?? { ...DEFAULT_GROUPING },
@@ -315,9 +319,10 @@ export async function createStudy(
 
 /**
  * Applies changes. A changed consent text becomes a new version; earlier versions stay, because
- * consent records point to them. The mode, the assignment, group formation, signals, estimation
- * and the language model can change only before the study first opens; after that, generated
- * hints can still be paused and resumed. Opening fixes the task versions; closing records when,
+ * consent records point to them. The mode can change only while the study is a draft; the
+ * language participants see, the assignment, group formation, signals, estimation and the
+ * language model only before it first opens; after that, generated hints can still be paused and
+ * resumed. Generated hints follow a change of language. Opening fixes the task versions; closing records when,
  * so retention can start; reopening cancels that, unless the data is already deleted.
  */
 export async function updateStudy(
@@ -328,6 +333,14 @@ export async function updateStudy(
   const study = await findStudy(ctx, id);
   if (patch.mode !== undefined && patch.mode !== study.mode && study.status !== 'draft') {
     throw new HttpError(409, 'mode_locked', 'The mode can only change while the study is a draft.');
+  }
+  const language = patch.language ?? study.language;
+  if (language !== study.language && study.openedAt) {
+    throw new HttpError(
+      409,
+      'language_locked',
+      'The language participants see can’t change once the study has opened.',
+    );
   }
   const assignmentChanged =
     patch.assignment !== undefined &&
@@ -385,6 +398,10 @@ export async function updateStudy(
   const set: Partial<StudyDoc> = { updatedAt: now };
   for (const [key, value] of Object.entries(fields)) {
     if (value !== undefined) Object.assign(set, { [key]: value });
+  }
+  // Generated hints follow a change of the study's language, unless the same change sets them.
+  if (study.llm && patch.llm === undefined && language !== study.language) {
+    set.llm = { ...study.llm, language };
   }
   if (JSON.stringify(signals) !== JSON.stringify(study.signals)) set.signals = signals;
   if (schedule) set.schedule = await nextSchedule(ctx, study, schedule);

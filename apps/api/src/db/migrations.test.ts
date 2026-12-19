@@ -183,3 +183,12 @@ describe('migration 2026-12-006', () => {
     expect(account?.mustChangePassword).toBe(false);
   });
 });
+
+describe('migration 2026-12-007', () => {
+  it('shows existing studies to participants in English', async () => {
+    const c = database.collections;
+    for (const id of [ids.draft, ids.open, ids.copy]) {
+      expect((await c.studies.findOne({ _id: id }))?.language).toBe('en');
+    }
+  });
+});
