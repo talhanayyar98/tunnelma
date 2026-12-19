@@ -2,7 +2,7 @@
 
 ## Phase 5: Real-world readiness
 
-Status: in progress on branch `phase-5`. Plan approved on 2026-12-18 ([plans/phase-5.md](plans/phase-5.md)). Steps 1–4 of the plan's order of work, review point A (deploy and secure), are built; steps 5–11 are open. Decisions in [ADR 0018](adr/0018-deployment.md) (deployment), [ADR 0019](adr/0019-security-baseline.md) (the security baseline) and [ADR 0020](adr/0020-accounts.md) (accounts), and in the [threat model](security/threat-model.md).
+Status: in progress on branch `phase-5`. Plan approved on 2026-12-18 ([plans/phase-5.md](plans/phase-5.md)). Steps 1–4 of the plan's order of work, review point A (deploy and secure), are built, and step 5 (Finnish); steps 6–11 are open. Decisions in [ADR 0018](adr/0018-deployment.md) (deployment), [ADR 0019](adr/0019-security-baseline.md) (the security baseline), [ADR 0020](adr/0020-accounts.md) (accounts) and [ADR 0021](adr/0021-participant-language.md) (the language participants see), and in the [threat model](security/threat-model.md).
 
 ### Done
 
@@ -17,22 +17,34 @@ Status: in progress on branch `phase-5`. Plan approved on 2026-12-18 ([plans/pha
 - **Dependency scans:** `pnpm audit --prod`, `pip-audit` for the ML service (`pnpm ml:audit`) and a licence check (`pnpm licenses:check`: permissive licences in shipped code, no GPL or AGPL anywhere), in CI on every push and weekly. Monaco's DOMPurify is overridden to 3.5.1 past two advisories.
 - **Accounts:** researchers change their own password, which ends their other logins. Admins have an Accounts page: make an account with a one-time password, change a role, reset a password, deactivate and reactivate. Someone with a one-time password must choose their own before anything else opens, and `create-researcher`'s random password works the same way. Every change is in the activity log. Migration `2026-12-006-accounts`.
 - **Threat model** ([security/threat-model.md](security/threat-model.md)) and [SECURITY.md](../SECURITY.md), which asks for reports through GitHub's private vulnerability reporting.
+- **Finnish for participants** ([ADR 0021](adr/0021-participant-language.md)):
+  - A study chooses the language its participants see, English or Finnish, when it is made; it can change until the study first opens. Migration `2026-12-007-study-language` gives older studies English.
+  - Everything participants see is in it, from the consent page to the thank-you page: the task view, check-ins, hints, collaboration prompts, chat, the camera check, questionnaires' built-in parts, withdrawal and error messages. The join page follows the browser's language until the study is known.
+  - Typed dictionaries (`apps/web/src/i18n/en.ts` and `fi.ts`) with a `useT()` hook; a missing Finnish text fails the type-check. Dates and numbers through `Intl`; `<html lang>` and tab titles follow the language.
+  - The texts the server writes for participants (why a hint, check-in or prompt appeared, and prompt texts) are worded in the study's language and logged as shown.
+  - Researchers choose the language on the new-study page and the Setup tab. The template consent text and check-in wording, new session titles, generated hints and the consent paragraph for them follow it.
+  - Tests: the dictionaries have the same keys and no empty texts; the study language in the API (default, locked once open, generated hints follow it); Finnish reasons and prompts in the support engine and live rooms; and end-to-end test `finnish.spec.ts`, a Finnish study from joining to finishing in a browser that asks for English.
 
 ### Changes from the plan
 
-- Deactivation uses the existing `disabledAt` instead of a new `active` field, so accounts gain only `mustChangePassword`. Its migration is `2026-12-006-accounts`; the study language's will be `2026-12-007`.
+- Deactivation uses the existing `disabledAt` instead of a new `active` field, so accounts gain only `mustChangePassword`. Its migration is `2026-12-006-accounts`, so the study language's is `2026-12-007-study-language`.
 - `Permissions-Policy` allows the camera on every page of Tunnelma, not only study pages: a document keeps its first page's policy through in-app navigation, so a student who joined on `/join` could not turn on the camera on the study page. Other origins never get it, and the camera is still asked for only in lab studies with consent.
 - All API responses are `no-store`, not only research data and exports.
+- The plan did not say which language pages use before a study is known: the browser's preferred language decides, Finnish if it comes first, else English.
+- Reasons the server and the browser write for participants (hints, check-ins, prompts) are logged in the study's language, as shown, rather than in English, so the data says what the participant read.
 - The licence check allows two exceptions in shipped code, both used unmodified: Pyodide (MPL-2.0) and the image library `sharp`'s libvips (LGPL-3.0), which Next.js uses on the server.
 
 ### Not done
 
-- Steps 5–11: Finnish, accessibility, the ethics pack, the load test, the researcher guide and notebook, integrations, and the open-source files.
+- Steps 6–11: accessibility, the ethics pack, the load test, the researcher guide and notebook, integrations, and the open-source files.
+- Finnish versions of the questionnaire templates (NASA-TLX, technology acceptance): they stay English until validated translations are supplied (decision 9).
 
 ### Known issues
 
 - The CI deploy job has run only locally so far, the same steps as in `.github/workflows/ci.yml`; its first run on GitHub comes with the first push of this branch.
 - Rate limits and failed-login counts are kept in memory, so they start again when the API restarts (one API process, ADR 0013).
+- Monaco's own menus and messages (the command palette, the find box) stay English in Finnish studies. The landing page is English too.
+- The Finnish texts have not yet been read by a native speaker.
 
 ## Phase 4: Adaptive support and optional ML
 
