@@ -2,7 +2,7 @@
 
 ## Phase 5: Real-world readiness
 
-Status: in progress on branch `phase-5`. Plan approved on 2026-12-18 ([plans/phase-5.md](plans/phase-5.md)). Steps 1–10 of the plan's order of work are built: review point A (deploy and secure), review point B (participants: Finnish, accessibility and the privacy and ethics pack), the load test, the researcher guide and integrations. Step 11 is open. Decisions in [ADR 0018](adr/0018-deployment.md) (deployment), [ADR 0019](adr/0019-security-baseline.md) (the security baseline), [ADR 0020](adr/0020-accounts.md) (accounts) and [ADR 0021](adr/0021-participant-language.md) (the language participants see) and [ADR 0022](adr/0022-embedding.md) (participant pages in a course platform's frame), and in the [threat model](security/threat-model.md).
+Status: built on branch `phase-5` from 2026-12-18 to 2026-12-20, awaiting review. Plan approved on 2026-12-18 ([plans/phase-5.md](plans/phase-5.md)). Steps 1–5 of the plan's order of work are merged into `main` (PR #10); steps 6–11 are on the branch. Version 1.0.0 is tagged after your approval (decision 13). Decisions in [ADR 0018](adr/0018-deployment.md) (deployment), [ADR 0019](adr/0019-security-baseline.md) (the security baseline), [ADR 0020](adr/0020-accounts.md) (accounts), [ADR 0021](adr/0021-participant-language.md) (the language participants see) and [ADR 0022](adr/0022-embedding.md) (participant pages in a course platform's frame), and in the [threat model](security/threat-model.md).
 
 ### Done
 
@@ -42,6 +42,11 @@ Status: in progress on branch `phase-5`. Plan approved on 2026-12-18 ([plans/pha
   - `EMBED_ORIGINS` names the course platforms that may show the join and study pages in a frame; every other page, and every page when it is empty (the default), still refuses all frames. Entries must be https origins without a path or wildcard, or the build stops. Fixed when the web app is built, so Docker passes it as a build argument.
   - A framed lab study with webcam or mouse features shows a link to open it in its own tab, on the consent page and when a returning participant starts a session; the frame then records nothing more, so only the new tab writes to the session.
   - Tests: unit tests of the setting; end-to-end test `embed.spec.ts` with a stand-in course page served from an allowed origin (a course study joined in the frame, the headers per page, a lab study's consent and a returning lab participant's session).
+- **Open-source files:** [CONTRIBUTING.md](../CONTRIBUTING.md) (setting up, what the project will not give up, changing events and stored data, and versions), [CITATION.cff](../CITATION.cff) with Talha Bin Nayyar as the only author, [CODE_OF_CONDUCT.md](../CODE_OF_CONDUCT.md) (Contributor Covenant 2.1), and issue templates for bugs and ideas that send security problems to private reporting.
+- **Changelog** ([CHANGELOG.md](../CHANGELOG.md)) in the Keep a Changelog format: 0.1.0–0.4.0 for Phases 1–4 from these notes, and 1.0.0 for this phase, dated when it is tagged.
+- **Versions:** Tunnelma follows semantic versioning from 1.0.0. The event schema keeps its own version: minor for new event types and optional fields, major for removing, renaming or changing them. CONTRIBUTING.md and the data dictionary say so; the schema stays 1.3.0 in this phase.
+- **README:** "Getting started" points to the guide and shows how to try Tunnelma locally; Phases 1–4 are ticked on the roadmap (decision 12).
+- **Tests:** 850 unit and integration tests (shared 226, tasks 29, web 232, API 363), 101 pytest tests for the ML service and 20 Playwright tests, all passing. New in this phase's later steps: the API's keep-alive limits, the embed setting, and end-to-end test `embed.spec.ts`. CI jobs: checks and end-to-end tests, the ML service, the notebook, the Docker stack with a short load test, the production stack with backup and restore, and the weekly dependency scans.
 - **Privacy and ethics pack** ([docs/ethics/](ethics/README.md)): a privacy notice template and consent text templates for course and lab studies, in English and Finnish; course and lab mode explained for ethics boards (`modes.md`); inputs for a data management plan (`data-management.md`); and material for a DPIA (`dpia-summary.md`). Each says that it helps with ethics review and does not replace it or legal advice.
 
 ### Changes from the plan
@@ -65,7 +70,6 @@ Status: in progress on branch `phase-5`. Plan approved on 2026-12-18 ([plans/pha
 
 ### Not done
 
-- Step 11: the open-source files, the changelog and the README.
 - The load test on a virtual machine like the planned server.
 - The manual check of the participant pages with a screen reader (VoiceOver or NVDA). Its checklist is in [accessibility/README.md](accessibility/README.md#manual-check-with-a-screen-reader).
 - Finnish versions of the questionnaire templates (NASA-TLX, technology acceptance): they stay English until validated translations are supplied (decision 9).
