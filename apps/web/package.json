@@ -31,6 +31,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@axe-core/playwright": "catalog:",
     "@mediapipe/tasks-vision": "catalog:",
     "@playwright/test": "catalog:",
     "@types/node": "catalog:",

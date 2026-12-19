@@ -2,14 +2,80 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import type { Browser, Page } from '@playwright/test';
+import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { expect } from '@playwright/test';
-import { DISCLOSURE } from '@tunnelma/shared';
+import { DEFAULT_SUPPORT, defaultConsentText, DISCLOSURE } from '@tunnelma/shared';
 import { strFromU8, unzipSync } from 'fflate';
 
 import { E2E } from './env';
 
 const DICTIONARY = path.resolve(import.meta.dirname, '../../../docs/DATA_DICTIONARY.md');
+
+/**
+ * Makes and opens a course study through the API, logged in as the seed's admin: one session of
+ * the task "Minutes in a day" in a condition that gives scripted hints at once, and a short
+ * questionnaire before it.
+ */
+export async function hintStudy(
+  request: APIRequestContext,
+  name: string,
+): Promise<{ id: string; title: string; joinCode: string }> {
+  const login = await request.post('/api/auth/login', {
+    data: { email: E2E.email, password: E2E.password },
+  });
+  expect(login.ok()).toBe(true);
+  const stamp = String(Date.now());
+  const set = await request.post('/api/task-sets', {
+    data: { title: `${name} ${stamp}`, taskIds: ['py-variables'] },
+  });
+  const taskSetId = ((await set.json()) as { taskSet: { id: string } }).taskSet.id;
+  const created = await request.post('/api/studies', {
+    data: {
+      title: `${name} ${stamp}`,
+      mode: 'course',
+      consentText: defaultConsentText('en'),
+      schedule: [{ title: 'Session 1', taskSetId, opensAt: null, minGapHours: null }],
+    },
+  });
+  expect(created.ok()).toBe(true);
+  const study = (
+    (await created.json()) as { study: { id: string; title: string; joinCode: string } }
+  ).study;
+  const conditions = await request.get(`/api/studies/${study.id}/conditions`);
+  const [condition] = ((await conditions.json()) as { conditions: { id: string }[] }).conditions;
+  const patched = await request.patch(`/api/conditions/${condition?.id ?? ''}`, {
+    data: { support: { ...DEFAULT_SUPPORT, type: 'scripted', graceSec: 0 } },
+  });
+  expect(patched.ok()).toBe(true);
+  const questionnaire = await request.post(`/api/studies/${study.id}/questionnaires`, {
+    data: {
+      title: 'How you feel',
+      when: 'pre',
+      sessions: null,
+      instructions: 'Answer before you start.',
+      items: [
+        {
+          type: 'likert',
+          id: 'ready',
+          text: 'How ready do you feel?',
+          required: true,
+          min: 1,
+          max: 5,
+          step: 1,
+          minLabel: 'Not at all',
+          maxLabel: 'Very',
+          subscale: null,
+          reverse: false,
+        },
+        { type: 'text', id: 'note', text: 'Anything else?', required: false, maxLength: 200 },
+      ],
+    },
+  });
+  expect(questionnaire.ok()).toBe(true);
+  const opened = await request.patch(`/api/studies/${study.id}`, { data: { status: 'active' } });
+  expect(opened.ok()).toBe(true);
+  return study;
+}
 
 /** Logs in as the seed's admin. */
 export async function logIn(page: Page): Promise<void> {
