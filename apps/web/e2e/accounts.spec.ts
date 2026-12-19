@@ -18,10 +18,12 @@ test('an admin makes an account, its owner chooses a password, and the admin dea
   // ----- The admin makes the account -----
   await page.getByRole('link', { name: 'Accounts' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Accounts' })).toBeVisible();
-  await page.getByLabel('Name').fill('Noora Newcomer');
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Role').selectOption('viewer');
-  await page.getByRole('button', { name: 'Create account' }).click();
+  // The list's selects are labelled "Role of …": the form's fields are looked up within it.
+  const form = page.getByRole('region', { name: 'New account' });
+  await form.getByLabel('Name').fill('Noora Newcomer');
+  await form.getByLabel('Email').fill(email);
+  await form.getByLabel('Role').selectOption('viewer');
+  await form.getByRole('button', { name: 'Create account' }).click();
   const oneTime = (await page.getByTestId('one-time-password').innerText()).trim();
   expect(oneTime.length).toBeGreaterThanOrEqual(12);
   await page.getByRole('button', { name: 'Done' }).click();
