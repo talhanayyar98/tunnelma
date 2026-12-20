@@ -4,8 +4,6 @@
  * change to its instructions or items becomes a new version, so every answer can be read against
  * the exact items shown. Answers are checked here and stored as `questionnaire.response` events.
  */
-import { createHash } from 'node:crypto';
-
 import type {
   ProgressResponse,
   QuestionnaireForm,
@@ -27,6 +25,7 @@ import type { ParticipantDoc, QuestionnaireDoc, SessionDoc, StudyDoc } from '../
 import { isDuplicateKey } from '../db';
 import { toEventDoc } from '../db/mappers';
 import { HttpError } from '../http';
+import { digest } from './hash';
 import { findStudy } from './studies';
 
 /** The most questionnaires a study can have. */
@@ -228,8 +227,6 @@ export async function pendingAfter(
     ? { sessionId: newest._id, sessionIndex: newest.index, questionnaires }
     : null;
 }
-
-const digest = (text: string): Uint8Array => createHash('sha256').update(text).digest();
 
 /**
  * Checks a participant's answers and stores them. Each questionnaire is answered once per
