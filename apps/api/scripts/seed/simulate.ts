@@ -25,6 +25,7 @@ import type { HarnessResult } from '@tunnelma/tasks/harness';
 
 import type { CodeChange, SlipKind } from './code';
 import { applyChange, keystrokes, personalStyle, slip } from './code';
+import { clamp } from './math';
 import type { Random } from './random';
 import type { SignalTraits } from './signals';
 import { faceWindow, mouseWindow, signalTraits } from './signals';
@@ -168,7 +169,6 @@ const SNAPSHOT_INTERVAL_MS = 30_000;
 const SYNC_INTERVAL_MS = 60_000;
 
 const round3 = (n: number): number => Math.round(n * 1000) / 1000;
-const clamp = (n: number, min: number, max: number): number => Math.min(max, Math.max(min, n));
 
 type TaskOutcome = 'solved' | 'skipped' | 'stop' | 'closed';
 
