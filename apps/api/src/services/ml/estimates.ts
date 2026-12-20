@@ -13,8 +13,6 @@
  * A lab model in a lab study also gets the last minute of the participant's webcam and mouse
  * windows (lab-features.ts). Without both, the estimate is `unknown` and the service is not asked.
  */
-import { createHash } from 'node:crypto';
-
 import type { PayloadOf } from '@tunnelma/shared';
 import { ClientEvent, idFromBytes, modelMode, SCHEMA_VERSION } from '@tunnelma/shared';
 
@@ -22,6 +20,7 @@ import type { AppContext } from '../../context';
 import type { SessionDoc, StudyDoc } from '../../db';
 import { isDuplicateKey } from '../../db';
 import { toEventDoc } from '../../db/mappers';
+import { digest } from '../hash';
 import { MlError } from './client';
 import type { FeatureEvent, FeatureEventType } from './features';
 import {
@@ -35,8 +34,6 @@ import type { SignalEvent } from './lab-features';
 import { labSignalFeatures, SIGNAL_EVENT_TYPES, SIGNAL_FEATURE_MS } from './lab-features';
 
 const MINUTE_MS = 60_000;
-
-const digest = (text: string): Uint8Array => createHash('sha256').update(text).digest();
 
 /** Id of a session minute's estimate: the same for every poll in that minute, so it is made once. */
 export function estimateId(session: Pick<SessionDoc, '_id' | 'startedAt'>, minute: number): string {
