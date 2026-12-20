@@ -40,8 +40,8 @@ import type {
 } from '../../src/db';
 import { toEventDoc } from '../../src/db/mappers';
 import { blockOrder, blockSizeOf } from '../../src/services/assignment';
+import { sha256 } from '../../src/services/hash';
 import { studySlug, taskSetSlug } from '../../src/services/slugs';
-import { sha256 } from '../../src/services/studies';
 import { hashToken, newToken } from '../../src/services/tokens';
 import { Random } from './random';
 import type { Persona, Profile, RunPython, SimResult, Timed } from './simulate';
