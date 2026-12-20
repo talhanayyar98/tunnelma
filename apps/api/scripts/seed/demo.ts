@@ -43,6 +43,7 @@ import { blockOrder, blockSizeOf } from '../../src/services/assignment';
 import { sha256 } from '../../src/services/hash';
 import { studySlug, taskSetSlug } from '../../src/services/slugs';
 import { hashToken, newToken } from '../../src/services/tokens';
+import { clamp } from './math';
 import { Random } from './random';
 import type { Persona, Profile, RunPython, SimResult, Timed } from './simulate';
 import { simulate } from './simulate';
@@ -638,8 +639,6 @@ export function buildDemo(options: {
 
   return { taskSets, study, conditions, questionnaires, allocations, participants, audit };
 }
-
-const clamp = (n: number, min: number, max: number): number => Math.min(max, Math.max(min, n));
 
 /** Share of runs that failed, as the support rules judge them. */
 function failedShare(events: readonly Timed[]): number {
