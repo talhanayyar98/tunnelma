@@ -12,6 +12,7 @@
  * from a test authority, point NODE_EXTRA_CA_CERTS at that authority's certificate.
  */
 import { writeFileSync } from 'node:fs';
+import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 
 import { loadTasks } from '@tunnelma/tasks';
@@ -227,9 +228,7 @@ async function watch(
 ): Promise<void> {
   while (performance.now() < endsAt) {
     await client.json(`/api/studies/${study.id}/live`, { cookie }).catch(() => undefined);
-    await new Promise((resolve) =>
-      setTimeout(resolve, Math.min(LIVE_VIEW_MS, endsAt - performance.now())),
-    );
+    await delay(Math.min(LIVE_VIEW_MS, endsAt - performance.now()));
   }
 }
 
