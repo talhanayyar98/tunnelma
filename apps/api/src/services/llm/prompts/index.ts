@@ -1,8 +1,7 @@
-import { createHash } from 'node:crypto';
-
 import type { PromptVersion } from '@tunnelma/shared';
 import { PROMPT_VERSIONS } from '@tunnelma/shared';
 
+import { sha256 } from '../../hash';
 import { HINT_V1 } from './hint-v1';
 import type { Audience, PromptVersionText } from './types';
 
@@ -12,10 +11,6 @@ export const PROMPTS: Record<PromptVersion, PromptVersionText> = { 'hint-v1': HI
 
 export function promptOf(version: PromptVersion): PromptVersionText {
   return PROMPTS[version];
-}
-
-export function sha256(text: string): string {
-  return createHash('sha256').update(text, 'utf8').digest('hex');
 }
 
 /** SHA-256 of a version's system prompt for an audience: stored with every call. */
