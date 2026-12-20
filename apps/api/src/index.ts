@@ -1,3 +1,5 @@
+import { setTimeout as delay } from 'node:timers/promises';
+
 import { loadTasks } from '@tunnelma/tasks';
 
 import { createApp } from './app';
@@ -47,7 +49,7 @@ async function prepare(): Promise<void> {
       return;
     } catch (error) {
       log.error('could not prepare the database', error, { attempt });
-      await new Promise((resolve) => setTimeout(resolve, Math.min(30_000, attempt * 2_000)));
+      await delay(Math.min(30_000, attempt * 2_000));
     }
   }
 }
