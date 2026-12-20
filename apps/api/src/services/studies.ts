@@ -1,4 +1,4 @@
-import { createHash, randomInt } from 'node:crypto';
+import { randomInt } from 'node:crypto';
 
 import type {
   EstimationSettings,
@@ -29,6 +29,7 @@ import type { ConditionDoc, ResearcherDoc, ScheduledSessionDoc, StudyDoc } from 
 import { isDuplicateKey } from '../db';
 import { HttpError } from '../http';
 import { blockSizeOf } from './assignment';
+import { sha256 } from './hash';
 import { byRef, studySlug } from './slugs';
 import { latestVersions } from './tasks';
 
@@ -37,10 +38,6 @@ export function generateJoinCode(): string {
   for (let i = 0; i < 6; i += 1)
     code += JOIN_CODE_ALPHABET.charAt(randomInt(JOIN_CODE_ALPHABET.length));
   return code;
-}
-
-export function sha256(text: string): string {
-  return createHash('sha256').update(text, 'utf8').digest('hex');
 }
 
 /**

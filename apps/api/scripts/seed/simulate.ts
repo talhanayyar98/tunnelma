@@ -16,6 +16,7 @@ import {
   IDLE_THRESHOLD_MS,
   RUN_OUTPUT_LIMIT,
   SIGNAL_WINDOW_MS,
+  formatSeconds,
   newId,
   testsOf,
 } from '@tunnelma/shared';
@@ -24,6 +25,7 @@ import type { HarnessResult } from '@tunnelma/tasks/harness';
 
 import type { CodeChange, SlipKind } from './code';
 import { applyChange, keystrokes, personalStyle, slip } from './code';
+import { clamp } from './math';
 import type { Random } from './random';
 import type { SignalTraits } from './signals';
 import { faceWindow, mouseWindow, signalTraits } from './signals';
@@ -167,7 +169,6 @@ const SNAPSHOT_INTERVAL_MS = 30_000;
 const SYNC_INTERVAL_MS = 60_000;
 
 const round3 = (n: number): number => Math.round(n * 1000) / 1000;
-const clamp = (n: number, min: number, max: number): number => Math.min(max, Math.max(min, n));
 
 type TaskOutcome = 'solved' | 'skipped' | 'stop' | 'closed';
 
@@ -728,10 +729,6 @@ export function estimateOffset(readings: { offsetMs: number; rttMs: number }[]):
 interface Cue {
   trigger: 'timer' | 'failed_runs' | 'idle_after_error';
   reason: string;
-}
-
-function formatSeconds(sec: number): string {
-  return sec % 60 === 0 ? `${String(sec / 60)} min` : `${String(sec)} s`;
 }
 
 /** The check-in rules of apps/web/src/lib/checkins/scheduler.ts. Time is task time. */

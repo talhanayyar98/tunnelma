@@ -51,6 +51,7 @@ import type { RecordedEdit } from '../../src/live/recorder';
 import { EditRecorder } from '../../src/live/recorder';
 import { blockOrder, blockSizeOf } from '../../src/services/assignment';
 import { openSnapshots } from '../../src/services/groups';
+import { sha256 } from '../../src/services/hash';
 import type { ScriptDecision, Typed } from '../../src/services/scripts/rules';
 import {
   emptyMemory,
@@ -61,7 +62,6 @@ import {
   turnTaking,
 } from '../../src/services/scripts/rules';
 import { studySlug, taskSetSlug } from '../../src/services/slugs';
-import { sha256 } from '../../src/services/studies';
 import { hashToken, newToken } from '../../src/services/tokens';
 import type { SlipKind } from './code';
 import { applyChange, keystrokes, personalStyle, slip } from './code';

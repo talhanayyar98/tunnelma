@@ -6,7 +6,6 @@
  * until the browser reports them shown. Hints stay on the server until then, so students cannot
  * read them ahead.
  */
-import { createHash } from 'node:crypto';
 
 import type { EstimateSignal, PayloadOf, Signals, SupportPollResponse } from '@tunnelma/shared';
 import { ClientEvent, idFromBytes, modelMode, SCHEMA_VERSION } from '@tunnelma/shared';
@@ -17,12 +16,11 @@ import type { AppContext } from '../../context';
 import type { EventDoc, ParticipantDoc, SessionDoc } from '../../db';
 import { toEventDoc } from '../../db/mappers';
 import { HttpError } from '../../http';
+import { digest } from '../hash';
 import { finishInterrupted, startGeneratedHint } from '../llm/hints';
 import { estimateMinute } from '../ml/estimates';
 import type { RuleEvent } from './rules';
 import { evaluate, hintAt, RULE_EVENT_TYPES } from './rules';
-
-const digest = (text: string): Uint8Array => createHash('sha256').update(text).digest();
 
 /**
  * Ids of a trigger and of the hint it gives: the same for the same session (or group, with its

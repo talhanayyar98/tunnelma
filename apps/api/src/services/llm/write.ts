@@ -4,6 +4,8 @@
  * more try, a slow failure is not) or after a reply that failed the output check, with the reason
  * added. Every request is returned as a record, to be logged as an llm.call event.
  */
+import { setTimeout as delay } from 'node:timers/promises';
+
 import type { HintCheck, HintFallback, LlmSettings } from '@tunnelma/shared';
 
 import type { CheckContext } from './check';
@@ -57,10 +59,7 @@ export interface WriteDeps {
   sleep?: (ms: number) => Promise<void>;
 }
 
-const pause = (ms: number): Promise<void> =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
+const pause = (ms: number): Promise<void> => delay(ms);
 
 export async function writeHint(deps: WriteDeps, input: WriteInput): Promise<WriteResult> {
   const { provider, now } = deps;

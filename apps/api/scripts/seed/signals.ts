@@ -8,6 +8,7 @@
 import type { PayloadOf } from '@tunnelma/shared';
 import { SIGNAL_WINDOW_MS } from '@tunnelma/shared';
 
+import { clamp } from './math';
 import type { Random } from './random';
 
 /** What stays the same for one participant: their eyes, their room and their computer. */
@@ -46,7 +47,6 @@ export interface WindowContext {
   checkin: boolean;
 }
 
-const clamp = (n: number, min: number, max: number): number => Math.min(max, Math.max(min, n));
 const round = (n: number, places: number): number => Math.round(n * 10 ** places) / 10 ** places;
 
 /** Poisson-distributed count (Knuth), for small rates. */

@@ -1,4 +1,4 @@
-import { createHash, randomInt } from 'node:crypto';
+import { randomInt } from 'node:crypto';
 
 import type {
   CreateParticipantsResponse,
@@ -18,6 +18,7 @@ import { isDuplicateKey, stringValue } from '../db';
 import { toParticipant } from '../db/mappers';
 import { HttpError } from '../http';
 import { assign } from './assignment';
+import { sha256 } from './hash';
 import { pendingAfter } from './questionnaires';
 import { isComplete, progressOf } from './schedule';
 import { endInactiveSessions } from './sessions';
@@ -107,7 +108,7 @@ export function generatePersonalCode(): string {
 
 /** Only the hash of a personal code is stored. */
 export function hashPersonalCode(code: string): string {
-  return createHash('sha256').update(code.replace('-', ''), 'utf8').digest('hex');
+  return sha256(code.replace('-', ''));
 }
 
 /** Inserts a participant with a new personal code, trying another code if one is taken. */

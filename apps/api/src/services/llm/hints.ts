@@ -8,8 +8,6 @@
  * hint, then the condition's general hints, then the prompt version's fixed neutral hint. Every
  * request is stored as an llm.call event in each member's session.
  */
-import { createHash } from 'node:crypto';
-
 import type { HintFallback, LlmSettings, PayloadOf } from '@tunnelma/shared';
 import { ClientEvent, idFromBytes, newId, SCHEMA_VERSION } from '@tunnelma/shared';
 
@@ -17,6 +15,7 @@ import type { AppContext } from '../../context';
 import type { ConditionDoc, EventDoc, GeneratedHintDoc, SessionDoc, StudyDoc } from '../../db';
 import { isDuplicateKey } from '../../db';
 import { toEventDoc } from '../../db/mappers';
+import { digest } from '../hash';
 import { hintAt } from '../support/rules';
 import type { HintContext, LatestProblem } from './prompt';
 import type { Audience } from './prompts';
@@ -45,8 +44,6 @@ export interface HintJob {
 
 /** A pending hint older than this, from its time limit, was cut off by a restart. */
 const INTERRUPTED_AFTER_MS = 60_000;
-
-const digest = (text: string): Uint8Array => createHash('sha256').update(text).digest();
 
 const audienceOf = (scope: HintScope): Audience =>
   scope.sessions.length === 1 && scope.key._id === scope.sessions[0]?._id ? 'solo' : 'group';
