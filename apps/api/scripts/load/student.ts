@@ -10,6 +10,8 @@
  * update each, and their runs ask the server first. The other member sends a cursor now and then,
  * chats, and logs their own check-ins and page events. Both end when the typing member ends.
  */
+import { setTimeout as delay } from 'node:timers/promises';
+
 import type {
   EventBatchResponse,
   HintShownPayload,
@@ -95,8 +97,7 @@ const CLIENT = {
   language: 'en',
 };
 
-const sleep = (ms: number): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)));
+const sleep = (ms: number): Promise<void> => delay(Math.max(0, ms));
 
 /** Wall-clock time with sub-millisecond precision, as the browser's clock sync uses. */
 const wallNow = (): number => performance.timeOrigin + performance.now();
